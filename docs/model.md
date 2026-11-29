@@ -125,7 +125,11 @@ recall check ~9 s (two-prompt checks were ~15 s); "Reply OK." triggered an email
    `new_chat` notes.
 4. Ledger: in-memory step index, intent counts as executed, fsync, torn-tail tolerance.
 5. Protocol: reject duplicate keys and NaN; Python-issued step ids; acknowledgements by token, not "Reply OK.".
-6. Then calibration (live, operator go). Driver mode and MCP: built.
+6. Calibration, driver mode and MCP: built. First calibration sample (2026-11-29, headless, model label "Auto", 45
+   prompts, no throttle): prompts up to ~32,000 characters accepted intact (the largest probe); a turn-1 code still
+   recalled after 36 turns / ~89,000 characters (budget reached before any failure). Both are lower bounds; the
+   defaults (8,000 / 20,000) stay until 3 samples exist. Next samples should probe larger prompts and deeper recall.
+   The first-token median (0.03 s) only shows that the busy marker appears at once; it is not a latency measure.
 
 ## Open (not verified)
 Whether reply images auto-load; consumer memory across temporary chats; current per-message and turn limits; long
