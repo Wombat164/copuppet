@@ -203,3 +203,15 @@ def test_a_refused_check_is_inconclusive_and_two_in_a_row_fail(tmp_path):
     r2 = s.turn("w2")
     assert r2.suspect and s.rotations == 1                          # second in a row: treated as a failure
     assert [e["kind"] for e in led.read()].count("check-refused") == 2
+
+
+def test_calibrated_limits_are_adopted_and_long_prompts_refused(tmp_path):
+    store = {}
+    led = Ledger(tmp_path / "s.jsonl")
+    s = Session(FakeBackend([copilot(store)] * 5), led, limits=Limits(check_every=99),
+                adopt=lambda model, display: {"max_prompt_chars": 500, "recall_chars": 9000})
+    s.turn("short")
+    assert s.limits.calibrated and s.limits.recall_chars == 9000
+    assert any(e["kind"] == "limits" for e in led.read())
+    with pytest.raises(SessionStop, match="longer than the limit"):
+        s.turn("x" * 600)

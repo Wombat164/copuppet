@@ -182,3 +182,12 @@ def test_brief_on_rotation_carries_plan_and_history(root, tmp_path_factory):
     briefs = [p for _, p in fb.sent if p.startswith("You are the planner")]
     assert res.status == "finished" and len(briefs) >= 2
     assert "Current plan" in briefs[-1] and "- look" in briefs[-1] and "set_plan(" in briefs[-1]
+
+
+def test_observations_are_clipped_to_the_prompt_limit(root, tmp_path_factory):
+    (root / "notes" / "big.md").write_text("\n".join(f"line {i} " + "w" * 60 for i in range(400)), encoding="utf-8")
+    f = planner([("read_file", {"path": "notes/big.md", "max_lines": 400}), ("finish", {"answer": "x"})])
+    s = Session(FakeBackend([f] * 20), Ledger(tmp_path_factory.mktemp("l") / "l.jsonl"),
+                limits=Limits(check_every=99, max_prompt_chars=3000))
+    res = Driver(s, Policy(root), goal="g").run()
+    assert res.status == "finished" and "clipped to" in f.prompts[1] and len(f.prompts[1]) <= 3000

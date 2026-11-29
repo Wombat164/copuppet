@@ -60,10 +60,21 @@ class Runner:
     def ask(self, prompt: str, timeout: float | None = None):
         return self.backend.ask(prompt, timeout=timeout)
 
+    def _adopt(self, model_label: str, display: str) -> dict:
+        """Calibrated limits for this skin, model and display, once there are 3 samples (P2)."""
+        from .calibrate import measured
+        got = measured({"skin": getattr(self.skin, "name", ""), "model_label": model_label, "display": display})
+        out = {}
+        if "max_prompt_chars" in got:
+            out["max_prompt_chars"] = int(got["max_prompt_chars"] * 0.9)       # a margin below the measured cap
+        if "recall_chars" in got:
+            out["recall_chars"] = got["recall_chars"]
+        return out
+
     def session(self, *, reset: bool = False, brief: str = "") -> Session:
         if reset or self._session is None:
             self._session = Session(self.backend, self.ledger("session"), limits=Limits(),
-                                    brief=(lambda: brief) if brief else None)
+                                    brief=(lambda: brief) if brief else None, adopt=self._adopt)
         return self._session
 
     def policy(self) -> Policy:
@@ -73,7 +84,7 @@ class Runner:
         return Policy(Path(self.cfg.root), effects=effects)
 
     def driver(self, goal: str, *, confirm=None, ask=None, show=None) -> Driver:
-        s = Session(self.backend, self.ledger("drive"), limits=Limits())
+        s = Session(self.backend, self.ledger("drive"), limits=Limits(), adopt=self._adopt)
         return Driver(s, self.policy(), goal=goal, max_steps=self.cfg.max_steps, max_seconds=self.cfg.max_seconds,
                       confirm=confirm, ask=ask, show=show)
 

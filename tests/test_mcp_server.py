@@ -21,7 +21,7 @@ def env(tmp_path, monkeypatch):
     (tmp_path / "work").mkdir()
     (tmp_path / "work" / "a.md").write_text("the answer is 42\n", encoding="utf-8")
     monkeypatch.setattr(runner_mod, "RUNS", tmp_path / "runs")
-    monkeypatch.setattr(runner_mod, "load", lambda skin: type("S", (), {"backends": {"edge": {}}})())
+    monkeypatch.setattr(runner_mod, "load", lambda skin: type("S", (), {"backends": {"edge": {}}, "name": "t"})())
     return tmp_path
 
 

@@ -38,6 +38,7 @@ class Limits:
     latency_n: int = 2
     latency_baseline_turns: int = 3
     max_rotations: int = 20
+    max_prompt_chars: int = 8000       # uncalibrated conservative default; longer prompts are refused
     calibrated: bool = False
 
 
@@ -60,7 +61,8 @@ class SessionStop(BackendError):
 
 
 class Session:
-    def __init__(self, backend, ledger, *, limits: Limits | None = None, brief=None, rule_probe=None):
+    def __init__(self, backend, ledger, *, limits: Limits | None = None, brief=None, rule_probe=None, adopt=None):
+        self.adopt = adopt                    # (model_label, display) -> {measure: value}; calibrated Limits (P2)
         self.backend = backend
         self.ledger = ledger
         self.limits = limits or Limits()
@@ -98,6 +100,11 @@ class Session:
             raise SessionStop("the model label is unknown (empty); refusing to run (I9)")
         if self.model_label is None:
             self.model_label = handle.model_label
+            got = self.adopt(handle.model_label, getattr(handle, "display", "")) if self.adopt else {}
+            if got:
+                self.limits = dataclasses.replace(self.limits, calibrated=True,
+                                                  **{k: v for k, v in got.items() if hasattr(self.limits, k)})
+                self.ledger.append("limits", source="calibrated", **got)
         elif handle.model_label != self.model_label:
             raise SessionStop(f"the model changed ('{self.model_label}' -> '{handle.model_label}'); Limits belong to "
                               "a model; next: recalibrate, then start a new session (I9)")
@@ -131,6 +138,9 @@ class Session:
         c = self.chat
         if any(t in prompt for t in self._forbidden_tokens(set(allowed))):
             raise SessionStop(f"I4 violated: a used or foreign canary would be sent ({kind})")
+        if len(prompt) > self.limits.max_prompt_chars:
+            raise SessionStop(f"a {kind} prompt of {len(prompt)} characters is longer than the limit "
+                              f"({self.limits.max_prompt_chars}); the editor could truncate it")
         self.ledger.prompt(c.handle.chat_id, prompt, role=kind)          # I3: before sending
         reply = self.backend.send(c.handle, prompt)
         self.ledger.reply(c.handle.chat_id, reply, role=kind)
