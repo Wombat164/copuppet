@@ -123,6 +123,9 @@ prior-art scan. Decisions on the open points are recorded under "v4 decisions".
   modules in ordinary wheels.
 - **C2 User space.** pip `--user` or pipx, no admin, no services, no system-wide installs.
 - **C3 A normal user, through the UI.** No API, no Microsoft Graph, no tenant setup, no internal endpoints.
+- **C5 A fresh user, default settings** (added the same day). A non-technical person must be able to run
+  everything in default settings: first run creates what it needs with safe defaults and plain explanations; no
+  YAML editing or flags for the common path; optional tools are never required.
 - **C4 Public engine, private skins.** Selectors live outside the repository. A skin can click (sign-in, dismiss)
   and mute notices, so it is trusted configuration: run only skins you wrote or reviewed.
 
@@ -261,6 +264,43 @@ reads; no-network needs admin or a brittle AppContainer.
    boundary, stated plainly to the person when tier 3 is switched on.
 10. **Package installs** only from a hash-pinned lockfile kept outside the work folder (`pip --require-hashes`, no
     index override); no other install command may be declared.
+
+## Rules and memory (red team 7 and decisions, 2026-11-29)
+Personal rules and memory that every Copilot chat starts with, in the spirit of an agent's instructions file and
+memory, within C1-C5.
+
+**Files.** `~/.copuppet/COPUPPET.md` (the person's rules) and `~/.copuppet/MEMORY.md` (`## Always`, sent at every
+chat start; `## On request`, read through `recall`). First run creates both with plain explanations only (in
+comments, stripped before sending); the defaults live in code (answer in the language the person writes in), so
+upgrades never collide with edited files (C5). Chat commands `/rules` (opens the file in Notepad, reports size and
+hash afterwards), `/remember <text>`, `/memory`. neurokeeper may maintain the files; it is never required.
+
+**Red team 7, verified:** `.copuppet/` was readable and listed by driver actions (only edits were refused), and
+the session brief was sent unredacted. Both are fixed regardless of the decisions below.
+
+**Decisions.**
+1. **Project rules** in a work folder's `.copuppet/`: trust on first use per content hash (full text shown with
+   invisible characters visible), sent as fenced DATA preferences, never in the rules slot; asked again on any
+   change.
+2. **In the brief**: copuppet's protocol first; `COPUPPET.md` as wording preferences that never change the action
+   format; Always memory as nonce-fenced DATA facts; the protocol restated after both. An invariant test runs a
+   hostile rules file on the fake backend.
+3. **remember**: Copilot may propose lines; proposals wait until the end of the run, at most three, linted (no URLs,
+   no always/never/ignore commands, no marker or token shapes, clean under redaction), default answer No, shown
+   with the files read in that run. The person adds lines with `/remember`.
+4. **Budgets**: a share of the I5 brief budget with a floor, checked at load and at `/remember` with a clear
+   message; never truncated silently.
+5. **Flagged content**: refused at `/remember` with the reason; at load sent redacted with a visible warning. The
+   file header says plainly that everything in it goes to Microsoft in every chat.
+6. **recall(topic)**: by heading in `## On request` only (no paths or globs); the person confirms the first use of
+   each topic per run; per-run cap; redacted, charged, clipped and logged; topic names are not listed unprompted.
+7. **Defaults**: in code; the created files hold explanations only.
+8. **Surfaces without a temporary chat**: Always memory only with an explicit per-run yes.
+9. **File safety**: a lock file plus atomic replace in copuppet; a hash re-check before writing.
+10. **Skins for a fresh user (C5 vs C4)**: a guided `copuppet setup` (detects input and send; a harmless probe for
+    reply and busy; the person confirms the two privacy proofs on highlighted elements in the visible window;
+    stops when unsure; no click actions in a generated skin) plus public seed hints for consumer Copilot, never
+    trusted without the probe and the person's confirmation. C4 is amended only to allow published hints.
 
 ## Invariants (each a test on the fake backend)
 I1 execute only when complete, bound, nonce match, exactly one code block. I2 at most once per step, keyed on intent.
