@@ -508,7 +508,9 @@ class EdgeBackend:
         kept = self._mark_seen(mark)
         fresh_sel = f"{self.sel['reply']}:not([data-copuppet-seen])"
         user_sel = f"{self.sel['user_message']}:not([data-copuppet-seen])" if self.sel.get("user_message") else ""
-        first_token, t_sent, busy_seen = None, time.time(), False
+        # `started` = the service took the prompt (busy marker or a new reply node); `first_token` = the new reply
+        # first shows text (#2: the busy marker appears at once, so it says nothing about latency)
+        started, first_token, t_sent, busy_seen = None, None, time.time(), False
         for attempt in (1, 2):
             self.page.keyboard.press("Enter")
             t_sent = time.time()
@@ -517,10 +519,10 @@ class EdgeBackend:
                 busy = self._visible("busy")
                 busy_seen = busy_seen or busy
                 if busy or self.page.locator(fresh_sel).count() > 0:
-                    first_token = time.time()
+                    started = time.time()
                     break
                 time.sleep(0.2)
-            if first_token is not None:
+            if started is not None:
                 break
             # I10: resubmit only with proof that nothing was sent (no new user message, no new reply)
             sent_evidence = (self.page.locator(user_sel).count() > 0) if user_sel else True
@@ -532,7 +534,7 @@ class EdgeBackend:
                     break
                 continue
             break
-        if first_token is None:
+        if started is None:
             raise BackendError("no answer started after submitting; next: re-run tools/discover_edge.py --probe")
         complete, last_text, stable_since = False, None, None
         done_sel = f"{fresh_sel} {self.sel['done']}" if self.sel.get("done") else ""
@@ -541,6 +543,8 @@ class EdgeBackend:
             busy = self._visible("busy")
             busy_seen = busy_seen or busy
             fresh = self.page.locator(fresh_sel)
+            if first_token is None and fresh.count() > 0 and normalise(fresh.nth(fresh.count() - 1).inner_text()):
+                first_token = time.time()
             if not busy and fresh.count() > 0:
                 if done_sel and first_visible(self.page.locator(done_sel)) is not None:
                     complete = True                                  # done marker scoped to the new reply
@@ -556,6 +560,8 @@ class EdgeBackend:
                 last_text, stable_since = None, None
             time.sleep(0.3)
         t_done = time.time()
+        if first_token is None:
+            first_token = t_done                  # no text was ever seen: generation time 0, the reply is empty
         after = self.probe()
         b = self._bind(kept)
         bound = b["fresh"] == 1 and b["before_anchor"] == 0 and b["anchored"]   # I8 + I11
