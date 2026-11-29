@@ -1,0 +1,46 @@
+# copuppet
+
+Drive Microsoft Copilot from a deterministic Python harness, the way a normal user does: through its own
+window, in the user's own signed-in session. No API, no Microsoft Graph, no admin rights, no licence setup.
+
+The idea is a two-part harness. A deterministic Python **driver** owns the plan, the inputs, the checks and
+the record. Copilot is the **co-harness**: a flexible but unreliable language model that the driver asks for
+the fuzzy parts (rewording, summarising, classifying, drafting) and never trusts blindly.
+
+> Status: early scaffold. The backend interface and the skin format exist; the backends do not drive anything
+> yet.
+
+## How it works
+
+```
+your script --> driver (deterministic) --> backend --> Copilot's own UI
+                  ^  checks every reply      |           (Edge or the Windows app)
+                  +--------- text -----------+
+```
+
+- **Backends** talk to one Copilot surface each:
+  - `edge`: Copilot in the installed Microsoft Edge, via Playwright with a persistent profile. The user signs
+    in once, themselves; replies are read as text.
+  - `winapp`: the Windows Copilot app, via Windows UI Automation. More fragile; the app has no documented
+    element IDs.
+- **Skins** are configuration as code: the selectors, window paths, timings and prompt templates a backend
+  needs for one environment. The engine ships only an example skin; real skins live outside this repository,
+  so a UI change is a config change, not a code change.
+- **Every reply is untrusted text.** The driver validates it against what it asked for; it never executes it.
+
+## Requirements
+
+- Windows 10 or 11, a normal user account
+- Python 3.10 or newer
+- For `edge`: Microsoft Edge (already on Windows) and `pip install "copuppet[edge]"`
+- For `winapp`: the Copilot app and `pip install "copuppet[winapp]"`
+
+## Use it responsibly
+
+copuppet automates a product through its user interface. Check the terms of the Copilot service you use and,
+on a work device, your organisation's acceptable-use policy before running it. It is meant for driving your own
+session at human scale, not for scraping, bulk use or getting around limits.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

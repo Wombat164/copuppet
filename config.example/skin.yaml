@@ -1,0 +1,24 @@
+# Example skin: the shape only. Real values (selectors, window paths) are discovered in a supervised session and
+# kept in your own, private skin directory; point copuppet at it with --skin DIR or COPUPPET_SKIN.
+format: 1
+name: example
+
+backends:
+  edge:
+    url: "https://copilot.microsoft.com/"        # the Copilot page the user opens in Edge
+    profile_dir: "~/.copuppet/edge-profile"       # persistent profile: sign in once, by hand
+    selectors:                                     # CSS or role-based selectors, all required
+      input: "REPLACE: the prompt box"
+      send: "REPLACE: the send button"
+      reply: "REPLACE: the latest reply"
+      busy: "REPLACE: shown while a reply is still being written"
+    timeouts: {reply_seconds: 120, settle_seconds: 1.5}
+
+  winapp:
+    window: {title_re: "REPLACE: the Copilot window title"}
+    elements:
+      input: "REPLACE: UI Automation path of the prompt box"
+      reply: "REPLACE: UI Automation path of the reply area"
+
+prompts:
+  summarise: "Summarise the following in three sentences:\n\n{text}"

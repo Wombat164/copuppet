@@ -1,0 +1,26 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "copuppet"
+version = "0.0.1"
+description = "Drive Microsoft Copilot from a deterministic Python harness, as a normal user through its own UI."
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = ["pyyaml>=6.0"]
+
+[project.optional-dependencies]
+edge = ["playwright>=1.40"]
+winapp = ["pywinauto>=0.6.8"]
+dev = ["pytest>=8.0", "ruff>=0.6"]
+
+[project.scripts]
+copuppet = "copuppet.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/copuppet"]
+
+[tool.ruff]
+line-length = 120
