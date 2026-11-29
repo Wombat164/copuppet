@@ -70,6 +70,27 @@ paths are refused), read `.env` files, keys or credentials (they are not even li
 send secrets it finds in files (they are redacted before anything leaves the machine). Every step is recorded in
 a hash-chained ledger under `~/.copuppet/runs`.
 
+## From Python
+
+```python
+import copuppet
+
+print(copuppet.ask("Name one primary colour, one word."))          # one question, one answer
+
+with copuppet.Copilot() as cp:                                       # the skin is found as in the CLI
+    print(cp.ask("What changed in the backup schedule?", files=["notes.md"]))
+    chat = cp.chat(brief="You help with service management questions.")
+    chat.say("Remember the number 41.")
+    print(chat.say("Which number did I ask you to remember?"))
+
+with copuppet.Copilot(root="C:/work/docs", allow_edits=True) as cp:
+    result = cp.drive("Fix the typos in guide.md")                    # you approve each edit in the terminal
+```
+
+Every call takes the safe path: replies are tied to their prompt, secrets are redacted before anything is sent,
+and an unusable reply raises `copuppet.CopilotError` with the reason instead of returning half an answer. Answers
+behave like strings and carry the full reply in `.reply`; treat them as untrusted text.
+
 ## How it works
 
 ```

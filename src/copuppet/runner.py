@@ -63,9 +63,15 @@ class Runner:
         RUNS.mkdir(parents=True, exist_ok=True)
         return Ledger(RUNS / f"{time.strftime('%Y%m%d-%H%M%S')}-{kind}.jsonl", keep_text=self.cfg.keep_text)
 
-    def ask(self, prompt: str, timeout: float | None = None):
+    def ask(self, prompt: str, timeout: float | None = None, files=()):
+        """One question on the safe path (#26): a one-shot Session (ledger, redaction, binding, P6: an unusable reply
+        is retried once in a fresh chat, then raises), the calibrated limits; files are fed first."""
+        from .policy import redact_text
         self._session = None                  # ask opens its own chat: a session's handle would be stale
-        return self.backend.ask(prompt, timeout=timeout)
+        s = Session(self.backend, self.ledger("ask"), limits=Limits(), adopt=self._adopt, oneshot=not files)
+        for name, text in files:
+            s.feed(name, text)
+        return s.turn(redact_text(prompt))
 
     def limits(self) -> Limits:
         """The Limits a new session would start with (calibrated values need the model, known after a chat)."""

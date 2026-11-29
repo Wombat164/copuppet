@@ -61,7 +61,9 @@ class SessionStop(BackendError):
 
 
 class Session:
-    def __init__(self, backend, ledger, *, limits: Limits | None = None, brief=None, rule_probe=None, adopt=None):
+    def __init__(self, backend, ledger, *, limits: Limits | None = None, brief=None, rule_probe=None, adopt=None,
+                 oneshot: bool = False):
+        self.oneshot = oneshot                # one question, no brief: no canary planting turn (#26)
         self.adopt = adopt                    # (model_label, display) -> {measure: value}; calibrated Limits (P2)
         self.backend = backend
         self.ledger = ledger
@@ -111,10 +113,17 @@ class Session:
                               "a model; next: recalibrate, then start a new session (I9)")
         self.chat = ChatState(handle=handle)
         self.ledger.append("chat", chat_id=handle.chat_id, reason=reason, model_label=handle.model_label)
-        planted = [self._new_canary() for _ in range(max(self.limits.canaries_per_chat, 1))]
-        ack = f"ACK-{tokens.hex_token(3).upper()}"
         from .policy import redact_text
+        planted, ack = [], ""
+        if not self.oneshot:                            # drawn before the brief: the seeded token order (and so every
+            planted = [self._new_canary() for _ in range(max(self.limits.canaries_per_chat, 1))]   # recorded replay)
+            ack = f"ACK-{tokens.hex_token(3).upper()}"                                             # stays the same
         opening = redact_text(self.brief())            # #45/#31: the brief (goal, notes, rules) is redacted
+        if self.oneshot and not opening:
+            return                                      # a single question: nothing to remember, nothing to check
+        if not planted:
+            planted = [self._new_canary() for _ in range(max(self.limits.canaries_per_chat, 1))]
+            ack = f"ACK-{tokens.hex_token(3).upper()}"
         if len(opening) > 0.25 * self.limits.recall_chars:
             raise SessionStop(f"the hand-over brief is {len(opening)} characters, more than 25% of the recall budget "
                               f"({int(0.25 * self.limits.recall_chars)}); the task state is too large (I5)")
