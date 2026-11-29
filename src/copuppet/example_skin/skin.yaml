@@ -1,0 +1,45 @@
+# Example skin: the shape only. Real values (selectors, window paths) are discovered in a supervised session and
+# kept in your own, private skin directory; point copuppet at it with --skin DIR or COPUPPET_SKIN.
+format: 1
+name: example
+
+backends:
+  edge:
+    url: "https://copilot.microsoft.com/"        # the Copilot page the user opens in Edge
+    profile_dir: "~/.copuppet/edge-profile"       # persistent profile: sign in once, by hand
+    display: auto             # auto: headless, then an off-screen window, then visible (for a manual login)
+    input_mode: auto          # auto: paste the text in one go (verified by read-back), then type as fallback
+    selectors:                                     # CSS or role-based selectors
+      input: "REPLACE: the prompt box"                         # required
+      send: "REPLACE: the send button"                         # required
+      reply: "REPLACE: every reply node (one per answer)"      # required
+      busy: "REPLACE: shown while a reply is still being written"   # required
+      user_message: "REPLACE: every message node you sent"     # binds each reply to its prompt; strongly advised
+      done: "REPLACE: appears inside a reply once it is finished"   # optional, scoped to the new reply
+      temporary_chat: "REPLACE: the temporary-chat toggle"     # optional: makes chats that are not kept
+      temporary_on: "REPLACE: the same toggle when it is on"
+      signed_in: "REPLACE: an element only shown when signed in"
+      model: "REPLACE: the model selector (its label is the model name)"
+      code: "REPLACE: a code block inside a reply"
+      code_text: "REPLACE: the text area inside that code block"
+      challenge_marker: "REPLACE: a captcha or throttle notice"     # optional: seen means stop at once
+      limit_marker: "REPLACE: a conversation-limit notice"         # optional: seen means a fresh chat
+    timeouts: {reply_seconds: 120, settle_seconds: 1.5}
+    signin:
+      click_button: false     # true: copuppet presses the site's own Sign in button once; the login form
+                              # itself is always completed by the person, copuppet never types into it
+      button: "button:has-text('Sign in')"
+    notices_ignore:           # page notices (alerts, live regions) known to be harmless: not reported in the notes.
+      - "REPLACE: part of a harmless notice's text"     # a throttle or challenge notice is never muted by this
+    dismiss:                  # page modals copuppet may close; unknown modals are only reported, never clicked
+      - when: "[role='dialog']:has-text('cookies')"
+        click: "button:has-text('Reject')"    # prefer the button that declines optional cookies
+
+  winapp:
+    window: {title_re: "REPLACE: the Copilot window title"}
+    elements:
+      input: "REPLACE: UI Automation path of the prompt box"
+      reply: "REPLACE: UI Automation path of the reply area"
+
+prompts:
+  summarise: "Summarise the following in three sentences:\n\n{text}"

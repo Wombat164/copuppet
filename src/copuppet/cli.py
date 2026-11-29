@@ -20,6 +20,10 @@ from .skin import SkinError, load
 
 
 def main(argv=None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["discover"]:                      # the discovery tool keeps its own options
+        from .discover import main as discover_main
+        return discover_main(argv[1:])
     ap = argparse.ArgumentParser(prog="copuppet", description=__doc__.splitlines()[0])
     ap.add_argument("--version", action="version", version=f"copuppet {__version__}")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -73,7 +77,13 @@ def main(argv=None) -> int:
     k.add_argument("--backend", default="edge", choices=("edge",))
     k.add_argument("--display", choices=("auto", "headless", "offscreen", "visible"))
     k.add_argument("--verbose", action="store_true")
+    sub.add_parser("discover", help="open Copilot in copuppet's Edge profile and record the page structure "
+                                    "(selectors for a skin); `copuppet discover --help` for its options")
+    ini = sub.add_parser("init-skin", help="copy the packaged example skin to DIR as the start of your own")
+    ini.add_argument("dir")
     a = ap.parse_args(argv)
+    if a.cmd == "init-skin":
+        return init_skin(a.dir)
     if a.cmd == "relay":
         return relay_cmd(a)
     if a.cmd == "calibrate":
@@ -130,6 +140,23 @@ def ask(skin, a) -> int:
         for n in r.notes:
             print(f"copuppet: {n}", file=sys.stderr)
     return 0 if r.complete else 1
+
+
+def init_skin(target: str) -> int:
+    import shutil
+    from importlib.resources import files
+    dest = Path(target).expanduser()
+    if (dest / "skin.yaml").exists():
+        print(f"copuppet: {dest / 'skin.yaml'} already exists; not overwriting it", file=sys.stderr)
+        return 2
+    dest.mkdir(parents=True, exist_ok=True)
+    src = files("copuppet") / "example_skin" / "skin.yaml"
+    with src.open("rb") as fh, (dest / "skin.yaml").open("wb") as out:
+        shutil.copyfileobj(fh, out)
+    print(f"wrote {dest / 'skin.yaml'} (the example: every REPLACE value still has to be filled in).")
+    print(f"next: copuppet discover --out {dest / 'discovery'}   (sign in once in the window that opens)")
+    print(f"then: fill in the selectors and run  copuppet check --skin {dest}")
+    return 0
 
 
 def relay_cmd(a) -> int:
