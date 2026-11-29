@@ -7,68 +7,27 @@ model label. Everything page-specific comes from the skin.
 """
 from __future__ import annotations
 
-import json
-import os
-import re
 import sys
 import time
 from pathlib import Path
 
 from ..backend import BackendError, ChatHandle, Probe, Reply
-
-BROWSER_ARGS = ["--hide-crash-restore-bubble", "--no-first-run", "--no-default-browser-check"]
-DIALOG_SELECTOR = "[role='dialog'], [role='alertdialog'], [aria-modal='true']"
-LOGIN_HOSTS = ("login.live.com", "login.microsoftonline.com", "login.microsoft.com")
-LOCK_NAME = "copuppet.lock"
+from .edge_common import (
+    BROWSER_ARGS,
+    DIALOG_SELECTOR,
+    LOGIN_HOSTS,
+    ZERO_WIDTH,
+    ProfileBusy,
+    acquire_lock,
+    first_visible,
+    mark_clean_exit,
+    normalise,
+    release_lock,
+)
 
 
 class ChallengeError(BackendError):
     """A challenge or throttle marker: stop; no display fallback, no retry (I12)."""
-
-
-def mark_clean_exit(profile: Path) -> None:
-    """Prevent Edge's 'Restore pages' bubble (browser UI, unclickable from Playwright) after an unclean exit."""
-    pref = profile / "Default" / "Preferences"
-    try:
-        data = json.loads(pref.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return
-    prof = data.setdefault("profile", {})
-    if prof.get("exit_type") != "Normal" or prof.get("exited_cleanly") is not True:
-        prof["exit_type"], prof["exited_cleanly"] = "Normal", True
-        pref.write_text(json.dumps(data), encoding="utf-8")
-
-
-def first_visible(locator, limit: int = 10):
-    for i in range(min(locator.count(), limit)):
-        if locator.nth(i).is_visible():
-            return locator.nth(i)
-    return None
-
-
-ZERO_WIDTH = re.compile("[\u200b\u200c\u200d\u2060\ufeff]")
-
-
-def normalise(text: str) -> str:
-    """Whitespace collapsed and zero-width characters removed: the chat editor inserts U+200B U+200C at line ends."""
-    return re.sub(r"\s+", " ", ZERO_WIDTH.sub("", text or "")).strip()
-
-
-def _pid_alive(pid: int) -> bool:
-    if pid <= 0:
-        return False
-    try:
-        if os.name == "nt":
-            import ctypes
-            h = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid)   # PROCESS_QUERY_LIMITED_INFORMATION
-            if not h:
-                return False
-            ctypes.windll.kernel32.CloseHandle(h)
-            return True
-        os.kill(pid, 0)
-        return True
-    except OSError:
-        return False
 
 
 class EdgeBackend:
@@ -117,17 +76,10 @@ class EdgeBackend:
 
     # ---------- lock + browser lifecycle ----------
     def _acquire_lock(self) -> None:
-        self.profile.mkdir(parents=True, exist_ok=True)
-        lock = self.profile / LOCK_NAME
         try:
-            holder = int(lock.read_text(encoding="utf-8").strip() or 0)
-        except (OSError, ValueError):
-            holder = 0
-        if holder and holder != os.getpid() and _pid_alive(holder):
-            raise BackendError(f"another copuppet run (pid {holder}) is using {self.profile}; next: wait for it or "
-                               "stop it")
-        lock.write_text(str(os.getpid()), encoding="utf-8")
-        self._lock = lock
+            self._lock = acquire_lock(self.profile)
+        except ProfileBusy as err:
+            raise BackendError(str(err)) from None
 
     DISPLAY_ARGS = {
         "headless": [],
@@ -178,11 +130,7 @@ class EdgeBackend:
         finally:
             if self._pw is not None:
                 self._pw.stop()
-            if self._lock is not None:
-                try:
-                    self._lock.unlink()
-                except OSError:
-                    pass
+            release_lock(self._lock)
             self._pw = self._ctx = self.page = self._lock = None
 
     # ---------- page state ----------
