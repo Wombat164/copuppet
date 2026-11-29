@@ -38,6 +38,7 @@ def test_ignored_notices_are_muted_but_never_a_challenge():
 
 def test_skin_validates_notices_ignore(tmp_path):
     import pytest
+
     from copuppet.skin import SkinError, load
     base = (tmp_path / "skin.yaml")
     text = ("format: 1\nname: t\nbackends:\n  edge:\n    url: https://example.invalid/\n    selectors:\n"

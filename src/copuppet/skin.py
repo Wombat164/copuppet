@@ -43,7 +43,8 @@ class Skin:
 def locate(explicit: str | None = None) -> Path:
     raw = explicit or os.environ.get("COPUPPET_SKIN")
     if not raw:
-        raise SkinError("no skin given: pass --skin DIR or set COPUPPET_SKIN (see config.example/ for the format)")
+        raise SkinError("no skin given: pass --skin DIR or set COPUPPET_SKIN; to start one: copuppet init-skin DIR, "
+                        "then copuppet discover (also as python -m copuppet ...)")
     return Path(raw).expanduser()
 
 

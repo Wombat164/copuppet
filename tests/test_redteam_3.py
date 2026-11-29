@@ -1,5 +1,6 @@
 """Regression tests for red team 3 (driver mode and MCP), one per finding that was fixed."""
 import pytest
+from test_driver import planner
 
 from copuppet.actions import CATALOG, run
 from copuppet.driver import Driver
@@ -8,8 +9,6 @@ from copuppet.ledger import Ledger
 from copuppet.policy import Policy, PolicyError
 from copuppet.protocol import Action
 from copuppet.session import Limits, Session
-
-from test_driver import planner
 
 _PK = "RSA PRIVATE " + "KEY-----"            # built in code: no literal key header in the repository
 KEY = "-----BEGIN " + _PK + "\n" + "\n".join("MIIE" + "A" * 60 for _ in range(20)) + "\n-----END " + _PK + "\n"

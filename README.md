@@ -70,6 +70,27 @@ Everything installs in your own user account: no admin rights, no system-wide in
 If your PC blocks access to PyPI, download the wheels elsewhere (`pip download "copuppet[edge]" -d wheels`) and
 install them with `pip install --user --no-index --find-links wheels "copuppet[edge]"`.
 
+### On a managed PC
+
+- Use `python -m pip install --user "copuppet[edge]"` when `pip.exe` is blocked, and `python -m copuppet ...` for
+  every command: a `--user` install puts `copuppet.exe` in a Scripts folder that is usually not on PATH, and an
+  unsigned launcher may be blocked. `python -m copuppet` needs neither.
+- If Edge refuses automation (remote debugging disabled by policy), the `edge` backend cannot run on that PC.
+
+## First run: a skin for your Copilot
+
+copuppet ships no working skin: selectors depend on which Copilot you use (consumer Copilot, or Microsoft 365
+Copilot Chat with a work account, which is a different page) and change with its updates. Build your own:
+
+```
+python -m copuppet init-skin MYSKIN            # a copy of the example, with REPLACE placeholders
+python -m copuppet discover --out MYSKIN/discovery --url URL-OF-YOUR-COPILOT   # sign in once, by hand
+python -m copuppet check --skin MYSKIN         # after filling in the selectors from the discovery output
+```
+
+Keep your skin outside any public repository. The discovery tool takes the same profile lock as copuppet runs,
+so it never opens a profile that a run is using.
+
 ## Using copuppet as an MCP server
 
 Install with the MCP extra (`pip install --user "copuppet[edge,mcp]"`), then register the stdio command in your MCP
