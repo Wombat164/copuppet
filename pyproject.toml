@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "copuppet"
-version = "0.0.1"
+version = "0.1.0"
 description = "Drive Microsoft Copilot from a deterministic Python harness, as a normal user through its own UI."
 readme = "README.md"
 license = "MIT"
