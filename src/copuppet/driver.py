@@ -61,6 +61,12 @@ class Driver:
         """The hand-over for a new chat, from Python's state. The plan and the step history were written by Copilot
         earlier, so they go in as marked DATA, redacted and counted against the bytes-out budget."""
         parts = [RULES, f"Goal: {self.goal}"]
+        if "replace_in_file" in self.catalog:     # #43
+            parts.append("Editing: create_file makes a NEW .md or .txt file in the work folder; replace_in_file "
+                         "changes text in an existing one: `search` must be copied exactly from the file and occur "
+                         "exactly once (include enough surrounding text). Read the file first. copuppet shows the "
+                         "person every change for approval itself: call the action directly, do not ask for "
+                         "permission with ask_user.")
         if "write_file" in self.catalog:          # live relay run: the stand-in had to guess "output/missing.md"
             parts.append("Writing: write_file creates a NEW file in your own output folder; give only a file name "
                          "such as notes.md (a subfolder is allowed, no other location). Existing files are never "

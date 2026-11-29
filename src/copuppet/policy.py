@@ -21,6 +21,9 @@ DEFAULT_DENY = (".env", ".env.*", "*.pem", "*.key", "*.pfx", "*.p12", "id_rsa*",
                 "credentials*", "*secret*", ".git", ".ssh", ".aws", ".azure", ".gnupg", ".npmrc", ".pypirc",
                 ".netrc", "*.kube*", "kubeconfig*")
 WRITE_SUFFIXES = (".md", ".txt", ".csv", ".json", ".yaml", ".yml", ".log", ".tsv")
+EDIT_SUFFIXES = (".md", ".txt")                 # files Copilot may create or change in the work folder (#43)
+# files other agents read as instructions: an edit is allowed but the approval carries a warning
+INSTRUCTION_FILES = ("claude.md", "agents.md", "gemini.md", "copilot-instructions.md")
 DOS_DEVICES = {"con", "prn", "aux", "nul", "conin$", "conout$", "clock$",
                *(f"com{i}" for i in range(10)), *(f"lpt{i}" for i in range(10))}
 _KEY = r"(?:password|passwd|pwd|pass|secret|api[_-]?key|apikey|token|client[_-]?secret|access[_-]?key|auth)"
@@ -42,6 +45,13 @@ SECRET_PATTERNS = [
     ("password-assignment", re.compile(rf"(?i){_KEY}[A-Za-z0-9_\-]*[\"']?[ \t]*[:=][ \t]*[\"']?[^\s\"',;]{{6,}}")),
     ("iban", re.compile(r"(?i)\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){3,7}\b")),
 ]
+
+
+def redact_text(text: str) -> str:
+    """The secret patterns applied to any text (used where no Policy exists, e.g. a file the person feeds)."""
+    for name, pat in SECRET_PATTERNS:
+        text = pat.sub(f"[REDACTED:{name}]", text)
+    return text
 
 
 class PolicyError(PermissionError):
@@ -75,6 +85,19 @@ class Policy:
             if any(fnmatch.fnmatch(x, g) for x in parts + prefixes):
                 return g
         return ""
+
+    def resolve_edit(self, rel: str) -> Path:
+        """A markdown or text file in the work folder that may be created or edited (effect `edit-text`, #43):
+        every path rule of `resolve`, plus no dot-files or dot-folders, plus only EDIT_SUFFIXES."""
+        if any(p.startswith(".") and p not in (".", "..")
+               for p in PureWindowsPath(str(rel).strip().replace("/", "\\")).parts):
+            raise PolicyError("edit-dotdir", "editing dot-files or dot-folders is not allowed")
+        resolved = self.resolve(rel)
+        if resolved.suffix.lower() not in EDIT_SUFFIXES:
+            raise PolicyError("edit-suffix", f"only {', '.join(EDIT_SUFFIXES)} files can be created or edited")
+        if self.output in (resolved, *resolved.parents):
+            raise PolicyError("edit-output", "the output folder is for write_file; edit files in the work folder")
+        return resolved
 
     def resolve(self, rel: str, *, for_write: bool = False) -> Path:
         if not isinstance(rel, str) or not rel.strip():

@@ -27,6 +27,7 @@ class RunConfig:
     verbose: bool = False
     root: str | None = None              # work folder for driver mode; None means drive is unavailable
     allow_writes: bool = False
+    allow_edits: bool = False            # create and edit .md/.txt in the work folder, each change approved (#43)
     keep_text: bool = False              # ledger keeps prompt/reply text (off: hashes and sizes only)
     max_steps: int = 25
     max_seconds: float = 900
@@ -90,7 +91,7 @@ class Runner:
     def policy(self) -> Policy:
         if not self.cfg.root:
             raise PermissionError("driver mode needs a work folder; start copuppet with --root DIR")
-        effects = ("read", "write-local") if self.cfg.allow_writes else ("read",)
+        effects = ("read",) + (("write-local",) if self.cfg.allow_writes else ()) +             (("edit-text",) if self.cfg.allow_edits else ())
         return Policy(Path(self.cfg.root), effects=effects)
 
     def driver(self, goal: str, *, confirm=None, ask=None, show=None) -> Driver:

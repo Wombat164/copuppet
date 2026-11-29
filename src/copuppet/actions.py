@@ -17,6 +17,9 @@ CATALOG = {
                   "effect": "read"},
     "search_text": {"args": {"query": "str", "path": "str", "glob": "str"}, "required": ["query"], "effect": "read"},
     "write_file": {"args": {"path": "str", "text": "str"}, "required": ["path", "text"], "effect": "write-local"},
+    "create_file": {"args": {"path": "str", "text": "str"}, "required": ["path", "text"], "effect": "edit-text"},
+    "replace_in_file": {"args": {"path": "str", "search": "str", "replace": "str"},
+                        "required": ["path", "search", "replace"], "effect": "edit-text"},
     "ask_user": {"args": {"question": "str"}, "required": ["question"], "effect": "read"},
     "finish": {"args": {"answer": "str"}, "required": ["answer"], "effect": "read"},
 }
@@ -104,6 +107,12 @@ def run(action, policy, *, plan: list, confirm, ask) -> dict:
         with target.open("x", encoding="utf-8") as fh:     # never overwrite, even if created meanwhile
             fh.write(text)
         return {"ok": True, "observation": f"wrote {target.relative_to(policy.output).as_posix()}"}
+    if action.name == "create_file":
+        from .edits import create_file
+        return create_file(policy, a["path"], a["text"], confirm)
+    if action.name == "replace_in_file":
+        from .edits import replace_in_file
+        return replace_in_file(policy, a["path"], a["search"], a["replace"], confirm)
     if action.name == "ask_user":
         return {"ok": True, "observation": "the person answered:\n" + ask(a["question"])}
     if action.name == "finish":

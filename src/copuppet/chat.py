@@ -13,6 +13,7 @@ import sys
 from .backend import BackendError
 
 HELP = """commands:
+  /file PATH  give Copilot a .md or .txt file to read (sent in parts); then ask about it
   /new    start a fresh session (Copilot forgets this conversation)
   /help   this list
   /quit   leave (also Ctrl+C or Ctrl+Z then Enter)
@@ -50,6 +51,24 @@ def run(runner, *, brief: str = "", out=print, read=input) -> int:
             session, rotations = None, 0
             out("(a fresh session starts with your next message)")
             continue
+        if line.startswith("/file"):
+            path = line[5:].strip().strip('"')
+            if not path:
+                out("usage: /file PATH")
+                continue
+            from .cli import read_text_file
+            try:
+                name, text = read_text_file(path)
+                if session is None:
+                    out("(starting Copilot; the first message takes a few seconds longer)")
+                    session = runner.session(reset=True, brief=brief)
+                    rotations = session.rotations
+                n = session.feed(name, text)
+                rotations = session.rotations
+                out(f"(sent {name} to Copilot in {n} part(s); ask your question about it)")
+            except (ValueError, BackendError) as e:
+                out(f"copuppet: {safe_text(str(e))}")
+            continue
         if line.startswith("/"):
             out(f"unknown command {line.split()[0]}; /help for the list")
             continue
@@ -68,6 +87,9 @@ def run(runner, *, brief: str = "", out=print, read=input) -> int:
             continue
         if session.rotations != rotations:
             out("(copuppet moved to a fresh Copilot chat; the conversation brief was carried over)")
+            lost = getattr(session, "lost_files", [])
+            if lost:
+                out(f"(the new chat no longer has {', '.join(lost)}; /file it again if you need it)")
             rotations = session.rotations
         out("copilot> " + safe_text(reply.text))
         if getattr(reply, "suspect", False):

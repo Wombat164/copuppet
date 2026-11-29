@@ -25,7 +25,8 @@ EXAMPLES = {
     "ask": [f'{PM} ask "Summarise ITIL in one sentence."', f'{PM} ask "List three risks." --json'],
     "chat": [f"{PM}", f'{PM} chat --brief "You help with service management questions."'],
     "drive": [f'{PM} drive "Which notes mention the outage?" --root C:\\work\\notes',
-              f'{PM} drive "Write a summary.md of the notes" --root C:\\work\\notes --allow-writes'],
+              f'{PM} drive "Write a summary.md of the notes" --root C:\\work\\notes --allow-writes',
+              f'{PM} drive "Fix the typos in guide.md" --root C:\\work\\docs --allow-edits'],
     "mcp": [f"{PM} mcp --root C:\\work\\shared", "claude mcp add copuppet --scope user -- copuppet mcp --root DIR"],
     "calibrate": [f"{PM} calibrate", f"{PM} calibrate --budget 20"],
     "init-skin": [f"{PM} init-skin %USERPROFILE%\\.copuppet\\skins\\mine"],
@@ -76,6 +77,8 @@ def main(argv=None) -> int:
     q.add_argument("--verbose", action="store_true", help="log each step to stderr")
     q.add_argument("--display", choices=("auto", "headless", "offscreen", "visible"),
                    help="override the skin's display mode for this run")
+    q.add_argument("--file", action="append", default=[], metavar="PATH",
+                   help="a .md or .txt file Copilot reads first (sent in parts); repeatable")
     for name, helptext in (("drive", "driver mode: Copilot plans, copuppet executes on a work folder"),
                            ("mcp", "serve copuppet as an MCP server over stdio")):
         d = sub.add_parser(name, help=helptext)
@@ -86,6 +89,8 @@ def main(argv=None) -> int:
             d.add_argument("--json", action="store_true")
         else:
             d.add_argument("--root", help="work folder for copilot_drive (without it, drive is unavailable)")
+        d.add_argument("--allow-edits", action="store_true",
+                       help="let Copilot create or change .md/.txt files in ROOT, each change approved by you")
         d.add_argument("--allow-writes", action="store_true",
                        help="allow write_file into ROOT/_copuppet_out, each write confirmed")
         d.add_argument("--keep-text", action="store_true", help="keep prompt and reply text in the run ledger")
@@ -161,8 +166,25 @@ def main(argv=None) -> int:
     return worst
 
 
+def read_text_file(path: str, limit: int = 2_000_000) -> tuple[str, str]:
+    """(name, text) of a .md/.txt file the person hands to Copilot; refuses anything else with the reason."""
+    f = Path(path).expanduser()
+    if f.suffix.lower() not in (".md", ".txt", ".markdown"):
+        raise ValueError(f"{f.name}: only .md and .txt files can be given to Copilot")
+    if not f.is_file():
+        raise ValueError(f"{f}: no such file")
+    if f.stat().st_size > limit:
+        raise ValueError(f"{f.name} is larger than {limit} bytes")
+    try:
+        return f.name, f.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError:
+        raise ValueError(f"{f.name} is not UTF-8 text") from None
+
+
 def ask(skin, a) -> int:
     import json
+    if a.file:
+        return ask_with_files(a)
     if a.verbose:
         skin.backends.setdefault(a.backend, {})["_verbose"] = True
     if a.display:
@@ -189,6 +211,35 @@ def ask(skin, a) -> int:
         for n in r.notes:
             print(f"copuppet: {n}", file=sys.stderr)
     return 0 if r.complete else 1
+
+
+def ask_with_files(a) -> int:
+    """ask --file: the files go into one session first, then the question, in the same chat (#42)."""
+    import json
+    from .runner import RunConfig, Runner
+    try:
+        files = [read_text_file(f) for f in a.file]
+        runner = Runner(RunConfig(skin=a.skin, backend=a.backend, display=a.display, verbose=a.verbose))
+    except (ValueError, SkinError, BackendError) as e:
+        print(f"copuppet: {e}", file=sys.stderr)
+        return 2
+    try:
+        s = runner.session(reset=True)
+        for name, text in files:
+            n = s.feed(name, text)
+            print(f"copuppet: sent {name} in {n} part(s)", file=sys.stderr)
+        r = s.turn(a.prompt)
+    except BackendError as e:
+        print(f"copuppet: {e}", file=sys.stderr)
+        return 2
+    finally:
+        runner.close()
+    if a.json:
+        print(json.dumps({"text": r.text, "complete": r.complete, "bound": r.bound, "files": [n for n, _ in files],
+                          "notes": r.notes}, ensure_ascii=False))
+    else:
+        print(r.text)
+    return 0
 
 
 def config_cmd(a) -> int:
@@ -332,7 +383,7 @@ def drive_or_serve(a) -> int:
         print("copuppet: --person relay is for development runs with --backend relay only", file=sys.stderr)
         return 2
     cfg = RunConfig(skin=a.skin, backend=a.backend, display=a.display, verbose=a.verbose, root=a.root,
-                    allow_writes=a.allow_writes, keep_text=a.keep_text,
+                    allow_writes=a.allow_writes, allow_edits=a.allow_edits, keep_text=a.keep_text,
                     max_steps=getattr(a, "max_steps", 25), max_chat_turns=a.max_chat_turns)
     if a.cmd == "mcp":
         from .mcp_server import serve
