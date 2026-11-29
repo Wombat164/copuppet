@@ -7,6 +7,8 @@ backends:
   edge:
     url: "https://copilot.microsoft.com/"        # the Copilot page the user opens in Edge
     profile_dir: "~/.copuppet/edge-profile"       # persistent profile: sign in once, by hand
+    display: auto             # auto: headless, then an off-screen window, then visible (for a manual login)
+    input_mode: auto          # auto: paste the text in one go (verified by read-back), then type as fallback
     selectors:                                     # CSS or role-based selectors, all required
       input: "REPLACE: the prompt box"
       send: "REPLACE: the send button"

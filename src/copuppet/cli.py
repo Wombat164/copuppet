@@ -28,6 +28,8 @@ def main(argv=None) -> int:
     q.add_argument("--timeout", type=float)
     q.add_argument("--json", action="store_true")
     q.add_argument("--verbose", action="store_true", help="log each step to stderr")
+    q.add_argument("--display", choices=("auto", "headless", "offscreen", "visible"),
+                   help="override the skin's display mode for this run")
     a = ap.parse_args(argv)
     try:
         skin = load(a.skin)
@@ -55,6 +57,8 @@ def ask(skin, a) -> int:
     import json
     if a.verbose:
         skin.backends.setdefault(a.backend, {})["_verbose"] = True
+    if a.display:
+        skin.backends.setdefault(a.backend, {})["display"] = a.display
     try:
         backend = make(a.backend, skin)
     except (BackendError, SkinError) as e:

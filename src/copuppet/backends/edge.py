@@ -82,6 +82,9 @@ class EdgeBackend:
         self.dismiss = config.get("dismiss") or []
         self.profile = Path(str(config.get("profile_dir") or "~/.copuppet/edge-profile")).expanduser()
         self.type_delay = int(config.get("type_delay_ms", 5))
+        self.display = str(config.get("display", "auto"))           # auto | headless | offscreen | visible
+        self.input_mode = str(config.get("input_mode", "auto"))     # auto (paste, then type) | paste | type
+        self.mode_used = ""
         self._pw = self._ctx = self.page = None
         self._lock = None
         self._chat_seq = 0
@@ -121,6 +124,31 @@ class EdgeBackend:
         lock.write_text(str(os.getpid()), encoding="utf-8")
         self._lock = lock
 
+    DISPLAY_ARGS = {
+        "headless": [],
+        "offscreen": ["--window-position=-32000,-32000", "--window-size=1280,900"],
+        "visible": [],
+    }
+
+    def _launch(self, mode: str) -> None:
+        from playwright.sync_api import sync_playwright
+        mark_clean_exit(self.profile)
+        if self._pw is None:
+            self._pw = sync_playwright().start()
+        self._ctx = self._pw.chromium.launch_persistent_context(
+            str(self.profile), channel="msedge", headless=(mode == "headless"),
+            viewport=None if mode != "headless" else {"width": 1280, "height": 900},
+            args=BROWSER_ARGS + self.DISPLAY_ARGS[mode])
+        self.page = self._ctx.pages[0] if self._ctx.pages else self._ctx.new_page()
+        self.mode_used = mode
+        self.log(f"Edge started ({mode}) with profile {self.profile}")
+
+    def _relaunch(self, mode: str) -> None:
+        if self._ctx is not None:
+            self._ctx.close()
+        self._ctx = self.page = None
+        self._launch(mode)
+
     def _open(self) -> None:
         if self.page is not None:
             return
@@ -128,13 +156,15 @@ class EdgeBackend:
         if problems:
             raise BackendError("; ".join(problems))
         self._acquire_lock()
-        from playwright.sync_api import sync_playwright
-        mark_clean_exit(self.profile)
-        self._pw = sync_playwright().start()
-        self._ctx = self._pw.chromium.launch_persistent_context(
-            str(self.profile), channel="msedge", headless=False, viewport=None, args=BROWSER_ARGS)
-        self.page = self._ctx.pages[0] if self._ctx.pages else self._ctx.new_page()
-        self.log(f"Edge started with profile {self.profile}")
+        self._launch("headless" if self.display == "auto" else self.display)
+
+    def _fallback_modes(self) -> list[str]:
+        """Display modes still to try after the current one failed (auto only): headless -> offscreen -> visible.
+        Visible is last because it is the only mode in which a person can finish a login by hand."""
+        order = ["headless", "offscreen", "visible"]
+        if self.display != "auto" or self.mode_used not in order:
+            return []
+        return order[order.index(self.mode_used) + 1:]
 
     def close(self) -> None:
         try:
@@ -237,8 +267,18 @@ class EdgeBackend:
         """Fresh page, signed in, and (by default) a PROVEN temporary chat: the toggle is clicked only when it is
         off, then aria-pressed must read true (P5)."""
         self._open()
-        self.page.goto(self.config["url"], wait_until="domcontentloaded")
-        self._wait_usable(self.reply_timeout)
+        while True:
+            try:
+                self.page.goto(self.config["url"], wait_until="domcontentloaded")
+                self._wait_usable(self.reply_timeout if self.mode_used == "visible" else 45)
+                break
+            except BackendError as e:
+                rest = self._fallback_modes()
+                if not rest:
+                    raise
+                self.log(f"{self.mode_used} mode failed ({e}); falling back to {rest[0]}")
+                self.notes.append(f"display fallback {self.mode_used} -> {rest[0]}: {e}")
+                self._relaunch(rest[0])
         if temporary:
             if not self._visible("temporary_on"):
                 toggle = first_visible(self.page.locator(self.sel["temporary_chat"]))
@@ -251,8 +291,7 @@ class EdgeBackend:
                     time.sleep(0.3)
             if not self._visible("temporary_on"):
                 raise BackendError("temporary chat could not be proven after switching it on; refusing to send")
-            time.sleep(self.rerender)     # the toggle re-renders the editor; keystrokes before that are lost
-            self._wait_usable(30)
+            self._wait_usable(30)         # the editor re-renders after the toggle: send() retries lost input
         self._chat_seq += 1
         p = self.probe()
         self.log(f"new {'temporary ' if temporary else ''}chat #{self._chat_seq} (model '{p.model_label}')")
@@ -286,6 +325,39 @@ class EdgeBackend:
             if i < len(lines) - 1:
                 self.page.keyboard.press("Shift+Enter")
 
+    def _clear_editor(self, box) -> None:
+        box.click()
+        self.page.keyboard.press("Control+A")
+        self.page.keyboard.press("Delete")
+
+    def _enter_text(self, prompt: str) -> tuple[str, str]:
+        """Fast path first: insert the whole text at once (like a paste), read back, compare. Fallback: real
+        keystrokes. Lost input (the editor re-rendered under us: empty read-back) is retried with a short backoff
+        up to `rerender_seconds`, instead of a fixed wait before every send."""
+        want = normalise(prompt)
+        modes = {"auto": ["paste", "type"], "paste": ["paste"], "type": ["type"]}.get(self.input_mode, ["paste", "type"])
+        deadline = time.time() + self.rerender
+        accepted = ""
+        for mode in modes:
+            delay = 0.2
+            while True:
+                box = first_visible(self.page.locator(self.sel["input"]))
+                if box is None:
+                    raise BackendError("the prompt box is gone; next: re-run tools/discover_edge.py")
+                self._clear_editor(box)
+                if mode == "paste":
+                    self.page.keyboard.insert_text(prompt.replace("\r\n", "\n"))
+                else:
+                    self._type_prompt(prompt)
+                accepted = self._editor_text()
+                if accepted == want:
+                    return accepted, mode
+                if accepted or time.time() >= deadline:
+                    break                     # wrong but not empty: this method changes the text; try the next one
+                time.sleep(delay)             # empty: input lost during a re-render; back off and retry
+                delay = min(delay * 2, 1.0)
+        return accepted, ""
+
     def _last_reply(self):
         replies = self.page.locator(self.sel["reply"])
         return replies.nth(replies.count() - 1) if replies.count() else None
@@ -309,23 +381,11 @@ class EdgeBackend:
         box = first_visible(self.page.locator(self.sel["input"]))
         if box is None:
             raise BackendError("the prompt box is gone; next: re-run tools/discover_edge.py")
-        box.click()
         t_type = time.time()
-        self._type_prompt(prompt)
-        accepted = self._editor_text()
-        if not accepted and prompt.strip():
-            # keystrokes lost (editor re-rendered under us): wait, clear, retype once
-            self.notes.append("keystrokes were lost once; retyped after the editor settled")
-            time.sleep(self.rerender)
-            box = first_visible(self.page.locator(self.sel["input"]))
-            if box is None:
-                raise BackendError("the prompt box is gone; next: re-run tools/discover_edge.py")
-            box.click()
-            self.page.keyboard.press("Control+A")
-            self.page.keyboard.press("Delete")
-            self._type_prompt(prompt)
-            accepted = self._editor_text()
+        accepted, method = self._enter_text(prompt)
         type_s = time.time() - t_type
+        if method:
+            self.notes.append(f"input via {method}")
         want = normalise(prompt)
         if accepted != want:
             i = next((n for n, (x, y) in enumerate(zip(accepted, want)) if x != y), min(len(accepted), len(want)))
