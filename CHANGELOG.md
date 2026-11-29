@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.2 (2026-11-29)
+
+First run on a managed PC (#18).
+
+- `python -m copuppet` works: neither the Scripts folder on PATH nor the unsigned launcher is needed.
+- The example skin ships in the package; `copuppet init-skin DIR` copies it as the start of your own.
+- The discovery tool is part of the package: `copuppet discover` (including `--probe`, which samples the page while
+  a reply is written). `tools/discover_edge.py` remains as a shim.
+- The no-skin error says how to start one.
+- README: installing on a managed PC (`python -m pip`, `python -m copuppet`) and building a skin for your Copilot
+  surface (consumer Copilot and Microsoft 365 Copilot Chat are different pages).
+- README: the `signed_in` selector as an account guard; Edge refusing a debugging port does not affect copuppet.
+- Verified on a managed PC against Microsoft 365 Copilot Chat with a work account (a skin built there).
+
 ## 0.1.1 (2026-11-29)
 
 Fixes from the first live runs.
