@@ -91,6 +91,11 @@ python -m copuppet check --skin MYSKIN         # after filling in the selectors 
 Keep your skin outside any public repository. The discovery tool takes the same profile lock as copuppet runs,
 so it never opens a profile that a run is using.
 
+The `signed_in` selector is also an account guard: point it at something only the intended account shows (for a
+work account, for example, its data-protection badge) and copuppet refuses to run in any other session. Set
+`COPUPPET_SKIN` to your skin folder to drop the `--skin` flag. If Edge refuses a remote-debugging port on your PC,
+that does not matter: copuppet and `copuppet discover` launch Edge through Playwright, not through a port.
+
 ## Using copuppet as an MCP server
 
 Install with the MCP extra (`pip install --user "copuppet[edge,mcp]"`), then register the stdio command in your MCP
