@@ -215,3 +215,13 @@ def test_calibrated_limits_are_adopted_and_long_prompts_refused(tmp_path):
     assert any(e["kind"] == "limits" for e in led.read())
     with pytest.raises(SessionStop, match="longer than the limit"):
         s.turn("x" * 600)
+
+
+def test_adoption_uses_the_backends_display_mode(tmp_path):
+    seen = []
+    fb = FakeBackend([copilot({})] * 5)
+    fb.mode_used = "headless"
+    s = Session(fb, Ledger(tmp_path / "s.jsonl"), limits=Limits(check_every=99),
+                adopt=lambda model, display: seen.append((model, display)) or {})
+    s.turn("w")
+    assert seen == [("Auto", "headless")]

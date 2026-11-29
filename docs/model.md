@@ -139,7 +139,7 @@ recall check ~9 s (two-prompt checks were ~15 s); "Reply OK." triggered an email
 6. Calibration, driver mode and MCP: built. First calibration sample (2026-11-29, headless, model label "Auto", 45
    prompts, no throttle): prompts up to ~32,000 characters accepted intact (the largest probe); a turn-1 code still
    recalled after 36 turns / ~89,000 characters (budget reached before any failure). Both are lower bounds; the
-   defaults (8,000 / 20,000) stay until 3 samples exist. Next samples should probe larger prompts and deeper recall.
+   defaults (8,000 / 20,000) stay until 3 samples exist. Method 2 (three runs, identical): prompt cap between 127,960 (answered) and 135,885 (never submitted); recall >= 378,000 characters / 21 turns. Adopted live: max_prompt_chars 115,164 (90%), recall_chars 377,998 (rotation at half).
    The first-token median (0.03 s) only shows that the busy marker appears at once; it is not a latency measure.
 
 ## Open (not verified)

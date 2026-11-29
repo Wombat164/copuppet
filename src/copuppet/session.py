@@ -100,7 +100,7 @@ class Session:
             raise SessionStop("the model label is unknown (empty); refusing to run (I9)")
         if self.model_label is None:
             self.model_label = handle.model_label
-            got = self.adopt(handle.model_label, getattr(handle, "display", "")) if self.adopt else {}
+            got = self.adopt(handle.model_label, getattr(self.backend, "mode_used", "") or "") if self.adopt else {}
             if got:
                 self.limits = dataclasses.replace(self.limits, calibrated=True,
                                                   **{k: v for k, v in got.items() if hasattr(self.limits, k)})
