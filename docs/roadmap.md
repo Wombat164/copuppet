@@ -22,13 +22,18 @@ the brief redacted.
 
 ## 0.1.4 (released 2026-11-29): a fresh user, safe by default
 #46 guided setup, #25 Python facade, #26 safe ask path, #27 account proof and host pin, #19 kept-chat surfaces,
-#28 skin limits, #29 limits key, #30 throttle wording; 0.1.3.1 before it: #55 multi-block answers, #56 files hint.
+#28 skin limits, #29 limits key, #30 throttle wording; 0.1.3.1 before it: #55 multi-block answers, #56 files hint,
+clean Ctrl+C. 0.1.4.1 after it, from the first setup run on Microsoft 365 Copilot Chat: #62 setup shows its other
+guesses and lets the person click the element; branding is never offered as the account.
 
 ## 0.1.5: rules and memory, real runs become tests
-- #47 Personal rules (`~/.copuppet/AGENTS.md`) and Always memory in every chat.
-- #48 `remember` proposals and `recall` by topic. #49 Project rules from the work folder's `AGENTS.md`.
-- #6 Record real runs as replay fixtures. #7 Resume a stopped drive. #8 The real recall ceiling.
-  #9 Other display modes. #10 Progress and cancel over MCP.
+First: confirm `copuppet setup` on Microsoft 365 Copilot Chat with 0.1.4.1 (the click-to-pick path).
+- #47 Personal rules (`~/.copuppet/AGENTS.md`) and Always memory in every chat (`/rules`, `/remember`, `/memory`).
+- #48 `remember` proposals (queued, capped, linted) and `recall` by topic (confirmed).
+- #49 Project rules from the work folder's `AGENTS.md`: trust on first use, sent as data; never run its commands.
+- #6 Record real runs as replay fixtures. #7 Resume a stopped drive from its ledger.
+- #8 The real recall ceiling. #9 Calibrate the off-screen and visible display modes.
+- #10 Progress and cancel for `copilot_drive` over MCP.
 
 ## 0.2.0: Python end to end
 - #32 An own Edge backend over a CDP pipe, standard library only, replacing Playwright and its bundled Node.js;
@@ -49,5 +54,7 @@ Decisions and the trust boundary: docs/model.md, Coding profile.
 - #12 Edge on macOS and Linux.
 
 ## Release rule
-A release is a tag plus a GitHub Release; the release workflow publishes to PyPI through Trusted Publishing
-(RELEASING.md). Every release passes the full test suite, including the replay fixtures.
+Every release passes the full test suite (Windows and Linux, Python 3.10 and 3.13), including the replay
+fixtures. The steps: a PR with the version and changelog, CI green, merge, tag; then the owner publishes the GitHub
+Release (`gh release create vX.Y.Z`), and the release workflow publishes to PyPI through Trusted Publishing
+(RELEASING.md). A release is always asked for first; it is never folded into another change.
