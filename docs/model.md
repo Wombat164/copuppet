@@ -319,7 +319,8 @@ the session brief was sent unredacted. Both are fixed regardless of the decision
 I1 execute only when complete, bound, nonce match, exactly one code block. I2 at most once per step, keyed on intent.
 I3 prompt logged before send. I4 no canary token from an earlier chat or an asked one in a later prompt. I5 brief
 <= 25% of the recall budget, enforced. I6 paths inside the root. I7 temporary and signed in before each send.
-I8 exactly one new reply node per turn (identity marks, not counts). I9 model label non-empty and unchanged.
+I8 the reply is every new reply node after this turn's own user message, joined in page order (identity marks, not
+counts; revised 2026-11-29 after Microsoft 365 Copilot rendered one answer as two blocks). I9 model label non-empty and unchanged.
 **I10** resubmit only with proof of no new user message. **I11** a reply is bound only as defined above.
 **I12** a challenge marker stops the run; no display fallback, no retry.
 

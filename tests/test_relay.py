@@ -34,7 +34,8 @@ def stand_in(relay, copilot, people=None, stop=None, meta=None):
             for item in side.pending():
                 try:
                     if item["channel"] == "copilot":
-                        side.answer(item["id"], copilot(item["text"], turn + 1), (meta or {}).get(turn + 1))
+                        n = int(item["id"])                    # the question's own id: deterministic under races
+                        side.answer(item["id"], copilot(item["text"], n), (meta or {}).get(n))
                         turn += 1
                     else:
                         side.answer(item["id"], people(item))

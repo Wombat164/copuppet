@@ -109,6 +109,8 @@ class Runner:
 
     def close(self) -> None:
         if self._backend is not None:
-            self._backend.close()
-            self._backend = None
-            self._session = None
+            try:
+                self._backend.close()
+            finally:
+                self._backend = None              # the next call starts a fresh browser
+                self._session = None
