@@ -55,7 +55,11 @@ def build(cfg: RunConfig):
 
     @server.tool(description="Send one prompt to Copilot in a fresh temporary chat and return its reply.")
     async def copilot_ask(prompt: str, timeout_seconds: float = 180) -> dict:
-        return await on_worker(lambda: guarded(lambda: _reply_dict(runner.ask(prompt, timeout=timeout_seconds))))
+        limit = runner.limits().max_prompt_chars
+        if len(prompt) > limit:
+            return {"error": f"the prompt has {len(prompt)} characters; the limit is {limit}"}
+        timeout = min(max(float(timeout_seconds), 10.0), 300.0)          # a caller cannot hold the worker forever
+        return await on_worker(lambda: guarded(lambda: _reply_dict(runner.ask(prompt, timeout=timeout))))
 
     @server.tool(description="Send one prompt in a long-running Copilot session. copuppet checks the chat's memory "
                              "and moves to a fresh chat by itself. reset=true starts a new session with the given "
@@ -86,7 +90,10 @@ def build(cfg: RunConfig):
                     shown.append({"kind": "elicitation-failed", "copilot_output": f"{type(e).__name__}: {e}"[:300]})
                     return False
                 return r.action == "accept" and bool(r.data and r.data.approve)
-            return asyncio.run_coroutine_threadsafe(ask_client(), loop).result(timeout=600)
+            try:
+                return asyncio.run_coroutine_threadsafe(ask_client(), loop).result(timeout=600)
+            except Exception:                                      # timeout or cancel: declined
+                return False
 
         def show(kind: str, text: str):
             shown.append({"kind": kind, "copilot_output": text[:500]})
@@ -94,7 +101,7 @@ def build(cfg: RunConfig):
         def go():
             res = runner.driver(goal, confirm=confirm, show=show).run()
             out = dataclasses.asdict(res)
-            out["copilot_output"] = out.pop("answer")
+            out["copilot_output"] = out.pop("answer")[:4000]
             out["shown"] = shown[-20:]
             return out
         return await on_worker(lambda: guarded(go))

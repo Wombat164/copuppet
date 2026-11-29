@@ -53,7 +53,7 @@ def test_policy_rejects_junctions(root, tmp_path_factory):
 def test_writes_only_below_output_and_never_code(root):
     p = Policy(root, effects=("read", "write-local"))
     assert p.output in p.resolve("r/out.md", for_write=True).parents
-    with pytest.raises(PolicyError, match="write-code"):
+    with pytest.raises(PolicyError, match="write-suffix"):
         p.resolve("x.py", for_write=True)
 
 
@@ -180,7 +180,7 @@ def test_brief_on_rotation_carries_plan_and_history(root, tmp_path_factory):
     res = Driver(s, Policy(root), goal="G").run()
     briefs = [p for _, p in fb.sent if p.startswith("You are the planner")]
     assert res.status == "finished" and len(briefs) >= 2
-    assert "Current plan" in briefs[-1] and "- look" in briefs[-1] and "set_plan(" in briefs[-1]
+    assert "Plan you stored earlier" in briefs[-1] and "- look" in briefs[-1] and "set_plan(" in briefs[-1]
 
 
 def test_observations_are_clipped_to_the_prompt_limit(root, tmp_path_factory):

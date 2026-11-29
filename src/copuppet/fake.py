@@ -45,6 +45,8 @@ class FakeBackend:
             raise BackendError("the chat is no longer temporary (fake)")
         if self.model_label != chat.model_label:
             raise BackendError("the model changed under the chat (fake)")
+        if chat.chat_id != self.chats:
+            raise BackendError(f"chat #{chat.chat_id} is no longer the open chat (fake)")
         self.sent.append((chat.chat_id, prompt))
         if not self.script:
             raise BackendError("fake script exhausted")

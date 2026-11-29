@@ -8,6 +8,7 @@ person labelled as Copilot output, never as instructions.
 from __future__ import annotations
 
 import fnmatch
+import hashlib
 
 CATALOG = {
     "set_plan": {"args": {"steps": "list"}, "required": ["steps"], "effect": "read"},
@@ -56,6 +57,8 @@ def run(action, policy, *, plan: list, confirm, ask) -> dict:
             return {"ok": False, "observation": f"not a file: {a['path']}"}
         if f.suffix.lower() not in TEXT_EXTS:
             return {"ok": False, "observation": f"only text files can be read ({f.suffix or 'no extension'})"}
+        if f.stat().st_size > policy.max_file_bytes:
+            return {"ok": False, "observation": f"the file is larger than {policy.max_file_bytes} bytes"}
         lines = f.read_text(encoding="utf-8", errors="replace").splitlines()
         start = max(int(a.get("start_line", 1)), 1)
         count = min(max(int(a.get("max_lines", 200)), 1), 2000)
@@ -73,6 +76,8 @@ def run(action, policy, *, plan: list, confirm, ask) -> dict:
                 break
             if not f.is_file() or f.suffix.lower() not in TEXT_EXTS or not fnmatch.fnmatch(f.name, pattern):
                 continue
+            if f.stat().st_size > policy.max_file_bytes:
+                continue
             rel = f.relative_to(policy.root).as_posix()
             try:
                 policy.resolve(rel)
@@ -87,10 +92,17 @@ def run(action, policy, *, plan: list, confirm, ask) -> dict:
     if action.name == "write_file":
         policy.allow_effect("write-local")
         target = policy.resolve(a["path"], for_write=True)
-        if not confirm(f"Copilot asks to write {len(a['text'])} characters to {target}"):
+        if target.exists():
+            return {"ok": False, "observation": f"{a['path']} already exists; choose a new name (no overwrites)"}
+        text = a["text"]
+        digest = hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+        preview = text[:300] + ("..." if len(text) > 300 else "")
+        if not confirm(f"Copilot asks to write a NEW file {target} ({len(text)} characters, sha256 {digest}). "
+                       f"Start of the text:\n{preview}\n"):
             return {"ok": False, "observation": "the person declined this write"}
         target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_text(a["text"], encoding="utf-8")
+        with target.open("x", encoding="utf-8") as fh:     # never overwrite, even if created meanwhile
+            fh.write(text)
         return {"ok": True, "observation": f"wrote {target.relative_to(policy.output).as_posix()}"}
     if action.name == "ask_user":
         return {"ok": True, "observation": "the person answered:\n" + ask(a["question"])}

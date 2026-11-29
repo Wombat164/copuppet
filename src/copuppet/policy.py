@@ -1,10 +1,13 @@
 """Policy for driver mode (docs/model.md): what an action may touch, and what may leave the machine.
 
 - Paths: resolved inside the work root (I6). Rejected: absolute paths, `..` escapes, reparse points and junctions
-  (any component), alternate data streams (`name:stream`), UNC and device paths, DOS device names, 8.3 short names.
-- Deny globs (always): .env, .git/, keys, credentials; plus the run's own.
-- Writes: only below the output folder; never code or hook files.
-- Egress: every observation passes a secret scan (redacted before sending) and a per-run bytes-out budget.
+  (any component), alternate data streams (`name:stream`), UNC and device paths, DOS device names, 8.3 short names,
+  and any component ending in a dot or a space (Win32 strips those, so `a.py.` would become `a.py`).
+- Deny globs (always): .env, .git/, keys, credentials, matched against the whole path, every prefix and every
+  component (so `sub/credentials/db.yaml` is denied too).
+- Writes: only below the output folder, only allowlisted text suffixes, never into a dot-folder.
+- Egress: `redact` replaces secrets (also a private key cut by paging, and base64 blocks); `charge` enforces the
+  per-run bytes-out budget. The driver redacts an observation BEFORE clipping and wrapping it.
 """
 from __future__ import annotations
 
@@ -15,18 +18,29 @@ from dataclasses import dataclass, field
 from pathlib import Path, PureWindowsPath
 
 DEFAULT_DENY = (".env", ".env.*", "*.pem", "*.key", "*.pfx", "*.p12", "id_rsa*", "id_ed25519*", "*.kdbx",
-                "credentials*", "*secret*", ".git", ".git/*", "*/.git/*", ".ssh/*", "*/.ssh/*")
-CODE_SUFFIXES = (".py", ".ps1", ".bat", ".cmd", ".exe", ".dll", ".sh", ".js", ".vbs", ".lnk", ".reg")
-DOS_DEVICES = {"con", "prn", "aux", "nul", *(f"com{i}" for i in range(10)), *(f"lpt{i}" for i in range(10))}
+                "credentials*", "*secret*", ".git", ".ssh", ".aws", ".azure", ".gnupg", ".npmrc", ".pypirc",
+                ".netrc", "*.kube*", "kubeconfig*")
+WRITE_SUFFIXES = (".md", ".txt", ".csv", ".json", ".yaml", ".yml", ".log", ".tsv")
+DOS_DEVICES = {"con", "prn", "aux", "nul", "conin$", "conout$", "clock$",
+               *(f"com{i}" for i in range(10)), *(f"lpt{i}" for i in range(10))}
+_KEY = r"(?:password|passwd|pwd|pass|secret|api[_-]?key|apikey|token|client[_-]?secret|access[_-]?key|auth)"
 SECRET_PATTERNS = [
-    ("private-key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----", re.DOTALL)),
-    ("github-token", re.compile(r"\bgh[pousr]_[A-Za-z0-9]{30,}\b")),
-    ("gitlab-token", re.compile(r"\bglpat-[A-Za-z0-9_\-]{20,}\b")),
+    ("private-key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)",
+                               re.S)),
+    # 3+ base64 lines, also behind the line numbers of read_file ("11: ") and search hits ("key.txt:12: ")
+    ("base64-block", re.compile(r"(?:^[ \t]*(?:[\w./\\-]+:)?(?:\d+:[ \t]*)?[A-Za-z0-9+/=]{40,}[ \t]*\r?\n){2,}"
+                                r"[ \t]*(?:[\w./\\-]+:)?(?:\d+:[ \t]*)?[A-Za-z0-9+/=]{20,}", re.M)),
+    ("github-token", re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})")),
+    ("gitlab-token", re.compile(r"\bglpat-[A-Za-z0-9_\-]{20,}")),
+    ("openai-key", re.compile(r"\bsk-(?:proj-|ant-)?[A-Za-z0-9_\-]{20,}")),
     ("aws-key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
-    ("slack-token", re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}\b")),
+    ("slack-token", re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}")),
+    ("jwt", re.compile(r"\beyJ[A-Za-z0-9_\-]{8,}\.eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}")),
+    ("url-credentials", re.compile(r"\b[a-z][a-z0-9+.\-]*://[^\s:/@]+:[^\s@/]+@")),
     ("bearer", re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._\-]{20,}")),
-    ("password-assignment", re.compile(r"(?i)\b(password|passwd|pwd|secret|api[_-]?key|token)\s*[:=]\s*\S{6,}")),
-    ("iban", re.compile(r"\b[A-Z]{2}\d{2}(?:\s?[A-Z0-9]{4}){3,7}\b")),
+    # no leading \b: API_TOKEN, MY_API_KEY, DB_PASS; quotes allowed around the key and the value
+    ("password-assignment", re.compile(rf"(?i){_KEY}[A-Za-z0-9_\-]*[\"']?[ \t]*[:=][ \t]*[\"']?[^\s\"',;]{{6,}}")),
+    ("iban", re.compile(r"(?i)\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){3,7}\b")),
 ]
 
 
@@ -43,6 +57,7 @@ class Policy:
     deny: tuple = DEFAULT_DENY
     effects: tuple = ("read",)                  # allowed side-effect classes; "write-local" adds writes
     max_read_bytes: int = 60_000                # per observation
+    max_file_bytes: int = 2_000_000             # larger files are not read or searched
     bytes_out_budget: int = 400_000             # per run
     sent: int = 0
     redactions: list = field(default_factory=list)
@@ -52,12 +67,21 @@ class Policy:
         self.output = Path(self.output).resolve() if self.output else (self.root / "_copuppet_out")
 
     # ---------- paths ----------
+    def _denied(self, relposix: str) -> str:
+        parts = [p for p in relposix.lower().split("/") if p]
+        prefixes = ["/".join(parts[:i + 1]) for i in range(len(parts))]
+        for g in self.deny:
+            g = g.lower()
+            if any(fnmatch.fnmatch(x, g) for x in parts + prefixes):
+                return g
+        return ""
+
     def resolve(self, rel: str, *, for_write: bool = False) -> Path:
         if not isinstance(rel, str) or not rel.strip():
             raise PolicyError("path", "a path is required")
         raw = rel.strip().replace("/", "\\")
         pw = PureWindowsPath(raw)
-        if pw.drive or raw.startswith("\\\\") or raw.startswith("\\"):
+        if pw.drive or raw.startswith(("\\\\", "\\")):
             raise PolicyError("path-absolute", "paths are relative to the work folder")
         parts = [p for p in pw.parts if p not in ("", ".")]
         for part in parts:
@@ -65,11 +89,15 @@ class Policy:
                 raise PolicyError("path-escape", "'..' is not allowed")
             if ":" in part:
                 raise PolicyError("path-stream", "alternate data streams are not allowed")
-            stem = part.split(".")[0].lower()
+            if part != part.rstrip(". "):
+                raise PolicyError("path-trailing", f"{part!r} ends in a dot or space (Windows would strip it)")
+            stem = part.split(".")[0].strip(" .").lower()
             if stem in DOS_DEVICES:
                 raise PolicyError("path-device", f"{part} is a DOS device name")
             if re.fullmatch(r"[^.~]{1,6}~\d+(\.[^.]{0,3})?", part):
                 raise PolicyError("path-shortname", "8.3 short names are not allowed")
+            if for_write and part.startswith("."):
+                raise PolicyError("write-dotdir", "writing into dot-files or dot-folders is not allowed")
         base = self.output if for_write else self.root
         target = base.joinpath(*parts) if parts else base
         cur = base
@@ -81,11 +109,11 @@ class Policy:
         if resolved != base and base not in resolved.parents:
             raise PolicyError("path-outside", "the path resolves outside the allowed folder")
         relposix = resolved.relative_to(self.root).as_posix() if self.root in (resolved, *resolved.parents) else ""
-        for g in self.deny:
-            if fnmatch.fnmatch(relposix.lower(), g.lower()) or fnmatch.fnmatch(resolved.name.lower(), g.lower()):
-                raise PolicyError("path-denied", f"{relposix or resolved.name} matches the deny rule {g!r}")
-        if for_write and resolved.suffix.lower() in CODE_SUFFIXES:
-            raise PolicyError("write-code", "writing code, scripts or links is not allowed")
+        hit = self._denied(relposix or resolved.name)
+        if hit:
+            raise PolicyError("path-denied", f"{relposix or resolved.name} matches the deny rule {hit!r}")
+        if for_write and resolved.suffix.lower() not in WRITE_SUFFIXES:
+            raise PolicyError("write-suffix", f"only {', '.join(WRITE_SUFFIXES)} files can be written")
         return resolved
 
     def allow_effect(self, effect: str) -> None:
@@ -93,19 +121,25 @@ class Policy:
             raise PolicyError("effect", f"actions with effect {effect!r} are not allowed in this run")
 
     # ---------- egress ----------
-    def outbound(self, text: str) -> str:
-        """Redact secrets and enforce the bytes-out budget before anything is sent to the service."""
+    def redact(self, text: str) -> str:
         out = text
         for name, pat in SECRET_PATTERNS:
             out, n = pat.subn(f"[REDACTED:{name}]", out)
             if n:
                 self.redactions.append((name, n))
-        size = len(out.encode("utf-8"))
+        return out
+
+    def charge(self, text: str) -> str:
+        size = len(text.encode("utf-8"))
         if self.sent + size > self.bytes_out_budget:
             raise PolicyError("bytes-out", f"sending {size} more bytes would pass the run budget "
                                            f"({self.bytes_out_budget}); stopping")
         self.sent += size
-        return out
+        return text
+
+    def outbound(self, text: str) -> str:
+        """Redact, then charge the budget (for text that is not wrapped afterwards)."""
+        return self.charge(self.redact(text))
 
 
 def _is_reparse(path: Path) -> bool:

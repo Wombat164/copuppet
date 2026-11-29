@@ -58,7 +58,12 @@ class Runner:
         return Ledger(RUNS / f"{time.strftime('%Y%m%d-%H%M%S')}-{kind}.jsonl", keep_text=self.cfg.keep_text)
 
     def ask(self, prompt: str, timeout: float | None = None):
+        self._session = None                  # ask opens its own chat: a session's handle would be stale
         return self.backend.ask(prompt, timeout=timeout)
+
+    def limits(self) -> Limits:
+        """The Limits a new session would start with (calibrated values need the model, known after a chat)."""
+        return Limits()
 
     def _adopt(self, model_label: str, display: str) -> dict:
         """Calibrated limits for this skin, model and display, once there are 3 samples (P2)."""
@@ -84,6 +89,7 @@ class Runner:
         return Policy(Path(self.cfg.root), effects=effects)
 
     def driver(self, goal: str, *, confirm=None, ask=None, show=None) -> Driver:
+        self._session = None                  # the drive opens its own chats
         s = Session(self.backend, self.ledger("drive"), limits=Limits(), adopt=self._adopt)
         return Driver(s, self.policy(), goal=goal, max_steps=self.cfg.max_steps, max_seconds=self.cfg.max_seconds,
                       confirm=confirm, ask=ask, show=show)

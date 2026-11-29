@@ -322,6 +322,9 @@ class EdgeBackend:
             raise BackendError("the chat is no longer temporary; refusing to send (fail closed)")
         if not p.model_label:
             raise BackendError("the model label is unknown (empty); refusing to send (I9)")
+        if chat.chat_id != self._chat_seq:
+            raise BackendError(f"chat #{chat.chat_id} is no longer the open chat (#{self._chat_seq}); refusing to "
+                               "send into another chat")
         deadline = time.time() + 10
         while self._visible("busy") and time.time() < deadline:     # I11: never send while an answer is running
             time.sleep(0.3)
