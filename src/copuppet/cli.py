@@ -49,7 +49,15 @@ def main(argv=None) -> int:
         d.add_argument("--backend", default="edge", choices=("edge", "winapp"))
         d.add_argument("--verbose", action="store_true")
         d.add_argument("--display", choices=("auto", "headless", "offscreen", "visible"))
+    k = sub.add_parser("calibrate", help="measure prompt length and recall depth (paced, budgeted)")
+    k.add_argument("--budget", type=int, default=45, help="hard cap on prompts sent")
+    k.add_argument("--skin")
+    k.add_argument("--backend", default="edge", choices=("edge",))
+    k.add_argument("--display", choices=("auto", "headless", "offscreen", "visible"))
+    k.add_argument("--verbose", action="store_true")
     a = ap.parse_args(argv)
+    if a.cmd == "calibrate":
+        return calibrate(a)
     if a.cmd in ("drive", "mcp"):
         return drive_or_serve(a)
     try:
@@ -102,6 +110,28 @@ def ask(skin, a) -> int:
         for n in r.notes:
             print(f"copuppet: {n}", file=sys.stderr)
     return 0 if r.complete else 1
+
+
+def calibrate(a) -> int:
+    from .calibrate import Calibrator, measured, save
+    from .runner import RunConfig, Runner
+    try:
+        runner = Runner(RunConfig(skin=a.skin, backend=a.backend, display=a.display, verbose=a.verbose))
+    except (SkinError, BackendError) as e:
+        print(f"copuppet: {e}", file=sys.stderr)
+        return 2
+    try:
+        res = Calibrator(runner.backend, budget=a.budget, skin_name=runner.skin.name,
+                         log=lambda m: print(m, file=sys.stderr)).run()
+    finally:
+        runner.close()
+    n = save(res)
+    print(f"max prompt: {res.max_prompt_chars} chars {('(' + res.max_prompt_note + ')') if res.max_prompt_note else ''}")
+    print(f"recall: passed at {res.recall_chars_passed} chars / {res.recall_turns_passed} turns; "
+          f"failed at {res.recall_chars_failed}")
+    print(f"prompts sent: {res.prompts}; stopped: {res.stopped or 'no'}; sample {n} for this key "
+          f"(measured limits apply from 3: {measured(res.key) or 'not yet'})")
+    return 0 if not res.stopped or "budget" in res.stopped else 1
 
 
 def drive_or_serve(a) -> int:
