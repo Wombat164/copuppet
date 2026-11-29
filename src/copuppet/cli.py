@@ -48,6 +48,7 @@ def main(argv=None) -> int:
         d.add_argument("--allow-writes", action="store_true",
                        help="allow write_file into ROOT/_copuppet_out, each write confirmed")
         d.add_argument("--keep-text", action="store_true", help="keep prompt and reply text in the run ledger")
+        d.add_argument("--max-chat-turns", type=int, help="development: move to a fresh chat after N turns")
         d.add_argument("--skin")
         d.add_argument("--backend", default="edge", choices=("edge", "winapp", "relay"))
         d.add_argument("--relay", help="relay folder (with --backend relay): an outside stand-in answers")
@@ -209,7 +210,7 @@ def drive_or_serve(a) -> int:
         return 2
     cfg = RunConfig(skin=a.skin, backend=a.backend, display=a.display, verbose=a.verbose, root=a.root,
                     allow_writes=a.allow_writes, keep_text=a.keep_text,
-                    max_steps=getattr(a, "max_steps", 25))
+                    max_steps=getattr(a, "max_steps", 25), max_chat_turns=a.max_chat_turns)
     if a.cmd == "mcp":
         from .mcp_server import serve
         return serve(cfg)

@@ -30,6 +30,7 @@ class RunConfig:
     keep_text: bool = False              # ledger keeps prompt/reply text (off: hashes and sizes only)
     max_steps: int = 25
     max_seconds: float = 900
+    max_chat_turns: int | None = None    # development: force early rotations (tests the hand-over brief)
 
 
 class Runner:
@@ -90,7 +91,8 @@ class Runner:
 
     def driver(self, goal: str, *, confirm=None, ask=None, show=None) -> Driver:
         self._session = None                  # the drive opens its own chats
-        s = Session(self.backend, self.ledger("drive"), limits=Limits(), adopt=self._adopt)
+        limits = Limits(max_turns=self.cfg.max_chat_turns, margin_turns=0) if self.cfg.max_chat_turns else Limits()
+        s = Session(self.backend, self.ledger("drive"), limits=limits, adopt=self._adopt)
         return Driver(s, self.policy(), goal=goal, max_steps=self.cfg.max_steps, max_seconds=self.cfg.max_seconds,
                       confirm=confirm, ask=ask, show=show)
 

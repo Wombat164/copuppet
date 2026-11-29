@@ -130,7 +130,9 @@ def test_failed_recall_rotates_and_marks_the_reply_suspect(tmp_path):
     fb = FakeBackend([copilot({}, forget=True)] * 30)
     s = Session(fb, led, limits=Limits(check_every=1))
     r = s.turn("w1")
-    assert r.suspect and s.rotations == 1 and any(e["kind"] == "suspect" for e in led.read())
+    assert r.suspect and s.rotations == 0 and any(e["kind"] == "suspect" for e in led.read())
+    s.turn("w2")                                    # the rotation happens before the next work turn
+    assert s.rotations == 1
     asked = s._asked
     later = [p for _, p in fb.sent[-2:]]
     assert asked and not any(tok in p for tok in asked for p in later)          # I4
@@ -201,8 +203,10 @@ def test_a_refused_check_is_inconclusive_and_two_in_a_row_fail(tmp_path):
     r1 = s.turn("w1")
     assert not r1.suspect and s.rotations == 0                      # first refusal: inconclusive, no taint
     r2 = s.turn("w2")
-    assert r2.suspect and s.rotations == 1                          # second in a row: treated as a failure
-    assert [e["kind"] for e in led.read()].count("check-refused") == 2
+    assert r2.suspect                                               # second in a row: treated as a failure
+    s.turn("w3")
+    assert s.rotations == 1
+    assert [e["kind"] for e in led.read()].count("check-refused") >= 2
 
 
 def test_calibrated_limits_are_adopted_and_long_prompts_refused(tmp_path):

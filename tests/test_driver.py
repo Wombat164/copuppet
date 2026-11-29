@@ -173,7 +173,8 @@ def test_loops_and_budget_stop(root, tmp_path_factory):
 
 
 def test_brief_on_rotation_carries_plan_and_history(root, tmp_path_factory):
-    f = planner([("set_plan", {"steps": ["look"]}), ("list_dir", {"path": "notes"}), ("finish", {"answer": "y"})])
+    f = planner([("set_plan", {"steps": ["look"]}), ("list_dir", {"path": "notes"}), ("list_dir", {"path": "."}),
+                 ("search_text", {"query": "answer"}), ("finish", {"answer": "y"})])     # rotation is deferred
     fb = FakeBackend([f] * 80)
     s = Session(fb, Ledger(tmp_path_factory.mktemp("l") / "l.jsonl"),
                 limits=Limits(max_turns=4, margin_turns=0, check_every=99))

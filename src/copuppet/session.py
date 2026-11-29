@@ -76,6 +76,7 @@ class Session:
         self._asked: set[str] = set()
         self._latency: dict = {}               # kind -> [first_token_s, ...]
         self._inconclusive = 0                 # recall checks in a row that were refused, not answered
+        self._rotate_next = ""                 # a trigger seen after a reply: rotate before the next work turn
         self.model_label = None
 
     # ---------- canaries ----------
@@ -231,7 +232,7 @@ class Session:
     def _turn_once(self, prompt: str):
         if self.chat is None:
             self._open_chat("start")
-        reason = self._trigger()
+        reason, self._rotate_next = self._rotate_next or self._trigger(), ""
         if reason:
             self.rotate(reason)
         reply = self._send(prompt, kind="work")
@@ -248,8 +249,10 @@ class Session:
             else:
                 self.chat.since_check = []
         if reason:
+            # deferred to the start of the next turn: the caller first executes and records this reply's step, so
+            # the hand-over brief includes it (live relay run: the brief went out while a write awaited approval)
             self.ledger.append("trigger", reason=reason, chat_id=self.chat.handle.chat_id)
-            self.rotate(reason)
+            self._rotate_next = reason
         return reply
 
     def close(self) -> None:
