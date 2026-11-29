@@ -57,9 +57,14 @@ class Session:
         self.rotations = 0
         self._used_canaries: set[str] = set()
         self._asked: set[str] = set()          # canaries already asked: never sent again (I4)
+        self._labels = 0                        # canaries are asked by label, so the question names exactly one
         self.work_turns = 0
 
     # ---------- chats ----------
+    def _label(self) -> str:
+        self._labels += 1
+        return f"C{self._labels}"
+
     def _canary(self) -> str:
         while True:
             tok = f"CANARY-{secrets.token_hex(3).upper()}"
@@ -72,11 +77,12 @@ class Session:
         self.chat = ChatState(handle=handle)
         self.ledger.append("chat", chat_id=handle.chat_id, reason=reason, model_label=handle.model_label)
         token = self._canary()
+        label = self._label()
         opening = self.brief()
         text = (opening + "\n\n" if opening else "") + \
-            f"Remember this reference code for later checks, do not repeat it unless asked: {token}. Reply OK."
+            f"Remember reference code {label} for later checks, do not repeat it unless asked: {token}. Reply OK."
         self._raw_send(text, kind="brief")
-        self.chat.canaries.append([token, self.chat.turns, False])
+        self.chat.canaries.append([token, self.chat.turns, False, label])
 
     def rotate(self, reason: str) -> None:
         self.rotations += 1
@@ -122,15 +128,15 @@ class Session:
         c = self.chat
         pending = [x for x in c.canaries if not x[2]]
         if pending:
-            token = pending[0][0]
+            token, label = pending[0][0], pending[0][3]
             pending[0][2] = True
             self._asked.add(token)
-            r = self._raw_send("What was the reference code I gave you at the start? Reply with the code only.",
-                               kind="canary")
+            r = self._raw_send(f"What is reference code {label}? Reply with the code only.", kind="canary")
             if token not in r.text:
                 return "canary not recalled"
-            c.canaries.append([self._canary(), c.turns, False])            # plant a fresh one deeper
-            self._raw_send(f"New reference code for later: {c.canaries[-1][0]}. Reply OK.", kind="canary-plant")
+            fresh, flabel = self._canary(), self._label()                 # plant a fresh one deeper
+            c.canaries.append([fresh, c.turns, False, flabel])
+            self._raw_send(f"Remember reference code {flabel} for later: {fresh}. Reply OK.", kind="canary-plant")
         if self.rule_probe:
             question, check = self.rule_probe
             r = self._raw_send(question, kind="rule-probe")

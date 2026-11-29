@@ -291,7 +291,9 @@ class EdgeBackend:
                     time.sleep(0.3)
             if not self._visible("temporary_on"):
                 raise BackendError("temporary chat could not be proven after switching it on; refusing to send")
-            self._wait_usable(30)         # the editor re-renders after the toggle: send() retries lost input
+            self._wait_usable(30)
+            if not self._wait_editor_stable():          # the toggle re-renders the editor once more
+                self.notes.append("the editor did not settle within 6 s after the chat switch")
         self._chat_seq += 1
         p = self.probe()
         self.log(f"new {'temporary ' if temporary else ''}chat #{self._chat_seq} (model '{p.model_label}')")
@@ -310,6 +312,29 @@ class EdgeBackend:
         if "challenge_marker" in p.markers:
             raise BackendError("a challenge or throttle marker is visible; stopping, never retrying through it")
         return p
+
+    def _wait_editor_stable(self, seconds: float = 6.0, hold: float = 1.0) -> bool:
+        """The editor is re-rendered some time after a chat switch; text entered before that is silently dropped.
+        Mark the current editor node and wait until the SAME node has survived `hold` seconds."""
+        deadline = time.time() + seconds
+        mark = f"cp{int(time.time() * 1000)}"
+        marked_at = None
+        while time.time() < deadline:
+            el = first_visible(self.page.locator(self.sel["input"]))
+            if el is None:
+                time.sleep(0.2)
+                continue
+            present = self.page.locator(f"[data-copuppet-mark='{mark}']").count() > 0
+            if not present:
+                try:
+                    el.evaluate(f"e => e.setAttribute('data-copuppet-mark', '{mark}')")
+                except Exception:
+                    pass
+                marked_at = time.time()
+            elif time.time() - marked_at >= hold:
+                return True
+            time.sleep(0.2)
+        return False
 
     def _editor_text(self) -> str:
         el = first_visible(self.page.locator(self.sel["input"]))
@@ -392,26 +417,48 @@ class EdgeBackend:
             raise BackendError(f"the editor holds {len(accepted)} characters where {len(want)} were typed; first "
                                f"difference at {i}: typed {want[max(0, i - 15):i + 15]!r}, editor has "
                                f"{accepted[max(0, i - 15):i + 15]!r}; not submitting")
-        self.page.keyboard.press("Enter")
-        t_sent = time.time()
-        self.log(f"prompt submitted ({len(prompt)} chars, typed in {type_s:.1f}s)")
-        first_token = None
-        while time.time() - t_sent < self.start_timeout:
-            if self._visible("busy") or self.page.locator(self.sel["reply"]).count() > before.reply_count:
-                first_token = time.time()
+        # identity, not counts: the reply count flickers while Copilot swaps a placeholder for the answer, so a
+        # count taken at the wrong moment is off by one. Mark every existing reply as seen; the answer is the
+        # reply without the mark.
+        seen_mark = f"cp{int(time.time() * 1000)}"
+        self.page.evaluate("([sel, m]) => document.querySelectorAll(sel).forEach(e => e.setAttribute('data-copuppet-seen', m))",
+                           [self.sel["reply"], seen_mark])
+        fresh_sel = f"{self.sel['reply']}:not([data-copuppet-seen])"
+        first_token, t_sent = None, time.time()
+        for attempt in (1, 2):
+            self.page.keyboard.press("Enter")
+            t_sent = time.time()
+            self.log(f"prompt submitted ({len(prompt)} chars, entered in {type_s:.1f}s, attempt {attempt})")
+            while time.time() - t_sent < self.start_timeout:
+                if self._visible("busy") or self.page.locator(fresh_sel).count() > 0:
+                    first_token = time.time()
+                    break
+                if time.time() - t_sent > 2.0 and not self._editor_text() and attempt == 1:
+                    break                                   # editor emptied, nothing started: input was dropped
+                time.sleep(0.2)
+            if first_token is not None:
                 break
-            time.sleep(0.2)
+            if attempt == 1 and self.page.locator(fresh_sel).count() == 0:
+                # provably not sent (no answer, no new reply): enter the text again once and resubmit
+                self.notes.append("input was dropped by an editor re-render; re-entered and resubmitted once")
+                self._wait_editor_stable()
+                accepted, _ = self._enter_text(prompt)
+                if accepted != want:
+                    break
+                continue
+            break
         if first_token is None:
             raise BackendError("the prompt was not submitted (no answer started); next: re-run tools/discover_edge.py "
                                "--probe")
         complete, last_text, stable_since = False, None, None
         while time.time() - t_sent < timeout:
             self._dismiss_modals()
-            if not self._visible("busy") and self.page.locator(self.sel["reply"]).count() > before.reply_count:
+            fresh = self.page.locator(fresh_sel)
+            if not self._visible("busy") and fresh.count() > 0:
                 if self._visible("done"):
                     complete = True
                     break
-                current = normalise(self._last_reply().inner_text())
+                current = normalise(fresh.nth(fresh.count() - 1).inner_text())
                 if current and current == last_text:
                     if time.time() - stable_since >= self.settle:
                         complete = True
@@ -420,13 +467,14 @@ class EdgeBackend:
                     last_text, stable_since = current, time.time()
             else:
                 last_text, stable_since = None, None
-            time.sleep(0.4)
+            time.sleep(0.3)
         t_done = time.time()
         after = self.probe()
-        count_ok = after.reply_count == before.reply_count + 1
+        fresh = self.page.locator(fresh_sel)
+        count_ok = fresh.count() == 1                            # I8: exactly one new reply
         if not count_ok:
-            self.notes.append(f"reply count went {before.reply_count} -> {after.reply_count}, expected +1 (I8)")
-        last = self._last_reply()
+            self.notes.append(f"{fresh.count()} new replies after this turn, expected exactly 1 (I8)")
+        last = fresh.nth(fresh.count() - 1) if fresh.count() else None
         text = last.inner_text().strip() if last is not None else ""
         code = self._code_blocks(last)
         if not complete:

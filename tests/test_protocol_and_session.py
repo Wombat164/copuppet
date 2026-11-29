@@ -65,13 +65,16 @@ def echo_canary(prompt, turn):
 
 
 def recaller(store):
-    """Fake Copilot: remembers codes it is told, answers the recall question with the last one."""
+    """Fake Copilot: remembers labelled codes it is told, answers 'What is reference code Cn?' with that code."""
+    import re
     def f(prompt, turn):
-        if "reference code" in prompt and "What was" not in prompt:
-            store.append(prompt.rsplit(": ", 1)[1].split(".")[0])
+        m = re.search(r"reference code (C\d+)[^:]*: (CANARY-[0-9A-F]+)", prompt)
+        if m:
+            store[m.group(1)] = m.group(2)
             return "OK"
-        if "What was the reference code" in prompt:
-            return store[0] if store else "?"
+        q = re.search(r"What is reference code (C\d+)\?", prompt)
+        if q:
+            return store.get(q.group(1), "?")
         return f"answer {turn}"
     return f
 
@@ -87,7 +90,7 @@ def test_prompt_is_logged_before_send_and_chain_holds(tmp_path):
 
 def test_rotation_on_turn_cap_opens_a_new_chat_with_the_brief(tmp_path):
     led = Ledger(tmp_path / "s.jsonl")
-    store = []
+    store = {}
     fb = FakeBackend([recaller(store)] * 40)
     s = Session(fb, led, limits=Limits(max_turns=6, margin_turns=1, check_every=99), brief=lambda: "BRIEF: goal G")
     for i in range(8):
@@ -100,7 +103,7 @@ def test_rotation_on_turn_cap_opens_a_new_chat_with_the_brief(tmp_path):
 
 def test_failed_canary_rotates_and_canaries_are_single_use(tmp_path):
     led = Ledger(tmp_path / "s.jsonl")
-    fb = FakeBackend([lambda p, t: "OK" if "Reply OK" in p else ("WRONG" if "What was" in p else "a")] * 30)
+    fb = FakeBackend([lambda p, t: "OK" if "Reply OK" in p else ("WRONG" if "What is reference" in p else "a")] * 30)
     s = Session(fb, led, limits=Limits(check_every=2))
     s.turn("w1")
     s.turn("w2")                                                     # check fires, canary not recalled -> rotate
@@ -136,3 +139,13 @@ def test_rotation_limit_stops(tmp_path):
     with pytest.raises(BackendError, match="rotation limit"):
         for i in range(10):
             s.turn(f"w{i}")
+
+
+def test_a_later_canary_is_asked_by_its_own_label(tmp_path):
+    """Live finding: asking for 'the code at the start' after a mid-chat plant made a correct answer look wrong."""
+    store = {}
+    fb = FakeBackend([recaller(store)] * 40)
+    s = Session(fb, Ledger(tmp_path / "s.jsonl"), limits=Limits(check_every=2))
+    for i in range(6):                                   # two recall checks: C1, then the mid-chat C2
+        s.turn(f"w{i}")
+    assert s.rotations == 0 and len(s._asked) >= 2
