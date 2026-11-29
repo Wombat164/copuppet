@@ -61,6 +61,10 @@ class Driver:
         """The hand-over for a new chat, from Python's state. The plan and the step history were written by Copilot
         earlier, so they go in as marked DATA, redacted and counted against the bytes-out budget."""
         parts = [RULES, f"Goal: {self.goal}"]
+        if "write_file" in self.catalog:          # live relay run: the stand-in had to guess "output/missing.md"
+            parts.append("Writing: write_file creates a NEW file in your own output folder; give only a file name "
+                         "such as notes.md (a subfolder is allowed, no other location). Existing files are never "
+                         "overwritten, and the person confirms every write.")
         data = []
         if self.plan:
             data.append("Plan you stored earlier:\n" + "\n".join(f"- {s}" for s in self.plan))

@@ -27,6 +27,7 @@ import yaml
 from .backend import BackendError
 
 STORE = Path.home() / ".copuppet" / "limits.yaml"
+METHOD = 2          # 2: prompt cap by doubling and bisection, recall filler at 80% of the cap
 THROTTLE = re.compile(r"(?i)(too many (requests|messages)|try again later|reached (the|your) (daily |message )?limit|"
                       r"slow down|unusual activity|verify (that )?you are (a )?human)")
 WORDS = ["ledger", "amount", "invoice", "north", "river", "column", "status", "pending", "review", "folder", "branch", "archive", "meter", "client", "record", "field", "window", "value", "report", "export", "label", "budget", "sample", "margin", "vendor", "ticket", "batch"]
@@ -215,7 +216,8 @@ def save(res: Result, store: Path = STORE) -> int:
     data = yaml.safe_load(store.read_text(encoding="utf-8")) if store.exists() else {}
     data = data or {}
     samples = data.setdefault(_keystr(res.key), [])
-    samples.append({"date": res.key["date"], "max_prompt_chars": res.max_prompt_chars,
+    samples.append({"date": res.key["date"], "method": METHOD, "max_prompt_chars": res.max_prompt_chars,
+                    "max_prompt_note": res.max_prompt_note,
                     "recall_chars": res.recall_chars_passed or None, "recall_failed_at": res.recall_chars_failed,
                     "recall_turns": res.recall_turns_passed, "stopped": res.stopped, "prompts": res.prompts,
                     "first_token_median": sorted(res.first_token_s)[len(res.first_token_s) // 2]
@@ -228,10 +230,13 @@ def save(res: Result, store: Path = STORE) -> int:
 
 
 def measured(key: dict, store: Path = STORE, need: int = 3) -> dict:
-    """The minimum per measure over complete samples, only when there are at least `need` (P2); else {}."""
+    """The minimum per measure over samples of the CURRENT method, only when there are at least `need` (P2).
+    Samples of an older method are kept for the record but not counted: method 1 stopped probing at 32k
+    characters, so its values were lower bounds of a different procedure."""
     if not store.exists():
         return {}
     samples = (yaml.safe_load(store.read_text(encoding="utf-8")) or {}).get(_keystr(key), [])
+    samples = [s for s in samples if s.get("method") == METHOD]
     out = {}
     for name in ("max_prompt_chars", "recall_chars"):
         vals = [s[name] for s in samples if s.get(name)]

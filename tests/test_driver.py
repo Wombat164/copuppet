@@ -190,3 +190,12 @@ def test_observations_are_clipped_to_the_prompt_limit(root, tmp_path_factory):
                 limits=Limits(check_every=99, max_prompt_chars=3000))
     res = Driver(s, Policy(root), goal="g").run()
     assert res.status == "finished" and "clipped to" in f.prompts[1] and len(f.prompts[1]) <= 3000
+
+
+def test_brief_explains_where_writes_go_only_when_writes_are_allowed(root, tmp_path_factory):
+    for effects, expect in ((("read",), False), (("read", "write-local"), True)):
+        f = planner([("finish", {"answer": "x"})])
+        fb = FakeBackend([f] * 10)
+        s = Session(fb, Ledger(tmp_path_factory.mktemp("l") / "l.jsonl"), limits=Limits(check_every=99))
+        Driver(s, Policy(root, effects=effects), goal="g").run()
+        assert ("output folder" in fb.sent[0][1]) is expect

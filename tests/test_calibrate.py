@@ -78,7 +78,7 @@ def test_store_adopts_the_minimum_only_from_three_samples(tmp_path):
     key = {"skin": "t", "model_label": "Auto", "display": "headless", "date": "2026-11-29"}
     for i, (mp, rc) in enumerate([(32000, 30000), (20000, 28000), (32000, 35000)]):
         assert measured(key, store) == {} or i == 3
-        save(Result(key=key, max_prompt_chars=mp, recall_chars_passed=rc), store)
+        save(Result(key=key, max_prompt_chars=mp, recall_chars_passed=rc), store)  # current method
     assert measured(key, store) == {"max_prompt_chars": 20000, "recall_chars": 28000}
     assert measured({**key, "model_label": "Other"}, store) == {}
 
