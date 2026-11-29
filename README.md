@@ -75,7 +75,9 @@ install them with `pip install --user --no-index --find-links wheels "copuppet[e
 - Use `python -m pip install --user "copuppet[edge]"` when `pip.exe` is blocked, and `python -m copuppet ...` for
   every command: a `--user` install puts `copuppet.exe` in a Scripts folder that is usually not on PATH, and an
   unsigned launcher may be blocked. `python -m copuppet` needs neither.
-- If Edge refuses automation (remote debugging disabled by policy), the `edge` backend cannot run on that PC.
+- A refused remote-debugging port does not matter (copuppet launches Edge through a pipe). If a policy blocks that
+  pipe, or blocks the Node.js runtime that Playwright runs (`playwright/driver/node.exe`), the `edge` backend cannot
+  run on that PC.
 
 ## First run: a skin for your Copilot
 

@@ -15,16 +15,30 @@ What the first live runs found: #1 stable code-block read-back, #2 first-token t
 Brought forward after a first install on a managed PC: #18 `python -m copuppet`, the packaged example skin with
 `init-skin`, and discovery in the package.
 
-## 0.1.3: real runs become tests
-Builds on 0.1.1: once read-back and timing are right, real runs are worth recording.
-- #6 Record real runs in the relay format, so they replay as regression tests.
-- #7 Resume a stopped drive from its ledger, never repeating a recorded step.
-- #8 Find the real recall ceiling (today only a lower bound of 378,000 characters).
-- #9 Calibrate the off-screen and visible display modes.
-- #10 Progress and cancel for `copilot_drive` over MCP.
-- #19 Copilot surfaces without a temporary chat (an explicit skin capability instead of failing closed).
+## 0.1.3: easy to drive by hand, safe by default, real runs become tests
+First what a person needs (from driving copuppet by hand on a managed PC), then the red team 5 fixes, then the
+features that build on 0.1.1. Decisions: docs/model.md v4.
+- #22 Find the skin automatically and remember a default.
+- #23 `copuppet chat`: talk to Copilot from the terminal (`python -m copuppet` alone opens it).
+- #24 Examples in every help text.
+- #25 Python facade: `copuppet.ask`, `copuppet.chat`, `copuppet.drive`.
+- #26 `ask` through Session, Ledger and redaction; unusable replies raise.
+- #27 Account proof: expected account text and a host pin.
+- #28 Skin schema limits and the skin hash in the ledger.
+- #29 Limits keyed by account kind and locale.
+- #30 Throttle and challenge wording beyond English.
+- #31 Redact the task goal in the brief.
+- #19 Surfaces without a temporary chat: skin capability plus a per-run opt-in.
+- #6 Record real runs as replay fixtures. #7 Resume a stopped drive. #8 The real recall ceiling.
+  #9 Other display modes. #10 Progress and cancel over MCP.
+
+## 0.2.0: Python end to end
+- #32 An own Edge backend over a CDP pipe, standard library only, replacing Playwright and its bundled Node.js;
+  the default once it passes the same tests and live checks.
 
 ## Later
+- #33 Collect files Copilot generates (quarantined, confirmed).
+- #34 A browser daemon shared by several clients (deferred until needed).
 - #11 winapp backend: parked until a PC blocks Edge automation.
 - #12 Edge on macOS and Linux.
 
