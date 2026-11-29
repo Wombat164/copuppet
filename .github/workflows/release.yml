@@ -1,0 +1,29 @@
+# copuppet - PyPI release via Trusted Publishing (OIDC, no stored tokens).
+# Runs on a published GitHub Release. Requires a configured PyPI Trusted Publisher for this repo
+# (PyPI project settings) so the OIDC handshake can mint a short-lived upload token.
+name: release
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  pypi:
+    name: build + publish to PyPI
+    # GATED: runs only once a PyPI Trusted Publisher is configured for this repo AND the repo variable
+    # PYPI_ENABLE=true is set (Settings > Secrets and variables > Actions > Variables). Until then it is
+    # SKIPPED, so cutting a GitHub Release stays green. See RELEASING.md.
+    if: ${{ vars.PYPI_ENABLE == 'true' }}
+    runs-on: ubuntu-latest
+    environment: pypi
+    permissions:
+      id-token: write        # OIDC -> PyPI Trusted Publishing (no API token)
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with: { python-version: '3.13' }
+      - run: pip install build
+      - run: python -m build
+      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
