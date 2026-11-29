@@ -423,6 +423,23 @@ class EdgeBackend:
             out.append(ZERO_WIDTH.sub("", part.inner_text() if part.count() else "").strip("\n"))
         return out
 
+    def _stable_code_blocks(self, reply, reply_text: str) -> list[str]:
+        """Read the code blocks until two reads agree and every block appears in the reply's own text (issue #1:
+        live, a block was once read with an extra line the reply text did not contain, during the editor's last
+        re-render). After the retries the last read is returned with a note, never silently patched."""
+        flat = " ".join(normalise(reply_text).split())
+        prev = None
+        for _ in range(6):
+            cur = self._code_blocks(reply)
+            contained = all(" ".join(normalise(b).split()) in flat for b in cur)
+            if cur == prev and contained:
+                return cur
+            prev = cur
+            time.sleep(0.25)
+        if not all(" ".join(normalise(b).split()) in flat for b in prev or []):
+            self.notes.append("a code block read back differs from the reply text (issue #1)")
+        return prev or []
+
     def _mark_seen(self, mark: str) -> list:
         """Give every existing reply and user-message node its own id mark; returns [id, text] of the reply nodes
         that held text (I11)."""
@@ -557,7 +574,7 @@ class EdgeBackend:
         new_nodes = self.page.locator(f"{self.sel['reply']}[data-copuppet-fresh]")
         last = new_nodes.nth(new_nodes.count() - 1) if new_nodes.count() else None
         text = ZERO_WIDTH.sub("", last.inner_text()).strip() if last is not None else ""
-        code = self._code_blocks(last)
+        code = self._stable_code_blocks(last, text) if last is not None else []
         if not complete:
             self.notes.append(f"stopped waiting after {timeout:g}s; the reply may be partial")
         self.log(("reply complete" if complete else "reply incomplete") + ("" if bound else ", UNBOUND") +

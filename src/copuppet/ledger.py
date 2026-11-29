@@ -99,8 +99,11 @@ class Ledger:
                 "code_blocks": len(reply.code_blocks), "type_s": reply.type_s,
                 "first_token_s": reply.first_token_s, "gen_s": reply.gen_s, "markers": reply.markers,
                 "model_label": reply.model_label, **extra}
+        if reply.notes:
+            data["notes"] = list(reply.notes)
         if self.keep_text:
             data["text"] = reply.text
+            data["code_text"] = list(reply.code_blocks)      # issue #1: keep the raw read-back for diagnosis
         return self.append("reply", **data)
 
     def executed(self, step_id: str) -> bool:
