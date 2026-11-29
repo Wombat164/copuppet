@@ -13,4 +13,7 @@ def make(name: str, skin: Skin) -> Backend:
     if name == "winapp":
         from .winapp import WinAppBackend
         return WinAppBackend(skin.backend("winapp"))
-    raise BackendError(f"unknown backend '{name}'; known: edge, winapp")
+    if name == "relay":
+        from ..relay import RelayBackend
+        return RelayBackend(skin.backends.get("relay", {}))
+    raise BackendError(f"unknown backend '{name}'; known: edge, winapp, relay")

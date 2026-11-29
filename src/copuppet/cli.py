@@ -46,9 +46,21 @@ def main(argv=None) -> int:
                        help="allow write_file into ROOT/_copuppet_out, each write confirmed")
         d.add_argument("--keep-text", action="store_true", help="keep prompt and reply text in the run ledger")
         d.add_argument("--skin")
-        d.add_argument("--backend", default="edge", choices=("edge", "winapp"))
+        d.add_argument("--backend", default="edge", choices=("edge", "winapp", "relay"))
+        d.add_argument("--relay", help="relay folder (with --backend relay): an outside stand-in answers")
+        d.add_argument("--person", choices=("terminal", "relay"), default="terminal",
+                       help="who confirms writes and answers Copilot's questions")
         d.add_argument("--verbose", action="store_true")
         d.add_argument("--display", choices=("auto", "headless", "offscreen", "visible"))
+    r = sub.add_parser("relay", help="the stand-in's side of a relay run: read the next item, answer it")
+    rs = r.add_subparsers(dest="relay_cmd", required=True)
+    rn = rs.add_parser("next", help="print the oldest unanswered item; waits until one exists or the run ends")
+    rn.add_argument("--dir", required=True)
+    rn.add_argument("--wait", type=float, default=300)
+    ra = rs.add_parser("answer", help="answer an item; the text comes from --file or stdin")
+    ra.add_argument("--dir", required=True)
+    ra.add_argument("--id", required=True)
+    ra.add_argument("--file")
     k = sub.add_parser("calibrate", help="measure prompt length and recall depth (paced, budgeted)")
     k.add_argument("--budget", type=int, default=30, help="hard cap on prompts sent")
     k.add_argument("--skin")
@@ -56,6 +68,8 @@ def main(argv=None) -> int:
     k.add_argument("--display", choices=("auto", "headless", "offscreen", "visible"))
     k.add_argument("--verbose", action="store_true")
     a = ap.parse_args(argv)
+    if a.cmd == "relay":
+        return relay_cmd(a)
     if a.cmd == "calibrate":
         return calibrate(a)
     if a.cmd in ("drive", "mcp"):
@@ -112,6 +126,32 @@ def ask(skin, a) -> int:
     return 0 if r.complete else 1
 
 
+def relay_cmd(a) -> int:
+    import time
+    from .relay import Relay, render
+    rl = Relay(a.dir)
+    if a.relay_cmd == "answer":
+        text = open(a.file, encoding="utf-8").read() if a.file else sys.stdin.read()
+        try:
+            print(f"answered {rl.answer(a.id, text)}")
+        except BackendError as e:
+            print(f"copuppet: {e}", file=sys.stderr)
+            return 2
+        return 0
+    deadline = time.time() + a.wait
+    while time.time() < deadline:
+        items = rl.pending()
+        if items:
+            print(render(items[0]))
+            return 0
+        if rl.ended():
+            print(f"END: the run is over ({rl.ended()})")
+            return 3
+        time.sleep(0.3)
+    print("nothing pending yet; run `relay next` again")
+    return 1
+
+
 def calibrate(a) -> int:
     from .calibrate import Calibrator, measured, save
     from .runner import RunConfig, Runner
@@ -138,6 +178,9 @@ def drive_or_serve(a) -> int:
     import json
 
     from .runner import RunConfig, Runner
+    if a.backend == "relay" and not a.relay:
+        print("copuppet: --backend relay needs --relay DIR", file=sys.stderr)
+        return 2
     cfg = RunConfig(skin=a.skin, backend=a.backend, display=a.display, verbose=a.verbose, root=a.root,
                     allow_writes=a.allow_writes, keep_text=a.keep_text,
                     max_steps=getattr(a, "max_steps", 25))
@@ -165,6 +208,14 @@ def drive_or_serve(a) -> int:
     except (SkinError, BackendError) as e:
         print(f"copuppet: {e}", file=sys.stderr)
         return 2
+    relay = None
+    if a.backend == "relay":
+        from .relay import Relay, person
+        runner.skin.backends.setdefault("relay", {})["dir"] = a.relay
+        relay = Relay(a.relay)
+        if a.person == "relay":
+            confirm, ask = person(relay)
+    res = None
     try:
         res = runner.driver(a.goal, confirm=confirm, ask=ask, show=show).run()
     except (BackendError, PermissionError) as e:
@@ -172,6 +223,8 @@ def drive_or_serve(a) -> int:
         return 2
     finally:
         runner.close()
+        if relay is not None:
+            relay.end(res.status if res is not None else "error")
     if a.json:
         print(json.dumps({"status": res.status, "copilot_output": res.answer, "steps": res.steps, "plan": res.plan,
                           "reason": res.reason}, ensure_ascii=False))
