@@ -1,0 +1,99 @@
+"""The fixed action catalog for driver mode. Each action is a plain Python function over the Policy; Copilot can
+only name these, with arguments that pass the protocol's schema check first.
+
+Effects: read (no change), write-local (inside the output folder, needs the person's confirmation), external (none
+built in). `set_plan` stores the plan in Python (P1); `ask_user` and `finish` carry Copilot text that is shown to the
+person labelled as Copilot output, never as instructions.
+"""
+from __future__ import annotations
+
+import fnmatch
+
+CATALOG = {
+    "set_plan": {"args": {"steps": "list"}, "required": ["steps"], "effect": "read"},
+    "list_dir": {"args": {"path": "str"}, "required": [], "effect": "read"},
+    "read_file": {"args": {"path": "str", "start_line": "int", "max_lines": "int"}, "required": ["path"],
+                  "effect": "read"},
+    "search_text": {"args": {"query": "str", "path": "str", "glob": "str"}, "required": ["query"], "effect": "read"},
+    "write_file": {"args": {"path": "str", "text": "str"}, "required": ["path", "text"], "effect": "write-local"},
+    "ask_user": {"args": {"question": "str"}, "required": ["question"], "effect": "read"},
+    "finish": {"args": {"answer": "str"}, "required": ["answer"], "effect": "read"},
+}
+TEXT_EXTS = {".txt", ".md", ".csv", ".json", ".yaml", ".yml", ".log", ".ini", ".toml", ".xml", ".html", ".py", ".ps1",
+             ".js", ".ts", ".sql", ".cfg", ".tsv"}
+
+
+def _clip(text: str, limit: int) -> str:
+    data = text.encode("utf-8")
+    if len(data) <= limit:
+        return text
+    return data[:limit].decode("utf-8", "ignore") + f"\n[... clipped at {limit} bytes]"
+
+
+def run(action, policy, *, plan: list, confirm, ask) -> dict:
+    """Execute one validated Action. Returns {"ok", "observation", "done"?, "answer"?}. Never raises for a policy
+    refusal: the refusal is the observation, so Copilot can adjust."""
+    a = action.args
+    if action.name == "set_plan":
+        steps = [str(s)[:200] for s in a["steps"]][:20]
+        plan[:] = steps
+        return {"ok": True, "observation": "plan stored:\n" + "\n".join(f"{i + 1}. {s}" for i, s in enumerate(steps))}
+    if action.name == "list_dir":
+        d = policy.resolve(a.get("path", "") or ".")
+        if not d.is_dir():
+            return {"ok": False, "observation": f"not a folder: {a.get('path', '.')}"}
+        rows = []
+        for p in sorted(d.iterdir(), key=lambda x: (not x.is_dir(), x.name.lower()))[:200]:
+            try:
+                policy.resolve(p.relative_to(policy.root).as_posix())
+            except PermissionError:
+                continue                                   # denied entries are not even listed
+            rows.append(f"{p.name}/" if p.is_dir() else f"{p.name} ({p.stat().st_size} bytes)")
+        return {"ok": True, "observation": "\n".join(rows) or "(empty)"}
+    if action.name == "read_file":
+        f = policy.resolve(a["path"])
+        if not f.is_file():
+            return {"ok": False, "observation": f"not a file: {a['path']}"}
+        if f.suffix.lower() not in TEXT_EXTS:
+            return {"ok": False, "observation": f"only text files can be read ({f.suffix or 'no extension'})"}
+        lines = f.read_text(encoding="utf-8", errors="replace").splitlines()
+        start = max(int(a.get("start_line", 1)), 1)
+        count = min(max(int(a.get("max_lines", 200)), 1), 2000)
+        chunk = lines[start - 1:start - 1 + count]
+        body = "\n".join(f"{start + i}: {line}" for i, line in enumerate(chunk))
+        more = f"\n[{len(lines)} lines in total]" if start - 1 + count < len(lines) else ""
+        return {"ok": True, "observation": _clip(body + more, policy.max_read_bytes)}
+    if action.name == "search_text":
+        d = policy.resolve(a.get("path", "") or ".")
+        pattern = a.get("glob") or "*"
+        q = a["query"].lower()
+        hits = []
+        for f in sorted(d.rglob("*")):
+            if len(hits) >= 100:
+                break
+            if not f.is_file() or f.suffix.lower() not in TEXT_EXTS or not fnmatch.fnmatch(f.name, pattern):
+                continue
+            rel = f.relative_to(policy.root).as_posix()
+            try:
+                policy.resolve(rel)
+            except PermissionError:
+                continue
+            for n, line in enumerate(f.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+                if q in line.lower():
+                    hits.append(f"{rel}:{n}: {line.strip()[:200]}")
+                    if len(hits) >= 100:
+                        break
+        return {"ok": True, "observation": _clip("\n".join(hits) or "(no matches)", policy.max_read_bytes)}
+    if action.name == "write_file":
+        policy.allow_effect("write-local")
+        target = policy.resolve(a["path"], for_write=True)
+        if not confirm(f"Copilot asks to write {len(a['text'])} characters to {target}"):
+            return {"ok": False, "observation": "the person declined this write"}
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(a["text"], encoding="utf-8")
+        return {"ok": True, "observation": f"wrote {target.relative_to(policy.output).as_posix()}"}
+    if action.name == "ask_user":
+        return {"ok": True, "observation": "the person answered:\n" + ask(a["question"])}
+    if action.name == "finish":
+        return {"ok": True, "observation": "finished", "done": True, "answer": a["answer"]}
+    return {"ok": False, "observation": f"unknown action {action.name}"}
