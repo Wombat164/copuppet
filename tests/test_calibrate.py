@@ -33,10 +33,34 @@ def cal(script, **kw):
 
 
 def test_measures_prompt_length_and_recall_depth():
-    res = cal(copilot(forget_after_chars=30000), budget=60, filler_chars=3000)
-    assert 31000 < res.max_prompt_chars <= 32000 and not res.stopped
-    assert res.recall_chars_failed and 20000 < res.recall_chars_passed <= 30000 < res.recall_chars_failed
+    res = cal(copilot(forget_after_chars=60000), budget=60, filler_chars=6000, max_probe=128000)
+    assert res.max_prompt_chars > 120000 and "lower bound" in res.max_prompt_note and not res.stopped
+    assert res.recall_chars_failed and 40000 < res.recall_chars_passed <= 60000 < res.recall_chars_failed
     assert res.checks[-1]["passed"] is False
+
+
+def test_prompt_cap_is_found_by_doubling_then_bisecting():
+    cap = 50000
+
+    def f(prompt, turn):
+        if len(prompt) > cap:
+            return "That message is too long."
+        return copilot()(prompt, turn)
+    res = cal(f, budget=60, max_probe=256000, precision=0.1)
+    lo, hi = res.max_prompt_chars, cap
+    assert lo <= hi and (hi - lo) / hi <= 0.15 and res.prompts < 15
+    assert "between" in res.max_prompt_note
+
+
+def test_recall_filler_follows_the_measured_cap():
+    seen = []
+
+    def f(prompt, turn):
+        if prompt.startswith("File part") and not prompt.startswith("File part 0"):
+            seen.append(len(prompt))
+        return copilot()(prompt, turn)
+    cal(f, budget=14, max_probe=40000)
+    assert seen and 20000 <= max(seen) <= 26000
 
 
 def test_budget_is_a_hard_cap():

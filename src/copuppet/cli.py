@@ -50,7 +50,7 @@ def main(argv=None) -> int:
         d.add_argument("--verbose", action="store_true")
         d.add_argument("--display", choices=("auto", "headless", "offscreen", "visible"))
     k = sub.add_parser("calibrate", help="measure prompt length and recall depth (paced, budgeted)")
-    k.add_argument("--budget", type=int, default=45, help="hard cap on prompts sent")
+    k.add_argument("--budget", type=int, default=30, help="hard cap on prompts sent")
     k.add_argument("--skin")
     k.add_argument("--backend", default="edge", choices=("edge",))
     k.add_argument("--display", choices=("auto", "headless", "offscreen", "visible"))

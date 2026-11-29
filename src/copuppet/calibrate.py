@@ -30,7 +30,6 @@ STORE = Path.home() / ".copuppet" / "limits.yaml"
 THROTTLE = re.compile(r"(?i)(too many (requests|messages)|try again later|reached (the|your) (daily |message )?limit|"
                       r"slow down|unusual activity|verify (that )?you are (a )?human)")
 WORDS = ["ledger", "amount", "invoice", "north", "river", "column", "status", "pending", "review", "folder", "branch", "archive", "meter", "client", "record", "field", "window", "value", "report", "export", "label", "budget", "sample", "margin", "vendor", "ticket", "batch"]
-PROBE_SIZES = (2000, 6000, 12000, 20000, 32000)
 
 
 class CalibrationStop(Exception):
@@ -63,12 +62,16 @@ def filler(n: int, chars: int, rng: random.Random) -> str:
 
 
 class Calibrator:
-    def __init__(self, backend, *, budget: int = 45, pace=(2.0, 6.0), filler_chars: int = 3000,
-                 codes: int = 8, check_every: int = 4, max_turns: int = 60, log=print, skin_name: str = ""):
+    def __init__(self, backend, *, budget: int = 30, pace=(1.0, 3.0), filler_chars: int | None = None,
+                 codes: int = 8, check_every: int = 3, max_turns: int = 60, log=print, skin_name: str = "",
+                 start_chars: int = 32000, max_probe: int = 256000, precision: float = 0.1):
         self.b = backend
         self.budget = budget
         self.pace = pace
-        self.filler_chars = filler_chars
+        self.filler_chars = filler_chars          # None: 80% of the measured prompt cap, at most 25,000
+        self.start_chars = start_chars
+        self.max_probe = max_probe
+        self.precision = precision
         self.codes = codes
         self.check_every = check_every
         self.max_turns = max_turns
@@ -95,32 +98,53 @@ class Calibrator:
         return r
 
     # ---------- measurements ----------
+    def _probe(self, size: int):
+        """One prompt of `size` characters in a fresh chat: ("ok", size) | ("cap", n) | ("unanswered", size)."""
+        tok = f"LEN-{secrets.token_hex(3).upper()}"
+        body = filler(0, size - 80, self.rng)[: size - 80]
+        prompt = body + f"\nAnswer with only this token: {tok}"
+        chat = self.b.new_chat(temporary=True)
+        try:
+            r = self._send(chat, prompt)
+        except BackendError as e:
+            m = re.search(r"editor holds (\d+) characters where (\d+)", str(e))
+            if m:
+                return "cap", int(m.group(1))
+            raise
+        return ("ok" if tok in r.text and r.complete else "unanswered"), len(prompt)
+
     def max_prompt(self) -> None:
-        best = None
-        for size in PROBE_SIZES:
-            tok = f"LEN-{secrets.token_hex(3).upper()}"
-            body = filler(0, size - 80, self.rng)[: size - 80]
-            prompt = body + f"\nAnswer with only this token: {tok}"
-            chat = self.b.new_chat(temporary=True)
-            try:
-                r = self._send(chat, prompt)
-            except BackendError as e:
-                m = re.search(r"editor holds (\d+) characters where (\d+)", str(e))
-                if m:
-                    self.res.max_prompt_note = f"editor truncated {m.group(2)} to {m.group(1)} characters"
-                    best = int(m.group(1))
-                    self.log(f"  max prompt: editor cap at {best} characters")
-                    break
-                raise
-            ok = tok in r.text and r.complete
-            self.log(f"  prompt of {len(prompt)} chars: {'accepted' if ok else 'not answered with the token'}")
-            if not ok:
-                self.res.max_prompt_note = f"{len(prompt)} characters were accepted but not answered with the token"
+        """Double from start_chars until a probe fails, then bisect to `precision`. An editor cap is exact."""
+        lo, hi, size = None, None, self.start_chars
+        while True:
+            kind, n = self._probe(size)
+            self.log(f"  prompt of {n} chars: {kind}")
+            if kind == "cap":
+                self.res.max_prompt_note = f"editor truncated {size} characters to {n}"
+                lo = n
                 break
-            best = len(prompt)
-        self.res.max_prompt_chars = best
+            if kind == "ok":
+                lo = n
+                if hi is None and size * 2 > self.max_probe:
+                    self.res.max_prompt_note = f"lower bound: the largest probe ({n}) was accepted"
+                    break
+                size = size * 2 if hi is None else (lo + hi) // 2
+            else:
+                hi = n
+                if lo is None:
+                    size //= 2
+                    if size < 1000:
+                        break
+                    continue
+                size = (lo + hi) // 2
+            if lo and hi and (hi - lo) / hi <= self.precision:
+                self.res.max_prompt_note = f"between {lo} (answered) and {hi} (not answered)"
+                break
+        self.res.max_prompt_chars = lo
 
     def recall(self) -> None:
+        size = self.filler_chars or min(25000, int(0.8 * (self.res.max_prompt_chars or 8000)))
+        self.log(f"  filler turns of {size} characters")
         chat = self.b.new_chat(temporary=True)
         planted = [(f"C{i + 1}", f"CANARY-{secrets.token_hex(3).upper()}") for i in range(self.codes)]
         ack = f"ACK-{secrets.token_hex(3).upper()}"
@@ -137,7 +161,7 @@ class Calibrator:
         while pending and turns < self.max_turns:
             for _ in range(self.check_every):
                 tok = f"OK-{secrets.token_hex(2).upper()}"
-                p = filler(turns, self.filler_chars, self.rng) + f"\nAnswer with only this token: {tok}"
+                p = filler(turns, size, self.rng) + f"\nAnswer with only this token: {tok}"
                 r = self._send(chat, p)
                 turns += 1
                 chars += len(p) + len(r.text)
