@@ -9,11 +9,21 @@ backends:
     profile_dir: "~/.copuppet/edge-profile"       # persistent profile: sign in once, by hand
     display: auto             # auto: headless, then an off-screen window, then visible (for a manual login)
     input_mode: auto          # auto: paste the text in one go (verified by read-back), then type as fallback
-    selectors:                                     # CSS or role-based selectors, all required
-      input: "REPLACE: the prompt box"
-      send: "REPLACE: the send button"
-      reply: "REPLACE: the latest reply"
-      busy: "REPLACE: shown while a reply is still being written"
+    selectors:                                     # CSS or role-based selectors
+      input: "REPLACE: the prompt box"                         # required
+      send: "REPLACE: the send button"                         # required
+      reply: "REPLACE: every reply node (one per answer)"      # required
+      busy: "REPLACE: shown while a reply is still being written"   # required
+      user_message: "REPLACE: every message node you sent"     # binds each reply to its prompt; strongly advised
+      done: "REPLACE: appears inside a reply once it is finished"   # optional, scoped to the new reply
+      temporary_chat: "REPLACE: the temporary-chat toggle"     # optional: makes chats that are not kept
+      temporary_on: "REPLACE: the same toggle when it is on"
+      signed_in: "REPLACE: an element only shown when signed in"
+      model: "REPLACE: the model selector (its label is the model name)"
+      code: "REPLACE: a code block inside a reply"
+      code_text: "REPLACE: the text area inside that code block"
+      challenge_marker: "REPLACE: a captcha or throttle notice"     # optional: seen means stop at once
+      limit_marker: "REPLACE: a conversation-limit notice"         # optional: seen means a fresh chat
     timeouts: {reply_seconds: 120, settle_seconds: 1.5}
     signin:
       click_button: false     # true: copuppet presses the site's own Sign in button once; the login form
