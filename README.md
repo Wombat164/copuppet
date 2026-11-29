@@ -7,8 +7,13 @@ The idea is a two-part harness. A deterministic Python **driver** owns the plan,
 the record. Copilot is the **co-harness**: a flexible but unreliable language model that the driver asks for
 the fuzzy parts (rewording, summarising, classifying, drafting) and never trusts blindly.
 
-> Status: early scaffold. The backend interface and the skin format exist; the backends do not drive anything
-> yet.
+> Status: early. The `edge` backend works end to end (`copuppet ask "..."` types into Copilot in Edge, waits for
+> the answer and returns it as text); the `winapp` backend is not implemented yet.
+
+```
+copuppet ask "Reply with exactly three words: deterministic harness works" --skin DIR --json
+{"text": "deterministic harness works", "complete": true, "seconds": 16.36}
+```
 
 ## How it works
 

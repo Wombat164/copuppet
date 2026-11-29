@@ -13,6 +13,13 @@ backends:
       reply: "REPLACE: the latest reply"
       busy: "REPLACE: shown while a reply is still being written"
     timeouts: {reply_seconds: 120, settle_seconds: 1.5}
+    signin:
+      click_button: false     # true: copuppet presses the site's own Sign in button once; the login form
+                              # itself is always completed by the person, copuppet never types into it
+      button: "button:has-text('Sign in')"
+    dismiss:                  # page modals copuppet may close; unknown modals are only reported, never clicked
+      - when: "[role='dialog']:has-text('cookies')"
+        click: "button:has-text('Reject')"    # prefer the button that declines optional cookies
 
   winapp:
     window: {title_re: "REPLACE: the Copilot window title"}

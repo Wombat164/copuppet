@@ -1,6 +1,7 @@
 """copuppet command line.
 
     copuppet check [--skin DIR] [--backend edge|winapp]   validate the skin and report what blocks each backend
+    copuppet ask "PROMPT" [--skin DIR] [--backend edge] [--json]   send one prompt through the UI, print the reply
 """
 from __future__ import annotations
 
@@ -20,12 +21,21 @@ def main(argv=None) -> int:
     c = sub.add_parser("check", help="validate the skin and report readiness per backend")
     c.add_argument("--skin")
     c.add_argument("--backend", choices=("edge", "winapp"))
+    q = sub.add_parser("ask", help="send one prompt through the UI and print the reply")
+    q.add_argument("prompt")
+    q.add_argument("--skin")
+    q.add_argument("--backend", default="edge", choices=("edge", "winapp"))
+    q.add_argument("--timeout", type=float)
+    q.add_argument("--json", action="store_true")
+    q.add_argument("--verbose", action="store_true", help="log each step to stderr")
     a = ap.parse_args(argv)
     try:
         skin = load(a.skin)
     except SkinError as e:
         print(f"copuppet: {e}", file=sys.stderr)
         return 2
+    if a.cmd == "ask":
+        return ask(skin, a)
     names = [a.backend] if a.backend else sorted(skin.backends)
     worst = 0
     print(f"skin '{skin.name}' ({skin.path}): ok, backends {sorted(skin.backends) or 'none'}")
@@ -39,6 +49,32 @@ def main(argv=None) -> int:
             print(f"    - {p}")
         worst = max(worst, 1 if problems else 0)
     return worst
+
+
+def ask(skin, a) -> int:
+    import json
+    if a.verbose:
+        skin.backends.setdefault(a.backend, {})["_verbose"] = True
+    try:
+        backend = make(a.backend, skin)
+    except (BackendError, SkinError) as e:
+        print(f"copuppet: {e}", file=sys.stderr)
+        return 2
+    try:
+        r = backend.ask(a.prompt, timeout=a.timeout)
+    except BackendError as e:
+        print(f"copuppet: {e}", file=sys.stderr)
+        return 2
+    finally:
+        backend.close()
+    if a.json:
+        print(json.dumps({"text": r.text, "complete": r.complete, "backend": r.backend, "seconds": r.seconds,
+                          "notes": r.notes}, ensure_ascii=False))
+    else:
+        print(r.text)
+        for n in r.notes:
+            print(f"copuppet: {n}", file=sys.stderr)
+    return 0 if r.complete else 1
 
 
 if __name__ == "__main__":

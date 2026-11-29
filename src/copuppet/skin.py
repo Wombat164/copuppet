@@ -1,4 +1,4 @@
-"""Skins: configuration as code for one environment (selectors, window paths, timings, prompt templates).
+"""Skins: configuration as code for one environment (selectors, window paths, timings, sign-in, prompts).
 
 The engine never hard-codes how a Copilot surface looks. A skin is a directory with `skin.yaml`; the path comes
 from `--skin` or the COPUPPET_SKIN environment variable. A missing or malformed skin is an error that says what
@@ -18,7 +18,7 @@ REQUIRED = {
     "edge": ("url", "selectors"),
     "winapp": ("window",),
 }
-EDGE_SELECTORS = ("input", "send", "reply", "busy")
+EDGE_SELECTORS = ("input", "send", "reply", "busy")   # required; optional: done, temporary_chat
 
 
 class SkinError(ValueError):
@@ -69,5 +69,15 @@ def load(path: str | Path | None = None) -> Skin:
             gaps = [k for k in EDGE_SELECTORS if not sel.get(k)]
             if gaps:
                 raise SkinError(f"{f}: edge selectors missing {gaps}")
+            signin = section.get("signin") or {}
+            if not isinstance(signin, dict):
+                raise SkinError(f"{f}: edge.signin must be a mapping (click_button, button)")
+            if "click_button" in signin and not isinstance(signin["click_button"], bool):
+                raise SkinError(f"{f}: edge.signin.click_button must be true or false")
+            if signin.get("click_button") and not signin.get("button"):
+                raise SkinError(f"{f}: edge.signin.click_button is on, so edge.signin.button must name the element")
+            for i, rule in enumerate(section.get("dismiss") or []):
+                if not isinstance(rule, dict) or not rule.get("when") or not rule.get("click"):
+                    raise SkinError(f"{f}: edge.dismiss[{i}] needs both 'when' (the modal) and 'click' (the button)")
     return Skin(path=root, name=str(data.get("name") or root.name), backends=backends,
                 prompts=data.get("prompts") or {})

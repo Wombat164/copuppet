@@ -51,3 +51,21 @@ def test_check_reports_scaffold_backends_as_not_ready(tmp_path, capsys):
 def test_example_skin_is_well_formed():
     from pathlib import Path
     assert load(Path(__file__).resolve().parents[1] / "config.example").name == "example"
+
+
+def test_signin_setting_is_validated(tmp_path):
+    base = GOOD.replace("    selectors: {input: a, send: b, reply: c, busy: d}\n",
+                        "    selectors: {input: a, send: b, reply: c, busy: d}\n    signin: {SIGNIN}\n")
+    assert load(write(tmp_path, base.replace("{SIGNIN}", "{click_button: true, button: x}"))).backend("edge")["signin"]
+    with pytest.raises(SkinError, match="true or false"):
+        load(write(tmp_path, base.replace("{SIGNIN}", "{click_button: maybe}")))
+    with pytest.raises(SkinError, match="must name the element"):
+        load(write(tmp_path, base.replace("{SIGNIN}", "{click_button: true}")))
+
+
+def test_dismiss_rules_need_when_and_click(tmp_path):
+    base = GOOD.replace("    selectors: {input: a, send: b, reply: c, busy: d}\n",
+                        "    selectors: {input: a, send: b, reply: c, busy: d}\n    dismiss: RULES\n")
+    assert load(write(tmp_path, base.replace("RULES", "[{when: x, click: y}]"))).backend("edge")["dismiss"]
+    with pytest.raises(SkinError, match="needs both"):
+        load(write(tmp_path, base.replace("RULES", "[{when: x}]")))
