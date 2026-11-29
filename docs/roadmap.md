@@ -38,9 +38,9 @@ features that build on 0.1.1. Decisions: docs/model.md v4.
 
 ## 0.1.4: rules and memory
 Personal rules and memory every Copilot chat starts with (docs/model.md, Rules and memory).
-- #47 Personal rules and Always memory in every chat (`/rules`, `/remember`, `/memory`).
+- #47 Personal rules (`~/.copuppet/AGENTS.md`) and Always memory in every chat (`/rules`, `/remember`, `/memory`).
 - #48 `remember` proposals (queued, capped, linted) and `recall` by topic (confirmed).
-- #49 Project rules: trust on first use, sent as data.
+- #49 Project rules from the work folder's `AGENTS.md`: trust on first use, sent as data; never run its commands.
 
 ## 0.2.0: Python end to end
 - #32 An own Edge backend over a CDP pipe, standard library only, replacing Playwright and its bundled Node.js;

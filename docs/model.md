@@ -265,24 +265,36 @@ reads; no-network needs admin or a brittle AppContainer.
 10. **Package installs** only from a hash-pinned lockfile kept outside the work folder (`pip --require-hashes`, no
     index override); no other install command may be declared.
 
-## Rules and memory (red team 7 and decisions, 2026-11-29)
-Personal rules and memory that every Copilot chat starts with, in the spirit of an agent's instructions file and
-memory, within C1-C5.
+## Rules and memory (red team 7 and decisions, 2026-11-29; AGENTS.md adopted)
+Personal rules and memory that every Copilot chat starts with, within C1-C5, following the AGENTS.md open format
+(agentsmd/agents.md, MIT; supported by Codex, Cursor, opencode, Aider, Gemini CLI, VS Code and others): plain
+Markdown, no required fields; the nearest AGENTS.md in the directory tree wins; explicit chat prompts override.
 
-**Files.** `~/.copuppet/COPUPPET.md` (the person's rules) and `~/.copuppet/MEMORY.md` (`## Always`, sent at every
-chat start; `## On request`, read through `recall`). First run creates both with plain explanations only (in
+**Files.** `~/.copuppet/AGENTS.md` (the person's rules, global, as Codex does with `~/.codex/AGENTS.md`), the work
+folder's own `AGENTS.md` (project rules; root of the work folder in v1, nested files later), and
+`~/.copuppet/MEMORY.md` (`## Always`, sent at every chat start; `## On request`, read through `recall`; the
+AGENTS.md format has no memory part). First run creates the personal files with plain explanations only (in
 comments, stripped before sending); the defaults live in code (answer in the language the person writes in), so
-upgrades never collide with edited files (C5). Chat commands `/rules` (opens the file in Notepad, reports size and
-hash afterwards), `/remember <text>`, `/memory`. neurokeeper may maintain the files; it is never required.
+upgrades never collide with edited files (C5). Chat commands `/rules` (opens the personal AGENTS.md in Notepad,
+reports size and hash afterwards), `/remember <text>`, `/memory`. neurokeeper may maintain the files; it is never
+required.
+
+**Precedence.** copuppet's protocol (enforced in Python whatever the text says), then the person's chat message,
+then the project AGENTS.md, then the personal AGENTS.md, as the format specifies (nearest wins).
+
+**Deviations from the format, on purpose.** (1) copuppet never runs commands found in an AGENTS.md (the format
+expects agents to run listed tests); tier 3 runs only commands the person declares in a run profile outside the
+work folder, so a cloned repository cannot choose what runs. (2) The AGENTS.md that copuppet reads cannot be
+edited by Copilot (replace_in_file and create_file refuse it), so Copilot cannot rewrite its own future rules.
 
 **Red team 7, verified:** `.copuppet/` was readable and listed by driver actions (only edits were refused), and
 the session brief was sent unredacted. Both are fixed regardless of the decisions below.
 
 **Decisions.**
-1. **Project rules** in a work folder's `.copuppet/`: trust on first use per content hash (full text shown with
+1. **Project rules** (the work folder's `AGENTS.md`): trust on first use per content hash (full text shown with
    invisible characters visible), sent as fenced DATA preferences, never in the rules slot; asked again on any
    change.
-2. **In the brief**: copuppet's protocol first; `COPUPPET.md` as wording preferences that never change the action
+2. **In the brief**: copuppet's protocol first; the AGENTS.md rules as wording preferences that never change the action
    format; Always memory as nonce-fenced DATA facts; the protocol restated after both. An invariant test runs a
    hostile rules file on the fake backend.
 3. **remember**: Copilot may propose lines; proposals wait until the end of the run, at most three, linted (no URLs,
@@ -297,7 +309,8 @@ the session brief was sent unredacted. Both are fixed regardless of the decision
 7. **Defaults**: in code; the created files hold explanations only.
 8. **Surfaces without a temporary chat**: Always memory only with an explicit per-run yes.
 9. **File safety**: a lock file plus atomic replace in copuppet; a hash re-check before writing.
-10. **Skins for a fresh user (C5 vs C4)**: a guided `copuppet setup` (detects input and send; a harmless probe for
+10. **Skins for a fresh user (C5 vs C4)**: a guided `copuppet setup` (detects elements by accessibility role and
+    name first, then CSS: input and send; a harmless probe for
     reply and busy; the person confirms the two privacy proofs on highlighted elements in the visible window;
     stops when unsure; no click actions in a generated skin) plus public seed hints for consumer Copilot, never
     trusted without the probe and the person's confirmation. C4 is amended only to allow published hints.
