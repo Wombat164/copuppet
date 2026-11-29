@@ -17,6 +17,28 @@ import sys
 import time
 from pathlib import Path
 
+try:
+    from copuppet.backends.edge_common import (
+        BROWSER_ARGS,
+        LOGIN_HOSTS,
+        ProfileBusy,
+        acquire_lock,
+        mark_clean_exit,
+        release_lock,
+        visible_dialogs,
+    )
+except ImportError:                                   # run from a checkout without installing
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+    from copuppet.backends.edge_common import (
+        BROWSER_ARGS,
+        LOGIN_HOSTS,
+        ProfileBusy,
+        acquire_lock,
+        mark_clean_exit,
+        release_lock,
+        visible_dialogs,
+    )
+
 PROMPT_CANDIDATES = "textarea, [contenteditable='true'], [role='textbox'], input[type='text']"
 INTERESTING = ("textarea, [contenteditable='true'], [role='textbox'], input, button, [role='button'], "
                "[aria-live], [role='log'], [role='article'], [role='status'], [data-testid], [aria-busy]")
@@ -75,7 +97,6 @@ REPLY_JS = r"""
 
 
 SIGNIN_TEXT = ("sign in", "log in", "aanmelden", "se connecter", "anmelden")
-LOGIN_HOSTS = ("login.live.com", "login.microsoftonline.com", "login.microsoft.com", "account.microsoft.com")
 
 
 def signin_needed(page) -> str:
@@ -91,38 +112,6 @@ def signin_needed(page) -> str:
         if e["tag"] in ("button", "a") and any(s == text or text.startswith(s) for s in SIGNIN_TEXT):
             return f"a visible '{e.get('label') or e['aria_label']}' {e['tag']}"
     return ""
-
-
-BROWSER_ARGS = ["--hide-crash-restore-bubble", "--no-first-run", "--no-default-browser-check"]
-DIALOG_SELECTOR = "[role='dialog'], [role='alertdialog'], [aria-modal='true']"
-
-
-def mark_clean_exit(profile: Path) -> None:
-    """Edge shows a 'Restore pages' bubble (browser UI, not page DOM, so unclickable from Playwright) after a run
-    that did not close cleanly. Mark the profile as cleanly closed before launch; harmless when already clean."""
-    pref = profile / "Default" / "Preferences"
-    try:
-        data = json.loads(pref.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return
-    prof = data.setdefault("profile", {})
-    if prof.get("exit_type") != "Normal" or prof.get("exited_cleanly") is not True:
-        prof["exit_type"], prof["exited_cleanly"] = "Normal", True
-        pref.write_text(json.dumps(data), encoding="utf-8")
-
-
-def visible_dialogs(page) -> list:
-    """Visible page modals, each with its role, label and the labels of its buttons (structure only)."""
-    return page.evaluate(r"""
-    (sel) => [...document.querySelectorAll(sel)].filter(el => {
-        const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
-      }).map(el => ({
-        role: el.getAttribute('role') || '', aria_label: (el.getAttribute('aria-label') || '').slice(0, 80),
-        testid: el.getAttribute('data-testid') || '', id: el.id || '',
-        buttons: [...el.querySelectorAll("button, [role='button'], a")].map(b =>
-          ((b.getAttribute('aria-label') || b.innerText || '').trim().replace(/\s+/g, ' ')).slice(0, 40)).filter(Boolean).slice(0, 8),
-      }))
-    """, DIALOG_SELECTOR)
 
 
 def handle_dialogs(page, rules: list, reported: set) -> None:
@@ -344,10 +333,22 @@ def main(argv=None) -> int:
         return 2
     out = Path(a.out).expanduser()
     out.mkdir(parents=True, exist_ok=True)
-    Path(a.profile).expanduser().mkdir(parents=True, exist_ok=True)
+    profile = Path(a.profile).expanduser()
+    try:
+        lock = acquire_lock(profile)                 # never open the profile a copuppet run is using (#4)
+    except ProfileBusy as e:
+        print(f"discover_edge: {e}", file=sys.stderr)
+        return 2
+    try:
+        return _discover(a, out, profile, sync_playwright)
+    finally:
+        release_lock(lock)
+
+
+def _discover(a, out, profile, sync_playwright) -> int:
     with sync_playwright() as p:
-        mark_clean_exit(Path(a.profile).expanduser())
-        ctx = p.chromium.launch_persistent_context(str(Path(a.profile).expanduser()), channel="msedge",
+        mark_clean_exit(profile)
+        ctx = p.chromium.launch_persistent_context(str(profile), channel="msedge",
                                                    headless=False, viewport=None, args=BROWSER_ARGS)
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
         page.goto(a.url, wait_until="domcontentloaded")

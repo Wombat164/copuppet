@@ -7,6 +7,7 @@ import threading
 import time
 
 import pytest
+from test_driver import planner
 
 from copuppet import tokens
 from copuppet.backend import BackendError
@@ -15,8 +16,6 @@ from copuppet.ledger import Ledger
 from copuppet.policy import Policy
 from copuppet.relay import Relay, RelayBackend, ReplayBackend, code_blocks, person, render
 from copuppet.session import Limits, Session, SessionStop
-
-from test_driver import planner
 
 ENV = {**os.environ, "PYTHONPATH": "src"}
 
