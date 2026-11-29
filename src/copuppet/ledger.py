@@ -1,0 +1,86 @@
+"""The Ledger: append-only, hash-chained JSONL, the record Python owns (P1) and the source for hand-over briefs.
+
+Each line: {"seq", "time", "kind", "data", "prev", "hash"}; `hash` = sha256 over the canonical JSON of the other
+fields, `prev` = the previous line's hash. `verify()` recomputes the chain, so an edited or dropped line shows.
+Intent is written before an action executes and the result after (I2, I3). Prompts are stored as length and hash,
+plus the text only when the session allows it (`keep_text`), so a ledger can be shared without the conversation.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+import time
+from pathlib import Path
+
+GENESIS = "0" * 64
+
+
+def _digest(entry: dict) -> str:
+    body = {k: entry[k] for k in ("seq", "time", "kind", "data", "prev")}
+    return hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
+
+
+def text_hash(text: str) -> str:
+    return hashlib.sha256((text or "").encode("utf-8")).hexdigest()[:16]
+
+
+class LedgerError(RuntimeError):
+    pass
+
+
+class Ledger:
+    def __init__(self, path: str | Path, *, keep_text: bool = False):
+        self.path = Path(path)
+        self.keep_text = keep_text
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._seq, self._prev = 0, GENESIS
+        if self.path.exists():
+            entries = self.read()
+            if entries:
+                self._seq, self._prev = entries[-1]["seq"], entries[-1]["hash"]
+
+    def read(self) -> list[dict]:
+        if not self.path.exists():
+            return []
+        with self.path.open(encoding="utf-8") as fh:
+            return [json.loads(line) for line in fh if line.strip()]
+
+    def append(self, kind: str, **data) -> dict:
+        entry = {"seq": self._seq + 1, "time": round(time.time(), 3), "kind": kind, "data": data,
+                 "prev": self._prev}
+        entry["hash"] = _digest(entry)
+        with self.path.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(entry, ensure_ascii=False) + "\n")
+            fh.flush()
+        self._seq, self._prev = entry["seq"], entry["hash"]
+        return entry
+
+    def prompt(self, chat_id: int, text: str, **extra) -> dict:
+        """I3: called BEFORE the prompt is sent."""
+        data = {"chat_id": chat_id, "chars": len(text), "sha": text_hash(text), **extra}
+        if self.keep_text:
+            data["text"] = text
+        return self.append("prompt", **data)
+
+    def reply(self, chat_id: int, reply, **extra) -> dict:
+        data = {"chat_id": chat_id, "chars": len(reply.text), "sha": text_hash(reply.text),
+                "complete": reply.complete, "code_blocks": len(reply.code_blocks), "type_s": reply.type_s,
+                "first_token_s": reply.first_token_s, "gen_s": reply.gen_s, "markers": reply.markers,
+                "model_label": reply.model_label, **extra}
+        if self.keep_text:
+            data["text"] = reply.text
+        return self.append("reply", **data)
+
+    def executed(self, step_id: str) -> bool:
+        """I2: has this step already produced a result?"""
+        return any(e["kind"] == "result" and e["data"].get("step_id") == step_id for e in self.read())
+
+    def verify(self) -> int:
+        """Recompute the chain; returns the number of entries, raises LedgerError at the first break."""
+        prev = GENESIS
+        entries = self.read()
+        for i, e in enumerate(entries, 1):
+            if e.get("seq") != i or e.get("prev") != prev or e.get("hash") != _digest(e):
+                raise LedgerError(f"ledger chain broken at entry {i} ({self.path})")
+            prev = e["hash"]
+        return len(entries)
