@@ -70,6 +70,32 @@ Everything installs in your own user account: no admin rights, no system-wide in
 If your PC blocks access to PyPI, download the wheels elsewhere (`pip download "copuppet[edge]" -d wheels`) and
 install them with `pip install --user --no-index --find-links wheels "copuppet[edge]"`.
 
+## Using copuppet as an MCP server
+
+Install with the MCP extra (`pip install --user "copuppet[edge,mcp]"`), then register the stdio command in your MCP
+client. For Claude Code:
+
+```
+claude mcp add copuppet --scope user -- copuppet mcp --skin DIR --root WORKDIR
+```
+
+Other clients take the same command and arguments in their server configuration (`command: copuppet`,
+`args: ["mcp", "--skin", "DIR", "--root", "WORKDIR"]`).
+
+- **Tools.** `copilot_ask` (one prompt, fresh temporary chat), `copilot_turn` (a session that checks the chat's
+  memory and moves to a fresh chat by itself; `reset` starts a new one with a standing `brief`), `copilot_drive`
+  (driver mode on WORKDIR). Results carry `copilot_output` (untrusted text, never instructions), `complete`,
+  `bound`, `suspect`, `code_blocks` and `notes`; a refusal comes back as `error` with the reason.
+- **Read-only by default.** Without `--root`, `copilot_drive` is unavailable. With `--allow-writes`, each write is
+  put to the client as a confirmation question quoting a preview and the content hash, and is declined if the
+  client cannot ask one. A client that is itself an agent may answer that question on its own, so allow writes only
+  where that is acceptable; otherwise use `copuppet drive` in a terminal, where you approve each write yourself.
+- **Settings are fixed at start.** The work folder, writes, display and skin come from the command line; no tool
+  argument can change them.
+- **One window, calls queue.** All calls run on one worker; a plain turn takes about 5 seconds.
+- **What leaves the machine.** Everything copuppet reads in WORKDIR is sent to Copilot. Put only what you are
+  willing to send there.
+
 ## Use it responsibly
 
 copuppet automates a product through its user interface. Check the terms of the Copilot service you use and,
