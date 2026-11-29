@@ -111,3 +111,13 @@ def test_every_command_has_examples():
     from copuppet.cli import EXAMPLES
     for name in ("check", "ask", "chat", "drive", "mcp", "calibrate", "init-skin", "config"):
         assert EXAMPLES[name]
+
+
+def test_chat_explains_files_once_when_asked():
+    runner = FakeRunner(["I cannot read local files.", "Sure."])
+    lines = iter(["can you read my files?", "and create a file?", "/quit"])
+    out = []
+    run(runner, out=out.append, read=lambda p: next(lines))
+    text = "\n".join(out)
+    assert text.count("about files: Copilot cannot see your computer") == 1 and "--allow-edits" in text
+    assert "/file PATH gives it a file to read" in out[1]

@@ -24,6 +24,15 @@ _ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\
 _CTRL = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")
 
 
+FILES_HINT = "\n".join([
+    "(about files: Copilot cannot see your computer. /file PATH gives it a .md or .txt file to read here.",
+    " To let it create or change files, use driver mode, where you approve every change, for example:",
+    '   python -m copuppet drive "Write a summary.md of my notes" --root C:\\path\\to\\folder --allow-edits)',
+])
+_FILE_WORDS = re.compile(r"(?i)\b(files?|folders?|bestand(en)?|map(pen)?|documents?|my computer|local disk|"
+                         r"c:\\)|\.md\b|\.txt\b")      # file nouns only: "write two sentences" is not about files
+
+
 def safe_text(text: str) -> str:
     """Untrusted reply text made safe to print on a terminal."""
     return _CTRL.sub("", _ANSI.sub("", text or ""))
@@ -32,7 +41,10 @@ def safe_text(text: str) -> str:
 def run(runner, *, brief: str = "", out=print, read=input) -> int:
     skin_note = getattr(runner, "skin_source", "")
     out(f"copuppet chat: skin '{runner.skin.name}'{f' ({skin_note})' if skin_note else ''}. /help for commands.")
+    out("Copilot answers here as text; /file PATH gives it a file to read. Creating or editing files: "
+        "python -m copuppet drive --help")
     session = None
+    hinted = False
     rotations = 0
     while True:
         try:
@@ -92,6 +104,9 @@ def run(runner, *, brief: str = "", out=print, read=input) -> int:
                 out(f"(the new chat no longer has {', '.join(lost)}; /file it again if you need it)")
             rotations = session.rotations
         out("copilot> " + safe_text(reply.text))
+        if not hinted and _FILE_WORDS.search(line):      # #56: say what copuppet can do with files, once
+            out(FILES_HINT)
+            hinted = True
         if getattr(reply, "suspect", False):
             out("(warning: Copilot failed a memory check; treat this answer with extra care)")
 

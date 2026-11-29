@@ -432,9 +432,10 @@ class EdgeBackend:
                     const copy = unmarked.find(u => !u.used && u.text === text);
                     if (copy) { copy.used = true; copies++; }
                 }
-                let anchor = null;
+                let anchor = null, usersNew = 0;
                 if (userSel) {
                     const mine = [...document.querySelectorAll(userSel)].filter(e => !e.hasAttribute('data-copuppet-seen'));
+                    usersNew = mine.length;
                     anchor = mine.length ? mine[mine.length - 1] : null;
                 }
                 const after = (el) => !anchor || (anchor.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
@@ -443,7 +444,7 @@ class EdgeBackend:
                 fresh.forEach((u, i) => u.el.setAttribute('data-copuppet-fresh', String(i)));
                 return {missing: missing.length, copies, virtualised: missing.length - copies,
                         fresh: fresh.length, before_anchor: candidates.length - fresh.length,
-                        anchored: !!anchor || !userSel};
+                        anchored: !!anchor || !userSel, users_new: usersNew};
             }""", [self.sel["reply"], self.sel.get("user_message", ""), kept])
 
     def send(self, chat: ChatHandle, prompt: str, *, timeout: float | None = None) -> Reply:
@@ -523,7 +524,9 @@ class EdgeBackend:
             first_token = t_done                  # no text was ever seen: generation time 0, the reply is empty
         after = self.probe()
         b = self._bind(kept)
-        bound = b["fresh"] == 1 and b["before_anchor"] == 0 and b["anchored"]   # I8 + I11
+        # I8 (revised after M365 rendered one answer as two nodes): the reply is every new reply node after THIS
+        # turn's own message; bound when anchored, nothing new before the anchor, no second new user message
+        bound = b["fresh"] >= 1 and b["before_anchor"] == 0 and b["anchored"] and b.get("users_new", 1) <= 1
         if b["copies"]:
             self.notes.append(f"{b['copies']} earlier reply node(s) re-rendered as identical copies")
         if b["virtualised"]:
@@ -532,14 +535,23 @@ class EdgeBackend:
             self.notes.append("this turn's user message was not found; the reply cannot be anchored (I11)")
         if b["before_anchor"]:
             self.notes.append(f"{b['before_anchor']} unexplained new node(s) before this turn's message (I11)")
-        if b["fresh"] != 1:
-            self.notes.append(f"{b['fresh']} new replies after this turn's message, expected exactly 1 (I8)")
+        if b["fresh"] == 0:
+            self.notes.append("no new reply after this turn's message (I8)")
+        elif b["fresh"] > 1:
+            self.notes.append(f"the answer came as {b['fresh']} reply blocks; joined in page order")
+        if b.get("users_new", 1) > 1:
+            self.notes.append(f"{b['users_new']} new user messages appeared; the reply cannot be bound (I11)")
         if not busy_seen:
             self.notes.append("the busy marker was never seen")
         new_nodes = self.page.locator(f"{self.sel['reply']}[data-copuppet-fresh]")
-        last = new_nodes.nth(new_nodes.count() - 1) if new_nodes.count() else None
-        text = ZERO_WIDTH.sub("", last.inner_text()).strip() if last is not None else ""
-        code = self._stable_code_blocks(last, text) if last is not None else []
+        texts, code = [], []
+        for i in range(new_nodes.count()):                # every block of this turn's answer, in page order
+            node = new_nodes.nth(i)
+            part = ZERO_WIDTH.sub("", node.inner_text()).strip()
+            if part and part not in texts:                # an exact duplicate block is shown once
+                texts.append(part)
+                code += self._stable_code_blocks(node, part)
+        text = "\n\n".join(texts)
         if not complete:
             self.notes.append(f"stopped waiting after {timeout:g}s; the reply may be partial")
         self.log(("reply complete" if complete else "reply incomplete") + ("" if bound else ", UNBOUND") +

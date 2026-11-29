@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.3.1 (2026-11-29)
+
+From Microsoft 365 Copilot Chat in use.
+
+- An answer rendered as several blocks is now one reply: every new reply block after your message, joined in page
+  order, exact duplicates once (I8 revised). Before, copuppet refused such answers as unbound and stopped (#55).
+- The chat says what copuppet can do with files: at the start, and once when a message is about files (`/file` to
+  give Copilot a file to read; `drive --allow-edits` to create or change files) (#56).
+
 ## 0.1.3 (2026-11-29)
 
 Easy to drive by hand, and Copilot can read and edit your markdown files.
