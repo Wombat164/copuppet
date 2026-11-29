@@ -133,8 +133,19 @@ install them with `pip install --user --no-index --find-links wheels "copuppet[e
 
 ## First run: a skin for your Copilot
 
-copuppet ships no working skin: selectors depend on which Copilot you use (consumer Copilot, or Microsoft 365
-Copilot Chat with a work account, which is a different page) and change with its updates. Build your own:
+The easy way: let copuppet build it.
+
+```
+python -m copuppet setup                                   # consumer Copilot
+python -m copuppet setup --url https://m365.cloud.microsoft/chat   # Microsoft 365 Copilot Chat
+```
+
+An Edge window opens; sign in if it asks. copuppet finds the prompt box itself, sends one harmless test message,
+and asks you a few yes/no questions about what it highlights (the temporary-chat switch, your account). It stops
+when it is unsure, writes the skin to `~/.copuppet/skins/`, and makes it your default. Run it again when Copilot's
+page changes.
+
+By hand, for other cases: selectors depend on which Copilot you use and change with its updates.
 
 ```
 python -m copuppet init-skin MYSKIN            # a copy of the example, with REPLACE placeholders

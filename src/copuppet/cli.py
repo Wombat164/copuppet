@@ -46,6 +46,9 @@ def main(argv=None) -> int:
     if argv[:1] == ["discover"]:                      # the discovery tool keeps its own options
         from .discover import main as discover_main
         return discover_main(argv[1:])
+    if argv[:1] == ["setup"]:                         # the guided skin keeps its own options (#46)
+        from .setup import main as setup_main
+        return setup_main(argv[1:])
     ap = argparse.ArgumentParser(prog="copuppet", description=__doc__.splitlines()[0])
     ap.add_argument("--version", action="version", version=f"copuppet {__version__}")
     sub = ap.add_subparsers(dest="cmd")
@@ -127,6 +130,8 @@ def main(argv=None) -> int:
     k.add_argument("--verbose", action="store_true")
     sub.add_parser("discover", help="open Copilot in copuppet's Edge profile and record the page structure "
                                     "(selectors for a skin); `copuppet discover --help` for its options")
+    sub.add_parser("setup", help="the guided way to a working skin: sign in once, answer a few yes/no questions "
+                                 "(`copuppet setup --help`)")
     ini = sub.add_parser("init-skin", help="copy the packaged example skin to DIR as the start of your own")
     ini.add_argument("dir")
     a = ap.parse_args(argv)

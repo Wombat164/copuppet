@@ -81,8 +81,8 @@ def resolve(explicit: str | None = None) -> tuple[Path, str]:
         names = ", ".join(p.name for p in found)
         raise SkinError(f"several skins in {SKINS} ({names}); choose one: --skin DIR, or once: "
                         f"python -m copuppet config set skin {found[0]}")
-    raise SkinError(f"no skin found: pass --skin DIR, set COPUPPET_SKIN, or put one in {SKINS}; to start one: "
-                    "python -m copuppet init-skin DIR, then python -m copuppet discover")
+    raise SkinError(f"no skin found yet. The easy way: python -m copuppet setup (sign in once, answer a few yes/no "
+                    f"questions). Or pass --skin DIR, set COPUPPET_SKIN, or put one in {SKINS} (init-skin, discover).")
 
 
 def locate(explicit: str | None = None) -> Path:
