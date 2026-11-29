@@ -1,0 +1,82 @@
+"""`copuppet chat` (also `python -m copuppet` with no command): talk to Copilot from the terminal (#23).
+
+Every message goes through a Session (memory checks, chat rotation, the ledger, P6), so a person gets the same
+safeguards as a script. Reply text is untrusted: control and bidirectional characters are removed before it is
+printed, so a reply cannot move the cursor, recolour the terminal or reorder text. Nothing typed here changes the
+run settings.
+"""
+from __future__ import annotations
+
+import re
+import sys
+
+from .backend import BackendError
+
+HELP = """commands:
+  /new    start a fresh session (Copilot forgets this conversation)
+  /help   this list
+  /quit   leave (also Ctrl+C or Ctrl+Z then Enter)
+anything else is sent to Copilot."""
+
+# C0 controls except tab and newline, DEL, C1 controls, ANSI escape sequences, bidirectional controls
+_ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b[@-_]")
+_CTRL = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+
+
+def safe_text(text: str) -> str:
+    """Untrusted reply text made safe to print on a terminal."""
+    return _CTRL.sub("", _ANSI.sub("", text or ""))
+
+
+def run(runner, *, brief: str = "", out=print, read=input) -> int:
+    skin_note = getattr(runner, "skin_source", "")
+    out(f"copuppet chat: skin '{runner.skin.name}'{f' ({skin_note})' if skin_note else ''}. /help for commands.")
+    session = None
+    rotations = 0
+    while True:
+        try:
+            line = read("you> ").strip()
+        except (EOFError, KeyboardInterrupt):
+            out("")
+            return 0
+        if not line:
+            continue
+        if line in ("/quit", "/exit", "/q"):
+            return 0
+        if line == "/help":
+            out(HELP)
+            continue
+        if line == "/new":
+            session, rotations = None, 0
+            out("(a fresh session starts with your next message)")
+            continue
+        if line.startswith("/"):
+            out(f"unknown command {line.split()[0]}; /help for the list")
+            continue
+        try:
+            if session is None:
+                out("(starting Copilot; the first message takes a few seconds longer)")
+                session = runner.session(reset=True, brief=brief)
+                rotations = session.rotations
+            reply = session.turn(line)
+        except KeyboardInterrupt:
+            out("\n(interrupted; that message may be incomplete; /new starts afresh)")
+            continue
+        except BackendError as e:
+            out(f"copuppet: {safe_text(str(e))}")
+            out("(/new starts a fresh session, /quit leaves)")
+            continue
+        if session.rotations != rotations:
+            out("(copuppet moved to a fresh Copilot chat; the conversation brief was carried over)")
+            rotations = session.rotations
+        out("copilot> " + safe_text(reply.text))
+        if getattr(reply, "suspect", False):
+            out("(warning: Copilot failed a memory check; treat this answer with extra care)")
+
+
+def main(runner, brief: str = "") -> int:
+    try:
+        return run(runner, brief=brief)
+    finally:
+        runner.close()
+        sys.stdout.flush()

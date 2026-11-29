@@ -10,7 +10,17 @@ the fuzzy parts (rewording, summarising, classifying, drafting) and never trusts
 > Status: early. The `edge` backend works end to end, headless by default; the `winapp` backend is not
 > implemented yet.
 
-Three ways in, one engine:
+Talk to it straight away, once you have a skin (see "First run" below):
+
+```
+python -m copuppet                 # a chat in your terminal: type, Copilot answers; /help, /new, /quit
+```
+
+copuppet finds your skin by itself: `--skin DIR`, else `COPUPPET_SKIN`, else the default you set once with
+`python -m copuppet config set skin DIR`, else the only skin under `~/.copuppet/skins/`. Every command's
+`--help` ends with examples.
+
+Three more ways in, one engine:
 
 ```
 copuppet ask "Name one primary colour, one word." --skin DIR          # one prompt, one reply
@@ -89,6 +99,9 @@ python -m copuppet init-skin MYSKIN            # a copy of the example, with REP
 python -m copuppet discover --out MYSKIN/discovery --url URL-OF-YOUR-COPILOT   # sign in once, by hand
 python -m copuppet check --skin MYSKIN         # after filling in the selectors from the discovery output
 ```
+
+Then make it the default (`python -m copuppet config set skin MYSKIN`) or keep it in `~/.copuppet/skins/`, and
+`python -m copuppet` opens a chat with no flags.
 
 Keep your skin outside any public repository. The discovery tool takes the same profile lock as copuppet runs,
 so it never opens a profile that a run is using.

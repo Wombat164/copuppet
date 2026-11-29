@@ -19,6 +19,27 @@ from .backends import make
 from .skin import SkinError, load
 
 
+PM = "python -m copuppet"
+EXAMPLES = {
+    "check": [f"{PM} check", f"{PM} check --skin C:\\path\\to\\skin"],
+    "ask": [f'{PM} ask "Summarise ITIL in one sentence."', f'{PM} ask "List three risks." --json'],
+    "chat": [f"{PM}", f'{PM} chat --brief "You help with service management questions."'],
+    "drive": [f'{PM} drive "Which notes mention the outage?" --root C:\\work\\notes',
+              f'{PM} drive "Write a summary.md of the notes" --root C:\\work\\notes --allow-writes'],
+    "mcp": [f"{PM} mcp --root C:\\work\\shared", "claude mcp add copuppet --scope user -- copuppet mcp --root DIR"],
+    "calibrate": [f"{PM} calibrate", f"{PM} calibrate --budget 20"],
+    "init-skin": [f"{PM} init-skin %USERPROFILE%\\.copuppet\\skins\\mine"],
+    "config": [f"{PM} config show", f"{PM} config set skin %USERPROFILE%\\.copuppet\\skins\\m365",
+               f"{PM} config unset skin"],
+    "relay": [f"{PM} relay next --dir RELAYDIR", f"{PM} relay answer --dir RELAYDIR --id 1 < answer.txt"],
+}
+
+
+def _examples(name: str) -> str:
+    lines = EXAMPLES.get(name, [])
+    return ("examples:\n" + "\n".join("  " + x for x in lines)) if lines else ""
+
+
 def main(argv=None) -> int:
     argv = list(sys.argv[1:] if argv is None else argv)
     if argv[:1] == ["discover"]:                      # the discovery tool keeps its own options
@@ -26,7 +47,23 @@ def main(argv=None) -> int:
         return discover_main(argv[1:])
     ap = argparse.ArgumentParser(prog="copuppet", description=__doc__.splitlines()[0])
     ap.add_argument("--version", action="version", version=f"copuppet {__version__}")
-    sub = ap.add_subparsers(dest="cmd", required=True)
+    sub = ap.add_subparsers(dest="cmd")
+    _add = sub.add_parser
+
+    def add_parser(name, **kw):                       # every command shows examples in its help (#24)
+        kw.setdefault("epilog", _examples(name))
+        kw.setdefault("formatter_class", argparse.RawDescriptionHelpFormatter)
+        return _add(name, **kw)
+    sub.add_parser = add_parser
+    ch = sub.add_parser("chat", help="talk to Copilot in this terminal (the default when no command is given)")
+    ch.add_argument("--brief", default="", help="standing context for every chat of the session")
+    ch.add_argument("--skin")
+    ch.add_argument("--display", choices=("auto", "headless", "offscreen", "visible"))
+    ch.add_argument("--verbose", action="store_true")
+    cf = sub.add_parser("config", help="show or set copuppet's defaults (the default skin)")
+    cf.add_argument("action", choices=("show", "set", "unset"))
+    cf.add_argument("key", nargs="?", choices=("skin",))
+    cf.add_argument("value", nargs="?")
     c = sub.add_parser("check", help="validate the skin and report readiness per backend")
     c.add_argument("--skin")
     c.add_argument("--backend", choices=("edge", "winapp"))
@@ -82,6 +119,16 @@ def main(argv=None) -> int:
     ini = sub.add_parser("init-skin", help="copy the packaged example skin to DIR as the start of your own")
     ini.add_argument("dir")
     a = ap.parse_args(argv)
+    if a.cmd is None:                                 # `python -m copuppet` alone: chat when a person is there
+        if sys.stdin.isatty() and sys.stdout.isatty():
+            a = ap.parse_args(["chat"])
+        else:
+            ap.print_help()
+            return 2
+    if a.cmd == "config":
+        return config_cmd(a)
+    if a.cmd == "chat":
+        return chat_cmd(a)
     if a.cmd == "init-skin":
         return init_skin(a.dir)
     if a.cmd == "relay":
@@ -99,7 +146,9 @@ def main(argv=None) -> int:
         return ask(skin, a)
     names = [a.backend] if a.backend else sorted(skin.backends)
     worst = 0
-    print(f"skin '{skin.name}' ({skin.path}): ok, backends {sorted(skin.backends) or 'none'}")
+    from .skin import resolve
+    source = resolve(a.skin)[1]
+    print(f"skin '{skin.name}' ({skin.path}, from {source}): ok, backends {sorted(skin.backends) or 'none'}")
     for n in names:
         try:
             problems = make(n, skin).ready()
@@ -140,6 +189,52 @@ def ask(skin, a) -> int:
         for n in r.notes:
             print(f"copuppet: {n}", file=sys.stderr)
     return 0 if r.complete else 1
+
+
+def config_cmd(a) -> int:
+    from .skin import CONFIG, SkinError, load, read_config, resolve, write_config
+    data = read_config()
+    if a.action == "show":
+        print(f"config file: {CONFIG}{'' if CONFIG.exists() else ' (not created yet)'}")
+        print(f"default skin: {data.get('skin') or '(none)'}")
+        try:
+            path, source = resolve(None)
+            print(f"skin in use without --skin: {path} (from {source})")
+        except SkinError as e:
+            print(f"skin in use without --skin: none ({e})")
+        return 0
+    if a.key != "skin":
+        print("copuppet: config set|unset takes the key 'skin'", file=sys.stderr)
+        return 2
+    if a.action == "unset":
+        data.pop("skin", None)
+        write_config(data)
+        print("default skin removed")
+        return 0
+    if not a.value:
+        print("copuppet: config set skin needs a folder", file=sys.stderr)
+        return 2
+    folder = Path(a.value).expanduser().resolve()
+    try:
+        load(str(folder))                              # refuse a folder that is not a valid skin
+    except SkinError as e:
+        print(f"copuppet: not set: {e}", file=sys.stderr)
+        return 2
+    data["skin"] = str(folder)
+    write_config(data)
+    print(f"default skin: {folder}")
+    return 0
+
+
+def chat_cmd(a) -> int:
+    from .chat import main as chat_main
+    from .runner import RunConfig, Runner
+    try:
+        runner = Runner(RunConfig(skin=a.skin, display=a.display, verbose=a.verbose))
+    except (SkinError, BackendError) as e:
+        print(f"copuppet: {e}", file=sys.stderr)
+        return 2
+    return chat_main(runner, brief=a.brief)
 
 
 def init_skin(target: str) -> int:

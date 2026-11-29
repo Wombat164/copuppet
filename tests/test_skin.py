@@ -36,9 +36,12 @@ def test_bad_skins_say_what_is_wrong(tmp_path, text, needle):
         load(write(tmp_path, text))
 
 
-def test_no_skin_is_an_error_not_a_default(monkeypatch):
+def test_no_skin_is_an_error_not_a_default(monkeypatch, tmp_path):
+    import copuppet.skin as skin_mod
     monkeypatch.delenv("COPUPPET_SKIN", raising=False)
-    with pytest.raises(SkinError, match="no skin given"):
+    monkeypatch.setattr(skin_mod, "CONFIG", tmp_path / "config.yaml")     # an empty home: no default, no skins
+    monkeypatch.setattr(skin_mod, "SKINS", tmp_path / "skins")
+    with pytest.raises(SkinError, match="no skin found"):
         load()
 
 

@@ -14,7 +14,7 @@ from .driver import Driver
 from .ledger import Ledger
 from .policy import Policy
 from .session import Limits, Session
-from .skin import load
+from .skin import SkinError, load, resolve
 
 RUNS = Path.home() / ".copuppet" / "runs"
 
@@ -39,7 +39,11 @@ class Runner:
 
     def __init__(self, cfg: RunConfig):
         self.cfg = cfg
-        self.skin = load(cfg.skin)
+        try:
+            path, self.skin_source = resolve(cfg.skin)     # where the skin came from (#22)
+        except SkinError:
+            path, self.skin_source = None, ""             # load() raises the same, actionable error
+        self.skin = load(str(path) if path else cfg.skin)
         conf = self.skin.backends.setdefault(cfg.backend, {})
         if cfg.verbose:
             conf["_verbose"] = True
