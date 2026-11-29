@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.1.4.1 (2026-11-29)
+
+From the first `copuppet setup` on Microsoft 365 Copilot Chat.
+
+- When a highlighted guess is not right, setup shows its other guesses one by one, and then lets you point at the
+  element yourself: your next click in the Edge window is caught (nothing opens) and confirmed. Before, the first
+  "no" stopped setup.
+- The Copilot logo and other branding are no longer offered as "your account".
+
 ## 0.1.4 (2026-11-29)
 
 A fresh user gets started on their own, and copuppet is safe by default from Python too.

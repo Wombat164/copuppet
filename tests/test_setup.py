@@ -56,3 +56,12 @@ def test_choose_gives_up_cleanly(monkeypatch):
     st = _fake_choice(monkeypatch, ["#wrong"], picked="")
     answers = iter([False, True])
     assert st.choose(None, "signed_in", "q?", "your account", lambda q: next(answers), print) == ""
+
+
+def test_branding_is_never_offered_as_the_account(monkeypatch):
+    import copuppet.setup as st
+    monkeypatch.setattr(st, "first_match", lambda page, sels: sels[0])
+    monkeypatch.setattr(st, "SEEDS", {"signed_in": ["a[aria-label='Microsoft 365 Copilot']", "button[aria-label='Account manager']"]})
+    monkeypatch.setitem(st.ROLE_NAMES, "signed_in", "x^")          # no role matches in this test
+    page = type("P", (), {"get_by_role": lambda self, role, name: type("L", (), {"count": lambda s: 0})()})()
+    assert st.candidates(page, "signed_in") == ["button[aria-label='Account manager']"]

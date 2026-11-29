@@ -158,6 +158,8 @@ def candidates(page, key: str, role: str = "button", limit: int = 5) -> list:
                         out.append(s)
         except Exception:
             pass
+    if key == "signed_in":                         # field report: the Copilot logo was offered as "your account"
+        out = [s for s in out if not re.search(r"(?i)copilot|logo|home|brand", s)]
     return out[:limit]
 
 
