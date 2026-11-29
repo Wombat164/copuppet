@@ -28,3 +28,40 @@ def test_setup_is_reachable_from_the_cli(capsys):
     except SystemExit as e:
         assert e.code == 0
     assert "guided skin" in capsys.readouterr().out
+
+
+def _fake_choice(monkeypatch, cands, picked=""):
+    import copuppet.setup as st
+    monkeypatch.setattr(st, "candidates", lambda page, key, role="button", limit=5: list(cands))
+    monkeypatch.setattr(st, "highlight", lambda page, s: None)
+    monkeypatch.setattr(st, "unhighlight", lambda page, s: None)
+    monkeypatch.setattr(st, "pick_by_click", lambda page, out, what, seconds=90: picked)
+    return st
+
+
+def test_choose_tries_the_next_guess(monkeypatch):
+    st = _fake_choice(monkeypatch, ["#wrong", "#right"])
+    answers = iter([False, True])
+    assert st.choose(None, "signed_in", "q?", "your account", lambda q: next(answers), print) == "#right"
+
+
+def test_choose_lets_the_person_click_when_no_guess_is_right(monkeypatch):
+    st = _fake_choice(monkeypatch, ["#wrong"], picked="button[aria-label='Account manager']")
+    answers = iter([False, True, True])          # not this one; yes I will click; yes that is it
+    assert st.choose(None, "signed_in", "q?", "your account", lambda q: next(answers), print) == \
+        "button[aria-label='Account manager']"
+
+
+def test_choose_gives_up_cleanly(monkeypatch):
+    st = _fake_choice(monkeypatch, ["#wrong"], picked="")
+    answers = iter([False, True])
+    assert st.choose(None, "signed_in", "q?", "your account", lambda q: next(answers), print) == ""
+
+
+def test_branding_is_never_offered_as_the_account(monkeypatch):
+    import copuppet.setup as st
+    monkeypatch.setattr(st, "first_match", lambda page, sels: sels[0])
+    monkeypatch.setattr(st, "SEEDS", {"signed_in": ["a[aria-label='Microsoft 365 Copilot']", "button[aria-label='Account manager']"]})
+    monkeypatch.setitem(st.ROLE_NAMES, "signed_in", "x^")          # no role matches in this test
+    page = type("P", (), {"get_by_role": lambda self, role, name: type("L", (), {"count": lambda s: 0})()})()
+    assert st.candidates(page, "signed_in") == ["button[aria-label='Account manager']"]
