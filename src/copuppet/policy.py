@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 from pathlib import Path, PureWindowsPath
 
 DEFAULT_DENY = (".env", ".env.*", "*.pem", "*.key", "*.pfx", "*.p12", "id_rsa*", "id_ed25519*", "*.kdbx",
-                "credentials*", "*secret*", ".git", ".ssh", ".aws", ".azure", ".gnupg", ".npmrc", ".pypirc",
+                "credentials*", "*secret*", ".git", ".copuppet", ".ssh", ".aws", ".azure", ".gnupg", ".npmrc", ".pypirc",
                 ".netrc", "*.kube*", "kubeconfig*")
 WRITE_SUFFIXES = (".md", ".txt", ".csv", ".json", ".yaml", ".yml", ".log", ".tsv")
 EDIT_SUFFIXES = (".md", ".txt")                 # files Copilot may create or change in the work folder (#43)
@@ -75,6 +75,10 @@ class Policy:
     def __post_init__(self):
         self.root = Path(self.root).resolve()
         self.output = Path(self.output).resolve() if self.output else (self.root / "_copuppet_out")
+        home = (Path.home() / ".copuppet").resolve()
+        if self.root == home or self.root in home.parents or home in self.root.parents:
+            raise PolicyError("root-home", f"the work folder {self.root} contains or is copuppet's own folder ({home}): "
+                                           "memory, skins and backups would be readable; choose a narrower folder")
 
     # ---------- paths ----------
     def _denied(self, relposix: str) -> str:
