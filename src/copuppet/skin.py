@@ -7,6 +7,7 @@ to fix, never a silent default.
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -21,6 +22,9 @@ REQUIRED = {
 EDGE_SELECTORS = ("input", "send", "reply", "busy")
 # optional, but the backend refuses to send without the two proofs: temporary_chat, temporary_on, signed_in,
 # model, done, code, limit_marker, error_marker, challenge_marker
+
+
+UNSAFE = re.compile("(?i)javascript:|<script|^ *js=|^ *_react=|^ *_vue=")   # selectors only (#28)
 
 
 class SkinError(ValueError):
@@ -116,6 +120,18 @@ def load(path: str | Path | None = None) -> Skin:
                 raise SkinError(f"{f}: edge.signin.click_button must be true or false")
             if signin.get("click_button") and not signin.get("button"):
                 raise SkinError(f"{f}: edge.signin.click_button is on, so edge.signin.button must name the element")
+            if section.get("account_kind", "") not in ("", "personal", "work"):
+                raise SkinError(f"{f}: edge.account_kind must be personal or work (it keys calibrated limits)")
+            phrases = section.get("throttle_phrases") or []
+            if not isinstance(phrases, list) or not all(isinstance(x, str) and x.strip() for x in phrases):
+                raise SkinError(f"{f}: edge.throttle_phrases must be a list of non-empty texts")
+            texts = [*(section.get("selectors") or {}).values(), (section.get("signin") or {}).get("button") or ""]
+            for rule in section.get("dismiss") or []:
+                if isinstance(rule, dict):
+                    texts += [rule.get("when") or "", rule.get("click") or ""]
+            bad = [x for x in texts if isinstance(x, str) and UNSAFE.search(x)]
+            if bad:
+                raise SkinError(f"{f}: skin fields hold selectors, never script ({bad[0][:40]!r}) (#28)")
             ignore = section.get("notices_ignore") or []
             if not isinstance(ignore, list) or not all(isinstance(x, str) and x.strip() for x in ignore):
                 raise SkinError(f"{f}: edge.notices_ignore must be a list of non-empty texts")

@@ -29,6 +29,9 @@ backends:
       click_button: false     # true: copuppet presses the site's own Sign in button once; the login form
                               # itself is always completed by the person, copuppet never types into it
       button: "button:has-text('Sign in')"
+    account_kind: personal    # personal or work: calibrated limits are kept apart per kind
+    throttle_phrases:         # your Copilot's own wording for "too many requests" (stops the run); optional
+      - "REPLACE: e.g. a throttle sentence in your UI language"
     notices_ignore:           # page notices (alerts, live regions) known to be harmless: not reported in the notes.
       - "REPLACE: part of a harmless notice's text"     # a throttle or challenge notice is never muted by this
     dismiss:                  # page modals copuppet may close; unknown modals are only reported, never clicked

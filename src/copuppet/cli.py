@@ -330,6 +330,7 @@ def calibrate(a) -> int:
         return 2
     try:
         res = Calibrator(runner.backend, budget=a.budget, skin_name=runner.skin.name,
+                         account=(runner.skin.backends.get("edge") or {}).get("account_kind", ""),
                          log=lambda m: print(m, file=sys.stderr)).run()
     finally:
         runner.close()
