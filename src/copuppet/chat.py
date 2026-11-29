@@ -91,7 +91,10 @@ def run(runner, *, brief: str = "", out=print, read=input) -> int:
                 rotations = session.rotations
             reply = session.turn(line)
         except KeyboardInterrupt:
-            out("\n(interrupted; that message may be incomplete; /new starts afresh)")
+            # Ctrl+C also stops the browser driver on Windows: drop it; the next message starts a fresh one
+            runner.close()
+            session, rotations = None, 0
+            out("\n(interrupted; Copilot's window was closed; your next message starts a fresh session)")
             continue
         except BackendError as e:
             out(f"copuppet: {safe_text(str(e))}")

@@ -128,14 +128,25 @@ class EdgeBackend:
         return order[order.index(self.mode_used) + 1:]
 
     def close(self) -> None:
+        """Best effort: on Windows, Ctrl+C reaches every process on the console, so the Playwright driver may
+        already be gone; closing must then still release the lock and not crash (field report)."""
+        import logging
+        gone = False
         try:
             if self._ctx is not None:
                 self._ctx.close()                 # graceful: no 'Restore pages' next time
-        finally:
+        except Exception:
+            gone = True                           # the browser or its driver already ended
+        try:
             if self._pw is not None:
                 self._pw.stop()
+        except Exception:
+            gone = True
+        finally:
             release_lock(self._lock)
             self._pw = self._ctx = self.page = self._lock = None
+        if gone:                                  # silence "Future exception was never retrieved" at exit
+            logging.getLogger("asyncio").setLevel(logging.CRITICAL)
 
     # ---------- page state ----------
     def _visible(self, key: str) -> bool:

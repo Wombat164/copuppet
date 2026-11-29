@@ -64,7 +64,7 @@ class FakeSession:
 
     def turn(self, prompt):
         item = self.replies.pop(0)
-        if isinstance(item, Exception):
+        if isinstance(item, BaseException):
             raise item
         if item == "ROTATE":
             self.rotations += 1
@@ -121,3 +121,33 @@ def test_chat_explains_files_once_when_asked():
     text = "\n".join(out)
     assert text.count("about files: Copilot cannot see your computer") == 1 and "--allow-edits" in text
     assert "/file PATH gives it a file to read" in out[1]
+
+
+def test_ctrl_c_mid_answer_drops_the_browser_and_recovers():
+    closed = []
+    runner = FakeRunner([KeyboardInterrupt(), "fine"])
+    runner.close = lambda: closed.append(1)
+    lines = iter(["first", "second", "/quit"])
+    out = []
+    run(runner, out=out.append, read=lambda p: next(lines))
+    text = "\n".join(out)
+    assert closed and "next message starts a fresh session" in text and "copilot> fine" in text
+    assert runner.sessions == 2
+
+
+def test_backend_close_survives_a_dead_driver(tmp_path):
+    from copuppet.backends.edge import EdgeBackend
+
+    class Dead:
+        def close(self):
+            raise RuntimeError("Target page, context or browser has been closed")
+
+        def stop(self):
+            raise RuntimeError("Connection closed while reading from the driver")
+    b = EdgeBackend.__new__(EdgeBackend)
+    lock = tmp_path / "copuppet.lock"
+    import os
+    lock.write_text(str(os.getpid()), encoding="utf-8")
+    b._ctx, b._pw, b.page, b._lock = Dead(), Dead(), None, lock
+    b.close()                                          # must not raise
+    assert not lock.exists() and b._ctx is None
