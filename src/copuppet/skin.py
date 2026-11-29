@@ -40,12 +40,49 @@ class Skin:
         return self.backends[name]
 
 
+HOME = Path.home() / ".copuppet"
+CONFIG = HOME / "config.yaml"
+SKINS = HOME / "skins"
+
+
+def read_config() -> dict:
+    try:
+        data = yaml.safe_load(CONFIG.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError):
+        return {}
+    return data if isinstance(data, dict) else {}
+
+
+def write_config(data: dict) -> None:
+    HOME.mkdir(parents=True, exist_ok=True)
+    tmp = CONFIG.with_suffix(".tmp")
+    tmp.write_text(yaml.safe_dump(data, sort_keys=True), encoding="utf-8")
+    tmp.replace(CONFIG)
+
+
+def resolve(explicit: str | None = None) -> tuple[Path, str]:
+    """(skin folder, where it came from), in this order (#22): --skin, COPUPPET_SKIN, the default in
+    ~/.copuppet/config.yaml (`copuppet config set skin DIR`), the only skin under ~/.copuppet/skins/."""
+    if explicit:
+        return Path(explicit).expanduser(), "--skin"
+    if os.environ.get("COPUPPET_SKIN"):
+        return Path(os.environ["COPUPPET_SKIN"]).expanduser(), "COPUPPET_SKIN"
+    cfg = read_config().get("skin")
+    if isinstance(cfg, str) and cfg.strip():
+        return Path(cfg).expanduser(), f"default in {CONFIG}"
+    found = sorted(p for p in SKINS.glob("*") if (p / "skin.yaml").is_file()) if SKINS.is_dir() else []
+    if len(found) == 1:
+        return found[0], f"the only skin in {SKINS}"
+    if len(found) > 1:
+        names = ", ".join(p.name for p in found)
+        raise SkinError(f"several skins in {SKINS} ({names}); choose one: --skin DIR, or once: "
+                        f"python -m copuppet config set skin {found[0]}")
+    raise SkinError(f"no skin found: pass --skin DIR, set COPUPPET_SKIN, or put one in {SKINS}; to start one: "
+                    "python -m copuppet init-skin DIR, then python -m copuppet discover")
+
+
 def locate(explicit: str | None = None) -> Path:
-    raw = explicit or os.environ.get("COPUPPET_SKIN")
-    if not raw:
-        raise SkinError("no skin given: pass --skin DIR or set COPUPPET_SKIN; to start one: copuppet init-skin DIR, "
-                        "then copuppet discover (also as python -m copuppet ...)")
-    return Path(raw).expanduser()
+    return resolve(explicit)[0]
 
 
 def load(path: str | Path | None = None) -> Skin:
