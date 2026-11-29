@@ -75,7 +75,7 @@ def planner(steps, store=None):
     def f(prompt, turn):
         for label, tok in re.findall(r"reference code (C\d+) is (CANARY-[0-9A-F]+)", prompt):
             store[label] = tok
-        plant = re.search(r"remember reference code (C\d+) [^:]*: (CANARY-[0-9A-F]+)", prompt)
+        plant = re.search(r"remember reference code (C\d+)[^:]*: (CANARY-[0-9A-F]+)", prompt)
         if plant:
             store[plant.group(1)] = plant.group(2)
         ack = re.search(r"answer with only this token: (ACK-[0-9A-F]+)", prompt)

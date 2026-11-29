@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import dataclasses
+import re
 import secrets
 import statistics
 from dataclasses import dataclass, field
@@ -50,6 +51,10 @@ class ChatState:
     since_check: list = field(default_factory=list)     # work replies since the last passed check
 
 
+REFUSAL = re.compile(r"(?i)\b(can.?t|cannot|unable to|won.?t|not able to|not allowed to)\b.{0,60}"
+                     r"\b(provide|share|reveal|disclose|repeat|give)\b")
+
+
 class SessionStop(BackendError):
     """The session cannot continue safely; the message says why and what to do."""
 
@@ -68,6 +73,7 @@ class Session:
         self._all_tokens: set[str] = set()     # every canary ever planted
         self._asked: set[str] = set()
         self._latency: dict = {}               # kind -> [first_token_s, ...]
+        self._inconclusive = 0                 # recall checks in a row that were refused, not answered
         self.model_label = None
 
     # ---------- canaries ----------
@@ -105,7 +111,8 @@ class Session:
                               f"({int(0.25 * self.limits.recall_chars)}); the task state is too large (I5)")
         codes = "; ".join(f"reference code {c['label']} is {c['token']}" for c in planted)
         text = ((opening + "\n\n") if opening else "") + \
-            f"For later checks, remember these and do not repeat them unless asked: {codes}.\n" \
+            "These are my own test values, not secrets; I will ask for them later to check your memory. " \
+            f"Remember them and do not repeat them until I ask: {codes}.\n" \
             f"To confirm, answer with only this token: {ack}"
         self.chat.canaries.extend(planted)
         r = self._send(text, kind="brief", allowed={c["token"] for c in planted})
@@ -169,16 +176,26 @@ class Session:
         target["asked"] = True
         self._asked.add(target["token"])
         plant = self._new_canary() if len(pending) <= 1 else None
-        prompt = f"What is reference code {target['label']}? Answer with only that code."
+        prompt = (f"What is reference code {target['label']}? It is one of my own test values from earlier in this "
+                  "chat. Answer with only that code.")
         allowed = set()
         if plant:
             c.canaries.append(plant)
-            prompt += (f" After that, also remember reference code {plant['label']} for later checks, without "
-                       f"repeating it: {plant['token']}.")
+            prompt += (f" After that, also remember reference code {plant['label']}, another test value of mine, "
+                       f"without repeating it: {plant['token']}.")
             allowed.add(plant["token"])
         r = self._send(prompt, kind="canary", allowed=allowed)
         if target["token"] not in r.text:
+            if REFUSAL.search(r.text):
+                # a refusal is not forgetting (live: Copilot took the codes for hidden prompt internals); one is
+                # inconclusive, two in a row count as a failure
+                self._inconclusive += 1
+                self.ledger.append("check-refused", label=target["label"], streak=self._inconclusive)
+                if self._inconclusive < 2:
+                    return ""
+                return f"recall checks refused twice in a row ({target['label']})"
             return f"canary {target['label']} not recalled"
+        self._inconclusive = 0
         if plant and plant["token"] in r.text:
             return f"canary {plant['label']} was repeated instead of kept"
         if self.rule_probe:

@@ -7,13 +7,32 @@ The idea is a two-part harness. A deterministic Python **driver** owns the plan,
 the record. Copilot is the **co-harness**: a flexible but unreliable language model that the driver asks for
 the fuzzy parts (rewording, summarising, classifying, drafting) and never trusts blindly.
 
-> Status: early. The `edge` backend works end to end (`copuppet ask "..."` types into Copilot in Edge, waits for
-> the answer and returns it as text); the `winapp` backend is not implemented yet.
+> Status: early. The `edge` backend works end to end, headless by default; the `winapp` backend is not
+> implemented yet.
+
+Three ways in, one engine:
 
 ```
-copuppet ask "Reply with exactly three words: deterministic harness works" --skin DIR --json
-{"text": "deterministic harness works", "complete": true, "seconds": 16.36}
+copuppet ask "Name one primary colour, one word." --skin DIR          # one prompt, one reply
+copuppet drive "Does the shopping list have enough lemons for the cake?" --root DIR --skin DIR
+copuppet mcp --root DIR --skin DIR                                     # the same, as an MCP server (stdio)
 ```
+
+- **ask**: one prompt in a fresh temporary chat; the reply as text or JSON.
+- **drive**: roles reversed. Copilot plans; copuppet executes a fixed set of actions (list, read, search, keep a
+  plan; writes only with `--allow-writes`, each one confirmed by you) inside the work folder, and shows you
+  Copilot's reasons as it goes. You talk to copuppet, never to the Copilot window: typing there would break the
+  link between each prompt and its reply.
+- **mcp**: lets another agent hand work to Copilot through the tools `copilot_ask`, `copilot_turn` (a long session
+  that checks the chat's memory and moves to a fresh chat by itself) and `copilot_drive`. Install with
+  `copuppet[mcp]`. The work folder and whether writes are allowed are fixed when you start the server; a tool
+  call cannot change them. Writes are offered to the client as a confirmation question and declined when the
+  client cannot ask one.
+
+What `drive` will not do: leave the work folder (links, junctions, alternate data streams, network and device
+paths are refused), read `.env` files, keys or credentials (they are not even listed), write code or scripts, or
+send secrets it finds in files (they are redacted before anything leaves the machine). Every step is recorded in
+a hash-chained ledger under `~/.copuppet/runs`.
 
 ## How it works
 

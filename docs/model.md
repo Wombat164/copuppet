@@ -83,10 +83,22 @@ As v2: keyed and dated `Limits`, n >= 3, minimum kept; `max_prompt_chars`, `max_
 canaries and driver-like filler, temporary-chat and memory semantics, typical first token per turn kind. Human-scale
 pacing, a prompt budget, and an immediate stop on any challenge or throttle marker.
 
-## Driver mode (roles reversed)
+## Driver mode (roles reversed; built 2026-11-29)
 As v2, with: step ids issued by Python (Copilot echoes them); strict JSON (duplicate keys and NaN rejected);
 `intent` in the Ledger counts as executed (I2 survives a crash between intent and result); suspect replies are
-never acted on.
+never acted on (the step is asked again in the fresh chat).
+- Front ends: `copuppet drive` (the person confirms writes and answers questions in the terminal) and
+  `copuppet mcp` (stdio). The person or calling agent talks to copuppet, never to the Copilot window.
+- MCP: run settings (root, writes, display, skin) fixed at server start, never by tool arguments; one worker
+  thread (Playwright objects are thread-bound; one profile, calls queue); writes need `--allow-writes` AND an
+  approved elicitation over a session with a back-channel. The stateless protocol has none (its input-required
+  round trip re-runs the tool, and a driver run cannot be replayed), so writes are declined there. An agent client
+  may answer an elicitation itself.
+- Recall checks are worded as the user's own test values, not secrets (live: under a planner brief Copilot refused
+  "hidden system or prompt-internal reference codes", which looked like forgetting). A refusal is inconclusive;
+  two in a row count as a failure.
+- Live 2026-11-29: a read-only drive on a test folder answered two questions correctly in 8 steps, one chat, no
+  `.env` content or name sent; MCP over stdio answered a `copilot_ask` in 14.7 s including Edge start.
 
 ## Invariants (each a test on the fake backend)
 I1 execute only when complete, bound, nonce match, exactly one code block. I2 at most once per step, keyed on intent.
@@ -113,7 +125,7 @@ recall check ~9 s (two-prompt checks were ~15 s); "Reply OK." triggered an email
    `new_chat` notes.
 4. Ledger: in-memory step index, intent counts as executed, fsync, torn-tail tolerance.
 5. Protocol: reject duplicate keys and NaN; Python-issued step ids; acknowledgements by token, not "Reply OK.".
-6. Then calibration (live, operator go) and driver mode.
+6. Then calibration (live, operator go). Driver mode and MCP: built.
 
 ## Open (not verified)
 Whether reply images auto-load; consumer memory across temporary chats; current per-message and turn limits; long

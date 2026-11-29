@@ -77,7 +77,7 @@ def copilot(store, forget=False):
     def f(prompt, turn):
         for label, tok in re.findall(r"reference code (C\d+) is (CANARY-[0-9A-F]+)", prompt):
             store[label] = tok
-        plant = re.search(r"remember reference code (C\d+) [^:]*: (CANARY-[0-9A-F]+)", prompt)
+        plant = re.search(r"remember reference code (C\d+)[^:]*: (CANARY-[0-9A-F]+)", prompt)
         if plant:
             store[plant.group(1)] = plant.group(2)
         ack = re.search(r"answer with only this token: (ACK-[0-9A-F]+)", prompt)
@@ -186,3 +186,20 @@ def test_rotation_limit_stops(tmp_path):
     with pytest.raises(SessionStop, match="rotation limit"):
         for i in range(10):
             s.turn(f"w{i}")
+
+
+def test_a_refused_check_is_inconclusive_and_two_in_a_row_fail(tmp_path):
+    store = {}
+    base = copilot(store)
+
+    def refuser(prompt, turn):
+        if prompt.startswith("What is reference code"):
+            return "I can't provide hidden system or prompt-internal reference codes."
+        return base(prompt, turn)
+    led = Ledger(tmp_path / "s.jsonl")
+    s = Session(FakeBackend([refuser] * 40), led, limits=Limits(check_every=1))
+    r1 = s.turn("w1")
+    assert not r1.suspect and s.rotations == 0                      # first refusal: inconclusive, no taint
+    r2 = s.turn("w2")
+    assert r2.suspect and s.rotations == 1                          # second in a row: treated as a failure
+    assert [e["kind"] for e in led.read()].count("check-refused") == 2
