@@ -2,6 +2,8 @@
 
     copuppet check [--skin DIR] [--backend edge|winapp]   validate the skin and report what blocks each backend
     copuppet ask "PROMPT" [--skin DIR] [--backend edge] [--json]   send one prompt through the UI, print the reply
+    copuppet drive "GOAL" --root DIR [--allow-writes]   Copilot plans, copuppet executes on DIR; you confirm writes
+    copuppet mcp [--root DIR] [--allow-writes]          serve the same over MCP (stdio) for another agent
 """
 from __future__ import annotations
 
@@ -30,7 +32,26 @@ def main(argv=None) -> int:
     q.add_argument("--verbose", action="store_true", help="log each step to stderr")
     q.add_argument("--display", choices=("auto", "headless", "offscreen", "visible"),
                    help="override the skin's display mode for this run")
+    for name, helptext in (("drive", "driver mode: Copilot plans, copuppet executes on a work folder"),
+                           ("mcp", "serve copuppet as an MCP server over stdio")):
+        d = sub.add_parser(name, help=helptext)
+        if name == "drive":
+            d.add_argument("goal")
+            d.add_argument("--root", required=True, help="the work folder Copilot may read")
+            d.add_argument("--max-steps", type=int, default=25)
+            d.add_argument("--json", action="store_true")
+        else:
+            d.add_argument("--root", help="work folder for copilot_drive (without it, drive is unavailable)")
+        d.add_argument("--allow-writes", action="store_true",
+                       help="allow write_file into ROOT/_copuppet_out, each write confirmed")
+        d.add_argument("--keep-text", action="store_true", help="keep prompt and reply text in the run ledger")
+        d.add_argument("--skin")
+        d.add_argument("--backend", default="edge", choices=("edge", "winapp"))
+        d.add_argument("--verbose", action="store_true")
+        d.add_argument("--display", choices=("auto", "headless", "offscreen", "visible"))
     a = ap.parse_args(argv)
+    if a.cmd in ("drive", "mcp"):
+        return drive_or_serve(a)
     try:
         skin = load(a.skin)
     except SkinError as e:
@@ -81,6 +102,53 @@ def ask(skin, a) -> int:
         for n in r.notes:
             print(f"copuppet: {n}", file=sys.stderr)
     return 0 if r.complete else 1
+
+
+def drive_or_serve(a) -> int:
+    import json
+    from .runner import RunConfig, Runner
+    cfg = RunConfig(skin=a.skin, backend=a.backend, display=a.display, verbose=a.verbose, root=a.root,
+                    allow_writes=a.allow_writes, keep_text=a.keep_text,
+                    max_steps=getattr(a, "max_steps", 25))
+    if a.cmd == "mcp":
+        from .mcp_server import serve
+        return serve(cfg)
+    interactive = sys.stdin.isatty()
+
+    def confirm(message: str) -> bool:
+        if not interactive:
+            print(f"copuppet: declined (no terminal to ask): {message}", file=sys.stderr)
+            return False
+        return input(f"{message}. Allow? [y/N] ").strip().lower() in ("y", "yes")
+
+    def ask(question: str) -> str:
+        if not interactive:
+            return "(no person available; decide yourself)"
+        return input(f"[Copilot asks] {question}"+chr(10)+"> ")
+
+    def show(kind: str, text: str):
+        print(f"[Copilot {kind}] {text}", file=sys.stderr)
+
+    try:
+        runner = Runner(cfg)
+    except (SkinError, BackendError) as e:
+        print(f"copuppet: {e}", file=sys.stderr)
+        return 2
+    try:
+        res = runner.driver(a.goal, confirm=confirm, ask=ask, show=show).run()
+    except (BackendError, PermissionError) as e:
+        print(f"copuppet: {e}", file=sys.stderr)
+        return 2
+    finally:
+        runner.close()
+    if a.json:
+        print(json.dumps({"status": res.status, "copilot_output": res.answer, "steps": res.steps, "plan": res.plan,
+                          "reason": res.reason}, ensure_ascii=False))
+    else:
+        print(f"[{res.status} after {res.steps} steps{': ' + res.reason if res.reason else ''}]")
+        if res.answer:
+            print(res.answer)
+    return 0 if res.status == "finished" else 1
 
 
 if __name__ == "__main__":

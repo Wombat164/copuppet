@@ -1,0 +1,84 @@
+"""One way to build a backend, session and policy, shared by the CLI and the MCP server.
+
+Run settings come from the person who starts copuppet (command-line flags), never from a caller's tool arguments:
+the work folder, whether writes are allowed, display and skin are fixed when the runner is made.
+"""
+from __future__ import annotations
+
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+from .backends import make
+from .driver import Driver
+from .ledger import Ledger
+from .policy import Policy
+from .session import Limits, Session
+from .skin import load
+
+RUNS = Path.home() / ".copuppet" / "runs"
+
+
+@dataclass
+class RunConfig:
+    skin: str | None = None
+    backend: str = "edge"
+    display: str | None = None
+    verbose: bool = False
+    root: str | None = None              # work folder for driver mode; None means drive is unavailable
+    allow_writes: bool = False
+    keep_text: bool = False              # ledger keeps prompt/reply text (off: hashes and sizes only)
+    max_steps: int = 25
+    max_seconds: float = 900
+
+
+class Runner:
+    """Owns at most one backend (one Edge profile) and makes sessions and drivers on it. Not thread-safe by
+    design: callers serialise (the MCP server runs every call on one worker thread)."""
+
+    def __init__(self, cfg: RunConfig):
+        self.cfg = cfg
+        self.skin = load(cfg.skin)
+        conf = self.skin.backends.setdefault(cfg.backend, {})
+        if cfg.verbose:
+            conf["_verbose"] = True
+        if cfg.display:
+            conf["display"] = cfg.display
+        self._backend = None
+        self._session = None
+
+    @property
+    def backend(self):
+        if self._backend is None:
+            self._backend = make(self.cfg.backend, self.skin)
+        return self._backend
+
+    def ledger(self, kind: str) -> Ledger:
+        RUNS.mkdir(parents=True, exist_ok=True)
+        return Ledger(RUNS / f"{time.strftime('%Y%m%d-%H%M%S')}-{kind}.jsonl", keep_text=self.cfg.keep_text)
+
+    def ask(self, prompt: str, timeout: float | None = None):
+        return self.backend.ask(prompt, timeout=timeout)
+
+    def session(self, *, reset: bool = False, brief: str = "") -> Session:
+        if reset or self._session is None:
+            self._session = Session(self.backend, self.ledger("session"), limits=Limits(),
+                                    brief=(lambda: brief) if brief else None)
+        return self._session
+
+    def policy(self) -> Policy:
+        if not self.cfg.root:
+            raise PermissionError("driver mode needs a work folder; start copuppet with --root DIR")
+        effects = ("read", "write-local") if self.cfg.allow_writes else ("read",)
+        return Policy(Path(self.cfg.root), effects=effects)
+
+    def driver(self, goal: str, *, confirm=None, ask=None, show=None) -> Driver:
+        s = Session(self.backend, self.ledger("drive"), limits=Limits())
+        return Driver(s, self.policy(), goal=goal, max_steps=self.cfg.max_steps, max_seconds=self.cfg.max_seconds,
+                      confirm=confirm, ask=ask, show=show)
+
+    def close(self) -> None:
+        if self._backend is not None:
+            self._backend.close()
+            self._backend = None
+            self._session = None
