@@ -46,6 +46,10 @@ class EdgeBackend:
         self.signin = config.get("signin") or {}
         self.dismiss = config.get("dismiss") or []
         self.notices_ignore = [s.lower() for s in config.get("notices_ignore") or []]   # #3: known harmless notices
+        import re as _re
+        phrases = config.get("throttle_phrases") or []                                   # #30: the skin's own words
+        self.throttle_extra = _re.compile("(?i)" + "|".join(_re.escape(x) for x in phrases)) if phrases else None
+        self.locale = ""                                                                # #29: the page language
         self.profile = Path(str(config.get("profile_dir") or "~/.copuppet/edge-profile")).expanduser()
         self.type_delay = int(config.get("type_delay_ms", 5))
         self.display = str(config.get("display", "auto"))           # auto | headless | offscreen | visible
@@ -168,7 +172,9 @@ class EdgeBackend:
             markers.append("login_page")
         try:
             found, notes = classify_notices(visible_notices(self.page), self._notices_seen,  # #3
-                                            ignore=self.notices_ignore)
+                                            ignore=self.notices_ignore, extra=self.throttle_extra)
+            if not self.locale:
+                self.locale = (self.page.evaluate("document.documentElement.lang || ''") or "")[:20]   # #29
         except Exception:                          # a notice scan must never break a probe
             found, notes = [], []
         markers += [m for m in found if m not in markers]
@@ -180,8 +186,9 @@ class EdgeBackend:
     def _dismiss_modals(self) -> None:
         for rule in self.dismiss:
             try:
-                if self.page.locator(rule["when"]).first.is_visible(timeout=300):
-                    b = first_visible(self.page.locator(rule["click"]))
+                dialog = self.page.locator(rule["when"]).first
+                if dialog.is_visible(timeout=300):
+                    b = first_visible(dialog.locator(rule["click"]))      # #28: only inside the matched dialog
                     if b is not None:
                         b.click()
                         self.notes.append(f"dismissed a modal by rule ({rule['when']})")

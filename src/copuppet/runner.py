@@ -60,8 +60,16 @@ class Runner:
         return self._backend
 
     def ledger(self, kind: str) -> Ledger:
+        import hashlib
         RUNS.mkdir(parents=True, exist_ok=True)
-        return Ledger(RUNS / f"{time.strftime('%Y%m%d-%H%M%S')}-{kind}.jsonl", keep_text=self.cfg.keep_text)
+        led = Ledger(RUNS / f"{time.strftime('%Y%m%d-%H%M%S')}-{kind}.jsonl", keep_text=self.cfg.keep_text)
+        try:                                                        # #28: which skin drove this run
+            data = (Path(self.skin.path) / "skin.yaml").read_bytes()
+            led.append("skin", name=self.skin.name, sha256=hashlib.sha256(data).hexdigest()[:16],
+                       source=getattr(self, "skin_source", ""))
+        except (OSError, AttributeError, TypeError):
+            pass
+        return led
 
     def ask(self, prompt: str, timeout: float | None = None, files=()):
         """One question on the safe path (#26): a one-shot Session (ledger, redaction, binding, P6: an unusable reply
@@ -80,7 +88,9 @@ class Runner:
     def _adopt(self, model_label: str, display: str) -> dict:
         """Calibrated limits for this skin, model and display, once there are 3 samples (P2)."""
         from .calibrate import measured
-        got = measured({"skin": getattr(self.skin, "name", ""), "model_label": model_label, "display": display})
+        edge = (getattr(self.skin, "backends", {}) or {}).get("edge", {}) or {}
+        got = measured({"skin": getattr(self.skin, "name", ""), "model_label": model_label, "display": display,
+                        "account": edge.get("account_kind", ""), "locale": getattr(self._backend, "locale", "") or ""})
         out = {}
         if "max_prompt_chars" in got:
             out["max_prompt_chars"] = int(got["max_prompt_chars"] * 0.9)       # a margin below the measured cap

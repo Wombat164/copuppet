@@ -63,7 +63,7 @@ def filler(n: int, chars: int, rng: random.Random) -> str:
 
 class Calibrator:
     def __init__(self, backend, *, budget: int = 30, pace=(1.0, 3.0), filler_chars: int | None = None,
-                 codes: int = 8, check_every: int = 3, max_turns: int = 60, log=print, skin_name: str = "",
+                 codes: int = 8, check_every: int = 3, max_turns: int = 60, log=print, skin_name: str = "", account: str = "",
                  start_chars: int = 32000, max_probe: int = 256000, precision: float = 0.1):
         self.b = backend
         self.budget = budget
@@ -77,6 +77,7 @@ class Calibrator:
         self.max_turns = max_turns
         self.log = log
         self.skin_name = skin_name
+        self.account = account
         self.rng = random.Random(secrets.randbits(32))
         self.res: Result | None = None
 
@@ -187,7 +188,8 @@ class Calibrator:
     def run(self) -> Result:
         p = self.b.probe() if hasattr(self.b, "probe") else None
         key = {"skin": self.skin_name, "model_label": getattr(p, "model_label", ""),
-               "display": getattr(self.b, "mode_used", "") or "", "date": time.strftime("%Y-%m-%d")}
+               "display": getattr(self.b, "mode_used", "") or "", "date": time.strftime("%Y-%m-%d"),
+               "account": self.account, "locale": getattr(self.b, "locale", "") or ""}
         self.res = Result(key=key)
         try:
             self.log("measuring the longest accepted prompt")
@@ -215,7 +217,8 @@ def save(res: Result, store: Path = STORE) -> int:
     data = yaml.safe_load(store.read_text(encoding="utf-8")) if store.exists() else {}
     data = data or {}
     samples = data.setdefault(_keystr(res.key), [])
-    samples.append({"date": res.key["date"], "method": METHOD, "max_prompt_chars": res.max_prompt_chars,
+    samples.append({"date": res.key["date"], "method": METHOD, "account": res.key.get("account", ""),
+                    "locale": res.key.get("locale", ""), "max_prompt_chars": res.max_prompt_chars,
                     "max_prompt_note": res.max_prompt_note,
                     "recall_chars": res.recall_chars_passed or None, "recall_failed_at": res.recall_chars_failed,
                     "recall_turns": res.recall_turns_passed, "stopped": res.stopped, "prompts": res.prompts,
@@ -235,7 +238,9 @@ def measured(key: dict, store: Path = STORE, need: int = 3) -> dict:
     if not store.exists():
         return {}
     samples = (yaml.safe_load(store.read_text(encoding="utf-8")) or {}).get(_keystr(key), [])
-    samples = [s for s in samples if s.get("method") == METHOD]
+    samples = [s for s in samples if s.get("method") == METHOD
+               and s.get("account", "") in ("", key.get("account", ""))         # #29: a sample without the field
+               and s.get("locale", "") in ("", key.get("locale", ""))]          # (older) matches any
     out = {}
     for name in ("max_prompt_chars", "recall_chars"):
         vals = [s[name] for s in samples if s.get(name)]
