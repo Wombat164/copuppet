@@ -117,6 +117,89 @@ def find(page, key: str, role: str = "button") -> str:
     return first_match(page, SEEDS.get(key, [])) or (by_role(page, role, ROLE_NAMES[key]) if key in ROLE_NAMES else "")
 
 
+PICK_JS = r"""
+() => {
+  window.__copuppetPick = '';
+  const sel = (el) => {
+    const q = (s) => s.replace(/'/g, "\\'");
+    for (let n = el; n && n !== document.body; n = n.parentElement) {
+      const tag = n.tagName.toLowerCase();
+      const tid = n.getAttribute('data-testid');
+      if (tid) return `[data-testid='${q(tid)}']`;
+      const label = n.getAttribute('aria-label');
+      if (label) return `${tag}[aria-label='${q(label)}']`;
+      if (n.id && !/\d{3,}|[-_:][a-f0-9]{6,}/i.test(n.id)) return `#${CSS.escape(n.id)}`;
+    }
+    return '';
+  };
+  const grab = (ev) => {
+    ev.preventDefault(); ev.stopPropagation(); ev.stopImmediatePropagation();
+    window.__copuppetPick = sel(ev.target) || '(none)';
+    document.removeEventListener('click', grab, true);
+  };
+  document.addEventListener('click', grab, true);
+}
+"""
+
+
+def candidates(page, key: str, role: str = "button", limit: int = 5) -> list:
+    """Every visible guess for an element, seed hints first, then accessibility role and name, without repeats."""
+    out = []
+    for s in SEEDS.get(key, []):
+        if first_match(page, [s]) and s not in out:
+            out.append(s)
+    if key in ROLE_NAMES:
+        try:
+            loc = page.get_by_role(role, name=re.compile(ROLE_NAMES[key], re.I))
+            for i in range(min(loc.count(), 8)):
+                if loc.nth(i).is_visible():
+                    s = css_of(loc.nth(i))
+                    if s and s not in out:
+                        out.append(s)
+        except Exception:
+            pass
+    return out[:limit]
+
+
+def pick_by_click(page, out, what: str, seconds: float = 90) -> str:
+    """Let the person point at the element: their next click in the window is caught (nothing opens) and turned
+    into a selector. Returns '' when nothing usable was clicked in time."""
+    try:
+        page.evaluate(PICK_JS)
+    except Exception:
+        return ""
+    out(f"Click {what} in the Edge window now (the click is caught; nothing opens).")
+    end = time.time() + seconds
+    while time.time() < end:
+        try:
+            got = page.evaluate("() => window.__copuppetPick || ''")
+        except Exception:
+            got = ""
+        if got:
+            return "" if got == "(none)" else got
+        time.sleep(0.3)
+    return ""
+
+
+def choose(page, key: str, question: str, what: str, confirm, out, role: str = "button") -> str:
+    """Show each guess highlighted and ask; when none is right, let the person click it. '' when still nothing."""
+    for s in candidates(page, key, role):
+        highlight(page, s)
+        yes = confirm(question)
+        unhighlight(page, s)
+        if yes:
+            return s
+    if confirm(f"None of those. Can you point at {what} yourself by clicking it?"):
+        s = pick_by_click(page, out, what)
+        if s:
+            highlight(page, s)
+            yes = confirm(f"Is the highlighted element {what}?")
+            unhighlight(page, s)
+            if yes:
+                return s
+    return ""
+
+
 def highlight(page, selector: str) -> None:
     try:
         page.locator(selector).first.evaluate(
@@ -191,32 +274,29 @@ def run(url: str, name: str, *, confirm, out=print, minutes: float = 10, profile
                 if not sel["model"]:
                     raise SetupStop("no model selector was found; copuppet needs it to prove which model answers (I9)")
                 temporary = "required"
-                sel["temporary_chat"] = find(page, "temporary_chat")
+                sel["temporary_chat"] = choose(page, "temporary_chat",
+                                               "Is the highlighted button the switch for a temporary chat "
+                                               "(not kept in history)?", "the temporary-chat switch", confirm, out)
                 if sel["temporary_chat"]:
-                    highlight(page, sel["temporary_chat"])
-                    if confirm("Is the highlighted button the switch for a temporary chat (not kept in history)?"):
-                        t = page.locator(sel["temporary_chat"]).first
-                        if t.get_attribute("aria-pressed") != "true":
-                            t.click()
-                            time.sleep(1.5)
-                        if t.get_attribute("aria-pressed") != "true":
-                            raise SetupStop("the temporary-chat switch did not report itself as on; setup stops")
-                        sel["temporary_on"] = sel["temporary_chat"] + "[aria-pressed='true']"
-                    else:
-                        sel["temporary_chat"] = ""
-                    unhighlight(page, sel.get("temporary_chat") or "body")
+                    t = page.locator(sel["temporary_chat"]).first
+                    if t.get_attribute("aria-pressed") != "true":
+                        t.click()
+                        time.sleep(1.5)
+                    if t.get_attribute("aria-pressed") != "true":
+                        raise SetupStop("the temporary-chat switch did not report itself as on; setup stops")
+                    sel["temporary_on"] = sel["temporary_chat"] + "[aria-pressed='true']"
                 if not sel.get("temporary_on"):
                     if not confirm("This Copilot seems to have no temporary chat, so chats stay in your history. "
                                    "Continue with that?"):
                         raise SetupStop("no temporary chat could be proven; setup stops (nothing was written)")
                     temporary = "unavailable"
-                sel["signed_in"] = find(page, "signed_in")
+                sel["signed_in"] = choose(page, "signed_in",
+                                          "Is the highlighted element your account (it shows you are signed in)?",
+                                          "your account (your picture or name)", confirm, out)
                 if not sel["signed_in"]:
-                    raise SetupStop("no element showing that you are signed in was found; setup stops")
-                highlight(page, sel["signed_in"])
-                if not confirm("Is the highlighted element your account (it shows you are signed in)?"):
-                    raise SetupStop("the signed-in element could not be confirmed; setup stops (nothing was written)")
-                unhighlight(page, sel["signed_in"])
+                    raise SetupStop("the element showing your account could not be confirmed; setup stops (nothing "
+                                    "was written). Next: run setup again in the visible window and click your "
+                                    "account when asked")
                 account_kind = "work" if confirm("Is this a work or school account (not a personal one)?") else "personal"
                 token = f"PROBE-{secrets.token_hex(3).upper()}"
                 prompt = f"Reply with only this token: {token}"
