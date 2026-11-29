@@ -1,0 +1,5 @@
+{
+ "id": "000003",
+ "token": "9afbec856297f28c",
+ "text": "```json\n{\"nonce\": \"2e5d3a07\", \"step_id\": \"s2\", \"action\": \"list_dir\", \"args\": {\"path\": \"\"}, \"why\": \"Look at the top-level folder to find the pantry, fridge and recipe inputs.\"}\n```\n"
+}

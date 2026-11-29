@@ -1,0 +1,15 @@
+{
+ "goal": "Find out which recipes can be made right now with what is in the pantry and the fridge. Write can-make.md listing those recipes (and, for the others, what is missing), then finish with a one-sentence summary.",
+ "max_steps": 20,
+ "max_chat_turns": 6,
+ "seed": 1234,
+ "status": "finished",
+ "steps": 9,
+ "rotations": 1,
+ "answer": "Shortbread and tomato-rice can be made now; omelette is missing cheese and pancakes are missing milk, and this is recorded in can-make.md.",
+ "written": {
+  "can-make.md": "# Can make now\n\nFrom the pantry and fridge as listed.\n\n## Can make\n- shortbread (flour, sugar, butter)\n- tomato-rice (rice, tomatoes (tin), onions)\n\n## Cannot make yet\n- omelette: missing cheese\n- pancakes: missing milk\n"
+ },
+ "stand_ins": "a fresh haiku subagent per chat, playing Copilot and the person",
+ "recorded": "2026-11-29"
+}

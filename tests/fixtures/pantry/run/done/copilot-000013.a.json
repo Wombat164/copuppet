@@ -1,0 +1,5 @@
+{
+ "id": "000013",
+ "token": "d20096fb6b12cc14",
+ "text": "```json\n{\"nonce\": \"145a8b4f\", \"step_id\": \"s9\", \"action\": \"finish\", \"args\": {\"answer\": \"Shortbread and tomato-rice can be made now; omelette is missing cheese and pancakes are missing milk, and this is recorded in can-make.md.\"}, \"why\": \"The file is written, so the task is complete and I can give the one-sentence summary.\"}\n```\n"
+}

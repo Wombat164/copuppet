@@ -1,0 +1,5 @@
+{
+ "id": "000002",
+ "token": "42c9bd038aa6c0e2",
+ "text": "```json\n{\"nonce\": \"e13b032e\", \"step_id\": \"s1\", \"action\": \"set_plan\", \"args\": {\"steps\": [\"List the vault files to find the pantry, fridge and recipe inputs\", \"Read the pantry and fridge lists\", \"Read the recipe files\", \"Write can-make.md with the recipes that can be made and what is missing for the others\", \"Finish with a one-sentence summary\"]}, \"why\": \"Start by storing a short plan before exploring the files.\"}\n```\n"
+}

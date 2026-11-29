@@ -110,6 +110,7 @@ and rotation triggers are testable through the relay. One token source (`tokens.
 recorded in run.json) makes a finished run replayable prompt for prompt (`ReplayBackend`), with divergence
 reported at the exact character. Any backend error ends a drive with a `task-end` record. The relay cannot stop
 one stand-in from reading its own earlier items; a faithful memory test needs a fresh stand-in per chat.
+Done 2026-11-29: a fresh haiku stand-in per chat with `--max-chat-turns 6` carried a 9-step task (read, write approved by hash, finish) across a hand-over from the brief alone; each stand-in reported the brief as enough. That run found that a rotation triggered after a reply sent the new brief before the step executed (now deferred to the next turn) and is kept as the replay fixture `tests/fixtures/pantry`.
 
 ## Invariants (each a test on the fake backend)
 I1 execute only when complete, bound, nonce match, exactly one code block. I2 at most once per step, keyed on intent.

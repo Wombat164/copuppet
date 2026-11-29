@@ -1,0 +1,7 @@
+{
+ "id": "000012",
+ "channel": "person",
+ "token": "bacf2b432f43826c",
+ "text": "Copilot asks to write a NEW file can-make.md in the output folder (220 characters, sha256 302cab2b9973). Start of the text:\n# Can make now\n\nFrom the pantry and fridge as listed.\n\n## Can make\n- shortbread (flour, sugar, butter)\n- tomato-rice (rice, tomatoes (tin), onions)\n\n## Cannot make yet\n- omelette: missing cheese\n- pancakes: missing milk\n\n\nTo approve, answer exactly: yes 302cab2b9973\nAnything else declines.",
+ "kind": "confirm"
+}

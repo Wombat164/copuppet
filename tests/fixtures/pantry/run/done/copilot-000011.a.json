@@ -1,0 +1,5 @@
+{
+ "id": "000011",
+ "token": "1909876bc288ba27",
+ "text": "```json\n{\"nonce\": \"e814d58d\", \"step_id\": \"s8\", \"action\": \"write_file\", \"args\": {\"path\": \"can-make.md\", \"text\": \"# Can make now\\n\\nFrom the pantry and fridge as listed.\\n\\n## Can make\\n- shortbread (flour, sugar, butter)\\n- tomato-rice (rice, tomatoes (tin), onions)\\n\\n## Cannot make yet\\n- omelette: missing cheese\\n- pancakes: missing milk\\n\"}, \"why\": \"Shortbread and tomato-rice have all their ingredients in stock, and the other two each miss one item, so I'll record that in can-make.md.\"}\n```\n"
+}

@@ -1,0 +1,5 @@
+{
+ "id": "000004",
+ "token": "9169d12bcfcd133b",
+ "text": "```json\n{\"nonce\": \"f97f21ee\", \"step_id\": \"s3\", \"action\": \"read_file\", \"args\": {\"path\": \"pantry.md\"}, \"why\": \"Read the pantry list first to see what ingredients are on hand.\"}\n```\n"
+}
