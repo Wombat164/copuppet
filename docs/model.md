@@ -236,17 +236,31 @@ only. Feasible in pure Python: a job object via ctypes (kill on close, process, 
 allowlisted environment, a separate worktree; a low-integrity token is possible but heavy and blocks writes, not
 reads; no-network needs admin or a brittle AppContainer.
 
-**Draft guards** (to confirm in the decide loop): edits as exact search/replace (one match, else refused) plus
-`create_file`; the diff shown to the person is rendered by Python from the result; a syntax gate; copuppet's git
-calls run with hooks disabled and no external diff, textconv, fsmonitor, pager or signing; every path through
-`Policy.resolve`; a built-in never-auto-approve list config cannot widen; run profile, skin and config outside the
-root and hashed in the ledger; commands resolved to absolute paths outside the root, never `.bat`/`.cmd`, run with
-`python -P` where possible, typed argument slots after `--`, an allowlisted environment, a job object, a small
-output budget; a dedicated worktree, a Python-issued branch name, HEAD checked before each commit, no amend or push.
-
-**Open decisions**: tier 3 at all in 0.x; auto-approve; edit engine (search/replace, hardened `git apply`, whole
-file); what is approved; where work happens; repository hooks; run arguments; run output to Copilot; environment
-and containment; `pip install`.
+**Decisions (decide loop, 2026-11-29).**
+1. **Tier 3 is allowed in 0.x**; with tier 3 on there is no auto-approve, and every edit is approved before
+   anything runs.
+2. **Auto-approve** only in tier-2-only runs, per path pattern the person configures, with a built-in never-list
+   that configuration cannot widen: build, test and run configuration (`conftest.py`, `pyproject.toml`,
+   `setup.py`, `setup.cfg`, `tox.ini`, `noxfile.py`), `*.pth`, `sitecustomize.py`, `usercustomize.py`, CI
+   workflows, hook configs, `.gitattributes`, agent instruction files, copuppet's run profile, skin and config.
+3. **Edit engine**: exact search/replace (exactly one match, else refused with the reason) plus `create_file`; a
+   syntax gate before approval; no binary files, modes, symlinks or submodules.
+4. **What is approved**: the diff Python renders from the applied result, with control and bidirectional
+   characters made visible; never Copilot's own edit text.
+5. **Where**: a dedicated git worktree on a Python-issued branch `copuppet/<slug>`; HEAD checked against the
+   ledger before each commit; one commit per approved edit; `undo` reverts the last; no amend, rebase or push.
+6. **Hooks**: copuppet's git calls run with hooks disabled and without external diff, textconv, fsmonitor, pager
+   or signing; the person's hooks run when they merge or push the branch themselves.
+7. **Run arguments**: named commands from a run profile outside the work folder (hashed in the ledger), resolved
+   to absolute paths outside the root, never `.bat` or `.cmd` targets, Python tools run with `-P`, and only typed
+   argument slots (a test node id by pattern, a path through `Policy.resolve`) after `--`.
+8. **Run output to Copilot**: the exit code plus the failing-test summary by default; a profile may opt a command
+   into clipped output under a small budget; everything redacted.
+9. **Containment**: an allowlisted environment (no tokens or secrets) and a Windows job object via ctypes (kill on
+   close, process, memory and CPU-time caps). Writes outside the worktree and network access remain outside the
+   boundary, stated plainly to the person when tier 3 is switched on.
+10. **Package installs** only from a hash-pinned lockfile kept outside the work folder (`pip --require-hashes`, no
+    index override); no other install command may be declared.
 
 ## Invariants (each a test on the fake backend)
 I1 execute only when complete, bound, nonce match, exactly one code block. I2 at most once per step, keyed on intent.

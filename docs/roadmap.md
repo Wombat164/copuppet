@@ -36,6 +36,14 @@ features that build on 0.1.1. Decisions: docs/model.md v4.
 - #32 An own Edge backend over a CDP pipe, standard library only, replacing Playwright and its bundled Node.js;
   the default once it passes the same tests and live checks.
 
+## 0.3.0: coding profile
+Copilot plans; copuppet edits code in a git worktree (tier 2) and runs commands the person declares (tier 3).
+Decisions and the trust boundary: docs/model.md, Coding profile.
+- #36 Tier 2: edit code in a git worktree (exact search/replace, one commit per approved edit, hooks off).
+- #37 Approve the rendered diff, with auto-approve rules and a never-list.
+- #38 Tier 3: run declared commands (typed slots, -P, allowlisted environment, job object, minimal output).
+- #39 Install dependencies only from a hash-pinned lockfile.
+
 ## Later
 - #33 Collect files Copilot generates (quarantined, confirmed).
 - #34 A browser daemon shared by several clients (deferred until needed).
