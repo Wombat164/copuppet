@@ -50,6 +50,10 @@ class EdgeBackend:
         phrases = config.get("throttle_phrases") or []                                   # #30: the skin's own words
         self.throttle_extra = _re.compile("(?i)" + "|".join(_re.escape(x) for x in phrases)) if phrases else None
         self.locale = ""                                                                # #29: the page language
+        self.account_text = str(config.get("account_text") or "").strip().lower()        # #27: expected account
+        self.allowed_hosts = [str(h).lower() for h in config.get("hosts") or []]          # #27: where to type
+        self.pinned_host = ""                                                           # #27: pinned at first use
+        self.temporary_mode = str(config.get("temporary") or "required")                 # #19
         self.profile = Path(str(config.get("profile_dir") or "~/.copuppet/edge-profile")).expanduser()
         self.type_delay = int(config.get("type_delay_ms", 5))
         self.display = str(config.get("display", "auto"))           # auto | headless | offscreen | visible
@@ -76,7 +80,8 @@ class EdgeBackend:
             problems.append('Playwright is not installed; next: pip install --user "copuppet[edge]"')
         if any(str(v).startswith(("TODO", "REPLACE")) for v in self.sel.values()):
             problems.append("the skin's edge selectors are placeholders; next: run tools/discover_edge.py")
-        missing = [k for k in ("temporary_on", "signed_in") if not self.sel.get(k)]
+        need = ("signed_in",) if self.temporary_mode == "unavailable" else ("temporary_on", "signed_in")   # #19
+        missing = [k for k in need if not self.sel.get(k)]
         if missing:
             problems.append(f"the skin has no {missing} selector(s), so the page state cannot be proven (fail closed); "
                             "next: run tools/discover_edge.py --states")
@@ -162,6 +167,40 @@ class EdgeBackend:
         el = first_visible(self.page.locator(s)) if s else None
         return normalise(el.inner_text()) if el is not None else ""
 
+    def _signed_in(self) -> bool:
+        """The signed-in proof (#27): the skin's element is visible and, when the skin names an expected account
+        text, that element's label or text contains it (case-insensitive). Only yes or no is ever recorded."""
+        s = self.sel.get("signed_in")
+        el = first_visible(self.page.locator(s)) if s else None
+        if el is None:
+            return False
+        if not self.account_text:
+            return True
+        try:
+            label = ((el.get_attribute("aria-label") or "") + " " + (el.inner_text() or "")).lower()
+        except Exception:
+            return False
+        if self.account_text in label:
+            return True
+        if "account does not match" not in " ".join(self.notes):
+            self.notes.append("the signed-in account does not match the skin's account_text (#27)")
+        return False
+
+    def _check_host(self) -> None:
+        """Host pin (#27): copuppet types only on the skin's allowed hosts, or, without a list, on the host of the
+        first usable page of this run (Copilot may redirect once at start; never to another host mid-run)."""
+        host = self._host().lower()
+        if self.allowed_hosts:
+            if not any(host == h or host.endswith("." + h) for h in self.allowed_hosts):
+                raise BackendError(f"the page is on {host}, not on the skin's hosts {self.allowed_hosts}; "
+                                   "refusing to type (#27)")
+            return
+        if not self.pinned_host:
+            self.pinned_host = host
+        elif host != self.pinned_host:
+            raise BackendError(f"the page moved from {self.pinned_host} to {host} during the run; refusing to type "
+                               "(#27)")
+
     def _host(self) -> str:
         return self.page.url.split("/")[2] if "://" in self.page.url else ""
 
@@ -179,7 +218,7 @@ class EdgeBackend:
             found, notes = [], []
         markers += [m for m in found if m not in markers]
         self.notes += notes
-        return Probe(temporary=self._visible("temporary_on"), signed_in=self._visible("signed_in"),
+        return Probe(temporary=self._visible("temporary_on"), signed_in=self._signed_in(),
                      model_label=self._text_of("model"), markers=markers,
                      reply_count=self.page.locator(self.sel["reply"]).count(), url=self.page.url[:120])
 
@@ -223,7 +262,7 @@ class EdgeBackend:
             if self._visible("challenge_marker"):
                 raise ChallengeError("a challenge or throttle marker is visible; stopping, never retrying through "
                                      "it (I12)")
-            if self._visible("input") and self._visible("signed_in"):
+            if self._visible("input") and self._signed_in():
                 once("ready", f"signed in, prompt box visible ({self.page.url[:60]})")
                 return
             if any(h in self._host() for h in LOGIN_HOSTS):
@@ -293,6 +332,7 @@ class EdgeBackend:
 
     def _assert_preconditions(self, chat: ChatHandle) -> Probe:
         p = self.probe()
+        self._check_host()
         if "login_page" in p.markers or not p.signed_in:
             raise BackendError("signed out mid-run; next: sign in in the copuppet Edge window, then rerun")
         if chat.temporary and not p.temporary:

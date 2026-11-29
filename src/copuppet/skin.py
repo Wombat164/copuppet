@@ -120,6 +120,11 @@ def load(path: str | Path | None = None) -> Skin:
                 raise SkinError(f"{f}: edge.signin.click_button must be true or false")
             if signin.get("click_button") and not signin.get("button"):
                 raise SkinError(f"{f}: edge.signin.click_button is on, so edge.signin.button must name the element")
+            if str(section.get("temporary") or "required") not in ("required", "unavailable"):
+                raise SkinError(f"{f}: edge.temporary must be required or unavailable (#19)")
+            hosts = section.get("hosts") or []
+            if not isinstance(hosts, list) or not all(isinstance(h, str) and h.strip() and "/" not in h for h in hosts):
+                raise SkinError(f"{f}: edge.hosts must be a list of host names (no scheme or path)")
             if section.get("account_kind", "") not in ("", "personal", "work"):
                 raise SkinError(f"{f}: edge.account_kind must be personal or work (it keys calibrated limits)")
             phrases = section.get("throttle_phrases") or []

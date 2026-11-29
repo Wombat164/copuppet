@@ -9,6 +9,7 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from .backend import BackendError
 from .backends import make
 from .driver import Driver
 from .ledger import Ledger
@@ -31,7 +32,8 @@ class RunConfig:
     keep_text: bool = False              # ledger keeps prompt/reply text (off: hashes and sizes only)
     max_steps: int = 25
     max_seconds: float = 900
-    max_chat_turns: int | None = None    # development: force early rotations (tests the hand-over brief)
+    max_chat_turns: int | None = None
+    allow_kept_chats: bool = False       # #19: accept a Copilot without temporary chats (chats stay in history)    # development: force early rotations (tests the hand-over brief)
 
 
 class Runner:
@@ -76,7 +78,8 @@ class Runner:
         is retried once in a fresh chat, then raises), the calibrated limits; files are fed first."""
         from .policy import redact_text
         self._session = None                  # ask opens its own chat: a session's handle would be stale
-        s = Session(self.backend, self.ledger("ask"), limits=Limits(), adopt=self._adopt, oneshot=not files)
+        s = Session(self.backend, self.ledger("ask"), limits=Limits(), adopt=self._adopt, oneshot=not files,
+                    temporary=self.temporary())
         for name, text in files:
             s.feed(name, text)
         return s.turn(redact_text(prompt))
@@ -84,6 +87,16 @@ class Runner:
     def limits(self) -> Limits:
         """The Limits a new session would start with (calibrated values need the model, known after a chat)."""
         return Limits()
+
+    def temporary(self) -> bool:
+        """#19: chats are temporary unless the skin says the surface has none; then the run must allow kept chats."""
+        edge = (getattr(self.skin, "backends", {}) or {}).get("edge", {}) or {}
+        if str(edge.get("temporary") or "required") != "unavailable":
+            return True
+        if not self.cfg.allow_kept_chats:
+            raise BackendError("this Copilot has no temporary chat, so every chat stays in your Copilot history. "
+                               "To accept that for this run: --allow-kept-chats (or Copilot(allow_kept_chats=True))")
+        return False
 
     def _adopt(self, model_label: str, display: str) -> dict:
         """Calibrated limits for this skin, model and display, once there are 3 samples (P2)."""
@@ -100,7 +113,7 @@ class Runner:
 
     def session(self, *, reset: bool = False, brief: str = "") -> Session:
         if reset or self._session is None:
-            self._session = Session(self.backend, self.ledger("session"), limits=Limits(),
+            self._session = Session(self.backend, self.ledger("session"), limits=Limits(), temporary=self.temporary(),
                                     brief=(lambda: brief) if brief else None, adopt=self._adopt)
         return self._session
 
@@ -113,7 +126,7 @@ class Runner:
     def driver(self, goal: str, *, confirm=None, ask=None, show=None) -> Driver:
         self._session = None                  # the drive opens its own chats
         limits = Limits(max_turns=self.cfg.max_chat_turns, margin_turns=0) if self.cfg.max_chat_turns else Limits()
-        s = Session(self.backend, self.ledger("drive"), limits=limits, adopt=self._adopt)
+        s = Session(self.backend, self.ledger("drive"), limits=limits, adopt=self._adopt, temporary=self.temporary())
         return Driver(s, self.policy(), goal=goal, max_steps=self.cfg.max_steps, max_seconds=self.cfg.max_seconds,
                       confirm=confirm, ask=ask, show=show)
 
