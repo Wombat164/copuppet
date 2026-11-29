@@ -20,22 +20,15 @@ Brought forward after a first install on a managed PC: #18 `python -m copuppet`,
 markdown files to read, #43 create and edit markdown files after approval, #45/#31 copuppet's folder hidden and
 the brief redacted.
 
-## 0.1.4: a fresh user, rules and memory, safe by default
-A fresh user gets started without help, chats start with personal rules and memory, and the remaining red team 5
-fixes land. Decisions: docs/model.md v4, Rules and memory.
-- #46 `copuppet setup`: a guided skin for a fresh user (C5).
-- #25 Python facade: `copuppet.ask`, `copuppet.chat`, `copuppet.drive`.
-- #26 `ask` through Session, Ledger and redaction; unusable replies raise.
-- #27 Account proof: expected account text and a host pin.
-- #28 Skin schema limits and the skin hash in the ledger.
-- #29 Limits keyed by account kind and locale.
-- #30 Throttle and challenge wording beyond English.
-- #19 Surfaces without a temporary chat: skin capability plus a per-run opt-in.
+## 0.1.4 (released 2026-11-29): a fresh user, safe by default
+#46 guided setup, #25 Python facade, #26 safe ask path, #27 account proof and host pin, #19 kept-chat surfaces,
+#28 skin limits, #29 limits key, #30 throttle wording; 0.1.3.1 before it: #55 multi-block answers, #56 files hint.
+
+## 0.1.5: rules and memory, real runs become tests
+- #47 Personal rules (`~/.copuppet/AGENTS.md`) and Always memory in every chat.
+- #48 `remember` proposals and `recall` by topic. #49 Project rules from the work folder's `AGENTS.md`.
 - #6 Record real runs as replay fixtures. #7 Resume a stopped drive. #8 The real recall ceiling.
   #9 Other display modes. #10 Progress and cancel over MCP.
-- #47 Personal rules (`~/.copuppet/AGENTS.md`) and Always memory in every chat (`/rules`, `/remember`, `/memory`).
-- #48 `remember` proposals (queued, capped, linted) and `recall` by topic (confirmed).
-- #49 Project rules from the work folder's `AGENTS.md`: trust on first use, sent as data; never run its commands.
 
 ## 0.2.0: Python end to end
 - #32 An own Edge backend over a CDP pipe, standard library only, replacing Playwright and its bundled Node.js;

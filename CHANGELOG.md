@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.4 (2026-11-29)
+
+A fresh user gets started on their own, and copuppet is safe by default from Python too.
+
+- `python -m copuppet setup [--url URL]`: a guided skin. An Edge window opens, you sign in if asked, copuppet finds
+  the elements itself (seed hints, then accessibility roles), sends one harmless test message, asks you yes or no
+  about the temporary-chat switch and your account, stops when unsure, and writes a validated skin as your default
+  (#46).
+- Python API: `copuppet.ask(...)`, `copuppet.Copilot()` with `ask`, `chat` and `drive`; answers are strings with
+  the full reply in `.reply`; an unusable reply raises `copuppet.CopilotError` (#25).
+- `ask` (CLI, MCP, Python) takes the safe path: ledger, redaction, binding; an unusable reply exits with the
+  reason and no text (#26).
+- Account proof (`account_text`) and a host pin: copuppet types only on the Copilot host of the run (#27).
+- Copilot surfaces without a temporary chat: `temporary: unavailable` in the skin plus `--allow-kept-chats` (#19).
+- Skins: dismiss clicks only inside the matched dialog, no script in selectors, the skin hash in every ledger
+  (#28); calibrated limits per account kind and page locale (#29); throttle wording in Dutch, French and German
+  plus your own phrases (#30).
+
 ## 0.1.3.1 (2026-11-29)
 
 From Microsoft 365 Copilot Chat in use.
