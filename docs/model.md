@@ -188,6 +188,66 @@ prior-art scan. Decisions on the open points are recorded under "v4 decisions".
     automatically, `python -m copuppet` alone opens a chat, examples in every help text, and a Python facade
     (`copuppet.ask`, `copuppet.chat`, `copuppet.drive`) on the safe path.
 
+## Coding profile (draft, red team 6, 2026-11-29)
+Goal: a light, slower coding harness (in the spirit of Claude Code or opencode) where Copilot plans and Python
+edits and runs, under the same rule as everything else: capable by policy, secure by default; every capability is
+switched on by the person, never by Copilot.
+
+**Tiers.** 0 read and 1 write text exist. Proposed: **2 edit code** in a git working tree, every change one commit
+on a task branch, approved by the person; **3 run** named commands the person declares in a run profile.
+
+**Prior art adopted.** aider (Apache-2.0): edits as exact SEARCH/REPLACE blocks rather than unified diffs, because
+weaker models get diffs wrong, and an auto-commit per change with undo. SWE-agent (MIT): small purpose-built
+actions, and an edit that breaks the syntax is refused with the reason. Codex CLI (Apache-2.0): approval and
+sandbox modes; reference for running commands in a restricted sandbox on Windows. gantry (no license, ideas only):
+snapshots before writes, duplicate-action skipping after a resend, chat switch with a summary on the length limit.
+
+**Red team 6 findings** (verified items were run locally with git 2.56 and Python 3.14):
+1. **Tier 2 followed by tier 3 is code execution chosen by Copilot.** A patch to an imported module, `conftest.py`,
+   `pyproject.toml` (pytest `addopts`), a `.pth` or `sitecustomize.py`, then `run test`, executes it as the person.
+   Verified: one planted `pytest.py` in the repo ran instead of pytest under `python -m pytest`; `python -P` ran the
+   real one.
+2. **Exfiltration through run output.** A test prints secrets the user can read; redaction misses encoded forms
+   (hex-wrapped, reversed); only the bytes-out budget bounds it.
+3. **Git runs repo code**: in-tree hook managers (pre-commit, husky via `core.hooksPath`) run on copuppet's own
+   commits, so "tier 2 executes nothing" is false unless copuppet disables hooks.
+4. **A hunk lands elsewhere.** Verified: a unified-diff hunk meant for `a()` changed `c()` ("succeeded at 11, offset
+   9 lines") and git reported a clean apply; the hunk heading is attacker text. `.gitattributes` can hide a file's
+   diff as binary.
+5. **Persistent and config files in the tree** (`conftest.py`, CI workflows, `.gitattributes`, `pyproject.toml`,
+   `.pth`, `sitecustomize.py`, pre-commit and editor configs, agent instruction files) are reachable today; a
+   rename can move a file onto one of them.
+6. **Argument injection**: on Windows a `.bat`/`.cmd` target with `shell=False` still runs injected commands
+   (BatBadBut, verified by the red team); options such as `-p`, `-c`, `--rootdir`, `--config`, `--index-url`, `-r`
+   or an `@argsfile` redirect a declared command.
+7. **Executable resolution**: a planted `ruff.exe` in the working folder can win the lookup unless
+   `NoDefaultCurrentDirectoryInExePath` is set and paths are resolved absolutely outside the root.
+8. **Patch paths**: git refuses `a/../x` and `.git/`, but turns a drive-letter target into a relative path inside the
+   tree; modes, symlinks, binary and submodule entries need explicit refusal.
+9. **Timeouts** kill only the direct child; grandchildren survive without a job object.
+10. **Branch tricks**: a branch switch mid-run, a hostile ref name, free git arguments (`--no-index`, `--output`).
+11. **Supply chain**: a declared `pip install` plus a patched requirements file is remote code.
+12. **Approval fatigue**.
+
+**Trust boundary.** Tier 3 runs repository code as the person. In user space without a sandbox copuppet cannot
+guarantee the confidentiality of anything that user can read, integrity outside the worktree (Run keys, Startup
+folder, user site-packages, global git config), or the absence of network. "Reversible via git" covers tier 2
+only. Feasible in pure Python: a job object via ctypes (kill on close, process, memory and time caps), an
+allowlisted environment, a separate worktree; a low-integrity token is possible but heavy and blocks writes, not
+reads; no-network needs admin or a brittle AppContainer.
+
+**Draft guards** (to confirm in the decide loop): edits as exact search/replace (one match, else refused) plus
+`create_file`; the diff shown to the person is rendered by Python from the result; a syntax gate; copuppet's git
+calls run with hooks disabled and no external diff, textconv, fsmonitor, pager or signing; every path through
+`Policy.resolve`; a built-in never-auto-approve list config cannot widen; run profile, skin and config outside the
+root and hashed in the ledger; commands resolved to absolute paths outside the root, never `.bat`/`.cmd`, run with
+`python -P` where possible, typed argument slots after `--`, an allowlisted environment, a job object, a small
+output budget; a dedicated worktree, a Python-issued branch name, HEAD checked before each commit, no amend or push.
+
+**Open decisions**: tier 3 at all in 0.x; auto-approve; edit engine (search/replace, hardened `git apply`, whole
+file); what is approved; where work happens; repository hooks; run arguments; run output to Copilot; environment
+and containment; `pip install`.
+
 ## Invariants (each a test on the fake backend)
 I1 execute only when complete, bound, nonce match, exactly one code block. I2 at most once per step, keyed on intent.
 I3 prompt logged before send. I4 no canary token from an earlier chat or an asked one in a later prompt. I5 brief
