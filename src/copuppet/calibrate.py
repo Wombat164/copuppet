@@ -110,6 +110,8 @@ class Calibrator:
             m = re.search(r"editor holds (\d+) characters where (\d+)", str(e))
             if m:
                 return "cap", int(m.group(1))
+            if "no answer started" in str(e):
+                return "unanswered", len(prompt)      # live: a 256k prompt was pasted but never submitted
             raise
         return ("ok" if tok in r.text and r.complete else "unanswered"), len(prompt)
 
@@ -125,6 +127,7 @@ class Calibrator:
                 break
             if kind == "ok":
                 lo = n
+                self.res.max_prompt_chars = lo            # keep progress if a later probe stops the run
                 if hi is None and size * 2 > self.max_probe:
                     self.res.max_prompt_note = f"lower bound: the largest probe ({n}) was accepted"
                     break

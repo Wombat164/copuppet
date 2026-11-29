@@ -81,3 +81,15 @@ def test_store_adopts_the_minimum_only_from_three_samples(tmp_path):
         save(Result(key=key, max_prompt_chars=mp, recall_chars_passed=rc), store)
     assert measured(key, store) == {"max_prompt_chars": 20000, "recall_chars": 28000}
     assert measured({**key, "model_label": "Other"}, store) == {}
+
+
+def test_a_submit_that_never_starts_counts_as_unanswered():
+    from copuppet.backend import BackendError
+
+    class Refusing(FakeBackend):
+        def send(self, chat, prompt, **kw):
+            if len(prompt) > 100000:
+                raise BackendError("no answer started after submitting; next: re-run tools/discover_edge.py --probe")
+            return super().send(chat, prompt, **kw)
+    res = Calibrator(Refusing([copilot()] * 200), log=lambda m: None, skin_name="t", pace=(0, 0), budget=40).run()
+    assert 64000 <= res.max_prompt_chars <= 100000 and not res.stopped.startswith("backend")
