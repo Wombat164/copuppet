@@ -148,6 +148,11 @@ Then make it the default (`python -m copuppet config set skin MYSKIN`) or keep i
 Keep your skin outside any public repository. The discovery tool takes the same profile lock as copuppet runs,
 so it never opens a profile that a run is using.
 
+Two more guards in the skin: `account_text` makes copuppet run only in the account whose name or tenant contains
+it (checked locally, never sent), and copuppet types only on the Copilot host of the first usable page (or the
+skin's `hosts`). A Copilot without temporary chats is declared with `temporary: unavailable` and then needs
+`--allow-kept-chats`, because every chat stays in your history.
+
 The `signed_in` selector is also an account guard: point it at something only the intended account shows (for a
 work account, for example, its data-protection badge) and copuppet refuses to run in any other session. Set
 `COPUPPET_SKIN` to your skin folder to drop the `--skin` flag. If Edge refuses a remote-debugging port on your PC,

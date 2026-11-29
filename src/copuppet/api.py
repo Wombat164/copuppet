@@ -87,10 +87,12 @@ class DriveResult:
 
 class Copilot:
     def __init__(self, skin: str | None = None, *, root: str | None = None, allow_writes: bool = False,
-                 allow_edits: bool = False, display: str | None = None, keep_text: bool = False,
+                 allow_edits: bool = False, allow_kept_chats: bool = False, display: str | None = None,
+                 keep_text: bool = False,
                  verbose: bool = False, confirm=None, ask=None, max_steps: int = 25):
         from .runner import RunConfig, Runner
         self._runner = Runner(RunConfig(skin=skin, root=root, allow_writes=allow_writes, allow_edits=allow_edits,
+                                        allow_kept_chats=allow_kept_chats,
                                         display=display, keep_text=keep_text, verbose=verbose, max_steps=max_steps))
         self._confirm = confirm or _terminal_confirm
         self._ask = ask

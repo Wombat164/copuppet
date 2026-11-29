@@ -62,7 +62,8 @@ class SessionStop(BackendError):
 
 class Session:
     def __init__(self, backend, ledger, *, limits: Limits | None = None, brief=None, rule_probe=None, adopt=None,
-                 oneshot: bool = False):
+                 oneshot: bool = False, temporary: bool = True):
+        self.temporary = temporary            # False only when the skin has no temporary chat and the run allows it
         self.oneshot = oneshot                # one question, no brief: no canary planting turn (#26)
         self.adopt = adopt                    # (model_label, display) -> {measure: value}; calibrated Limits (P2)
         self.backend = backend
@@ -98,7 +99,7 @@ class Session:
 
     # ---------- chats ----------
     def _open_chat(self, reason: str) -> None:
-        handle = self.backend.new_chat(temporary=True)
+        handle = self.backend.new_chat(temporary=self.temporary)
         if not handle.model_label:
             raise SessionStop("the model label is unknown (empty); refusing to run (I9)")
         if self.model_label is None:
@@ -112,7 +113,8 @@ class Session:
             raise SessionStop(f"the model changed ('{self.model_label}' -> '{handle.model_label}'); Limits belong to "
                               "a model; next: recalibrate, then start a new session (I9)")
         self.chat = ChatState(handle=handle)
-        self.ledger.append("chat", chat_id=handle.chat_id, reason=reason, model_label=handle.model_label)
+        self.ledger.append("chat", chat_id=handle.chat_id, reason=reason, model_label=handle.model_label,
+                           temporary=self.temporary)
         from .policy import redact_text
         planted, ack = [], ""
         if not self.oneshot:                            # drawn before the brief: the seeded token order (and so every

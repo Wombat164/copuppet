@@ -30,6 +30,12 @@ backends:
                               # itself is always completed by the person, copuppet never types into it
       button: "button:has-text('Sign in')"
     account_kind: personal    # personal or work: calibrated limits are kept apart per kind
+    account_text: ""          # optional: part of your account name or tenant shown by the signed_in element; when
+                              # set, copuppet runs only in that account (never sent anywhere, only checked locally)
+    hosts: []                 # optional: hosts copuppet may type on (e.g. ["copilot.microsoft.com"]); empty means
+                              # the host of the first usable page of each run, never another one mid-run
+    temporary: required       # required (default) or unavailable for a Copilot without temporary chats; then a
+                              # run needs --allow-kept-chats, because every chat stays in your history
     throttle_phrases:         # your Copilot's own wording for "too many requests" (stops the run); optional
       - "REPLACE: e.g. a throttle sentence in your UI language"
     notices_ignore:           # page notices (alerts, live regions) known to be harmless: not reported in the notes.
