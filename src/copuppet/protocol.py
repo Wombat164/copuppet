@@ -10,8 +10,9 @@ The catalog is plain data: {name: {"args": {arg: type_name}, "required": [...], 
 from __future__ import annotations
 
 import json
-from . import tokens
 from dataclasses import dataclass, field
+
+from . import tokens
 
 TYPES = {"str": str, "int": int, "float": (int, float), "bool": bool, "list": list, "dict": dict}
 EFFECTS = ("read", "write-local", "external")

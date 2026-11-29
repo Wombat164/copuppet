@@ -19,10 +19,10 @@ from __future__ import annotations
 
 import dataclasses
 import re
-from . import tokens
 import statistics
 from dataclasses import dataclass, field
 
+from . import tokens
 from .backend import BackendError
 
 

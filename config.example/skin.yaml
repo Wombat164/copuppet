@@ -29,6 +29,8 @@ backends:
       click_button: false     # true: copuppet presses the site's own Sign in button once; the login form
                               # itself is always completed by the person, copuppet never types into it
       button: "button:has-text('Sign in')"
+    notices_ignore:           # page notices (alerts, live regions) known to be harmless: not reported in the notes.
+      - "REPLACE: part of a harmless notice's text"     # a throttle or challenge notice is never muted by this
     dismiss:                  # page modals copuppet may close; unknown modals are only reported, never clicked
       - when: "[role='dialog']:has-text('cookies')"
         click: "button:has-text('Reject')"    # prefer the button that declines optional cookies

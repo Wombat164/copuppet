@@ -32,11 +32,14 @@ def stand_in(relay, copilot, people=None, stop=None, meta=None):
         side = Relay.attach(relay.run.parent)
         while not stop.is_set():
             for item in side.pending():
-                if item["channel"] == "copilot":
-                    turn += 1
-                    side.answer(item["id"], copilot(item["text"], turn), (meta or {}).get(turn))
-                else:
-                    side.answer(item["id"], people(item))
+                try:
+                    if item["channel"] == "copilot":
+                        side.answer(item["id"], copilot(item["text"], turn + 1), (meta or {}).get(turn + 1))
+                        turn += 1
+                    else:
+                        side.answer(item["id"], people(item))
+                except BackendError:                    # consumed or answered meanwhile: the next poll decides
+                    pass
             time.sleep(0.05)
     t = threading.Thread(target=loop, daemon=True)
     t.start()
@@ -183,3 +186,18 @@ def test_replay_detects_divergence(tmp_path):
     assert res.status == "stopped" and "diverged" in res.reason
     tokens.seed(None)
     _ = render, SessionStop
+
+
+def test_pending_skips_a_question_consumed_mid_read(tmp_path, monkeypatch):
+    import copuppet.relay as relay_mod
+    relay = Relay.start(tmp_path, seed=1)
+    relay.post("copilot", "a", chat_id=1, chat_turn=1)
+    qid2 = relay.post("copilot", "b", chat_id=1, chat_turn=2)
+    real = relay_mod._read
+
+    def racing(path):
+        if path.name.startswith("000001.q"):
+            raise FileNotFoundError(path)                # moved to done/ between glob and read
+        return real(path)
+    monkeypatch.setattr(relay_mod, "_read", racing)
+    assert [i["id"] for i in Relay.attach(tmp_path).pending()] == [qid2]

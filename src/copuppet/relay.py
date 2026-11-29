@@ -145,7 +145,10 @@ class Relay:
         for ch in ([channel] if channel else CHANNELS):
             for q in sorted((self.run / ch).glob("*.q.json")):
                 if not q.with_name(q.name.replace(".q.json", ".a.json")).exists():
-                    item = _read(q)
+                    try:
+                        item = _read(q)
+                    except (FileNotFoundError, ValueError):  # consumed (moved to done/) or mid-write: skip
+                        continue
                     item.pop("token", None)                 # the stand-in never needs to see it
                     out.append(item)
         return sorted(out, key=lambda i: i["id"])
@@ -160,7 +163,10 @@ class Relay:
                 a = q.with_name(f"{qid}.a.json")
                 if a.exists():
                     raise BackendError(f"relay item {qid} is already answered")
-                data = {"id": qid, "token": _read(q)["token"], "text": text}
+                try:
+                    data = {"id": qid, "token": _read(q)["token"], "text": text}
+                except FileNotFoundError:                   # consumed in the meantime
+                    raise BackendError(f"no open relay item {qid}") from None
                 for k, v in (meta or {}).items():
                     if k not in META or not isinstance(v, META[k]):
                         raise BackendError(f"unknown or mistyped answer field {k!r}; known: {', '.join(META)}")

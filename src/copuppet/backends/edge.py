@@ -19,10 +19,12 @@ from .edge_common import (
     ZERO_WIDTH,
     ProfileBusy,
     acquire_lock,
+    classify_notices,
     first_visible,
     mark_clean_exit,
     normalise,
     release_lock,
+    visible_notices,
 )
 
 
@@ -43,6 +45,7 @@ class EdgeBackend:
         self.rerender = float(t.get("rerender_seconds", 2.5))
         self.signin = config.get("signin") or {}
         self.dismiss = config.get("dismiss") or []
+        self.notices_ignore = [s.lower() for s in config.get("notices_ignore") or []]   # #3: known harmless notices
         self.profile = Path(str(config.get("profile_dir") or "~/.copuppet/edge-profile")).expanduser()
         self.type_delay = int(config.get("type_delay_ms", 5))
         self.display = str(config.get("display", "auto"))           # auto | headless | offscreen | visible
@@ -52,7 +55,8 @@ class EdgeBackend:
         self._lock = None
         self._chat_seq = 0
         self.notes: list[str] = []
-        self.chat_notes: list[str] = []          # notes from new_chat, carried into the next send's Reply
+        self.chat_notes: list[str] = []
+        self._notices_seen: set = set()          # page notices already reported (#3)          # notes from new_chat, carried into the next send's Reply
         self.verbose = bool(config.get("_verbose"))
 
     def log(self, msg: str) -> None:
@@ -151,6 +155,13 @@ class EdgeBackend:
         markers = [k for k in ("limit_marker", "error_marker", "challenge_marker") if self._visible(k)]
         if any(h in self._host() for h in LOGIN_HOSTS):
             markers.append("login_page")
+        try:
+            found, notes = classify_notices(visible_notices(self.page), self._notices_seen,  # #3
+                                            ignore=self.notices_ignore)
+        except Exception:                          # a notice scan must never break a probe
+            found, notes = [], []
+        markers += [m for m in found if m not in markers]
+        self.notes += notes
         return Probe(temporary=self._visible("temporary_on"), signed_in=self._visible("signed_in"),
                      model_label=self._text_of("model"), markers=markers,
                      reply_count=self.page.locator(self.sel["reply"]).count(), url=self.page.url[:120])

@@ -78,6 +78,9 @@ def load(path: str | Path | None = None) -> Skin:
                 raise SkinError(f"{f}: edge.signin.click_button must be true or false")
             if signin.get("click_button") and not signin.get("button"):
                 raise SkinError(f"{f}: edge.signin.click_button is on, so edge.signin.button must name the element")
+            ignore = section.get("notices_ignore") or []
+            if not isinstance(ignore, list) or not all(isinstance(x, str) and x.strip() for x in ignore):
+                raise SkinError(f"{f}: edge.notices_ignore must be a list of non-empty texts")
             for i, rule in enumerate(section.get("dismiss") or []):
                 if not isinstance(rule, dict) or not rule.get("when") or not rule.get("click"):
                     raise SkinError(f"{f}: edge.dismiss[{i}] needs both 'when' (the modal) and 'click' (the button)")
