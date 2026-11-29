@@ -15,29 +15,24 @@ What the first live runs found: #1 stable code-block read-back, #2 first-token t
 Brought forward after a first install on a managed PC: #18 `python -m copuppet`, the packaged example skin with
 `init-skin`, and discovery in the package.
 
-## 0.1.3: easy to drive by hand, safe by default, real runs become tests
-First what a person needs (from driving copuppet by hand on a managed PC), then the red team 5 fixes, then the
-features that build on 0.1.1. Decisions: docs/model.md v4.
+## 0.1.3 (released 2026-11-29): easy to drive by hand
+#22 skin found automatically, #23 `python -m copuppet` opens a chat, #24 examples in help, #42 give Copilot
+markdown files to read, #43 create and edit markdown files after approval, #45/#31 copuppet's folder hidden and
+the brief redacted.
+
+## 0.1.4: a fresh user, rules and memory, safe by default
+A fresh user gets started without help, chats start with personal rules and memory, and the remaining red team 5
+fixes land. Decisions: docs/model.md v4, Rules and memory.
 - #46 `copuppet setup`: a guided skin for a fresh user (C5).
-- #45 Hide copuppet's own folder from Copilot and redact the session brief.
-- #22 Find the skin automatically and remember a default. (done)
-- #23 `copuppet chat`: talk to Copilot from the terminal (`python -m copuppet` alone opens it). (done)
-- #24 Examples in every help text. (done)
-- #42 Give Copilot markdown files to read, in parts. (done)
-- #43 Create and edit markdown files after approval. (done)
 - #25 Python facade: `copuppet.ask`, `copuppet.chat`, `copuppet.drive`.
 - #26 `ask` through Session, Ledger and redaction; unusable replies raise.
 - #27 Account proof: expected account text and a host pin.
 - #28 Skin schema limits and the skin hash in the ledger.
 - #29 Limits keyed by account kind and locale.
 - #30 Throttle and challenge wording beyond English.
-- #31 Redact the task goal in the brief.
 - #19 Surfaces without a temporary chat: skin capability plus a per-run opt-in.
 - #6 Record real runs as replay fixtures. #7 Resume a stopped drive. #8 The real recall ceiling.
   #9 Other display modes. #10 Progress and cancel over MCP.
-
-## 0.1.4: rules and memory
-Personal rules and memory every Copilot chat starts with (docs/model.md, Rules and memory).
 - #47 Personal rules (`~/.copuppet/AGENTS.md`) and Always memory in every chat (`/rules`, `/remember`, `/memory`).
 - #48 `remember` proposals (queued, capped, linted) and `recall` by topic (confirmed).
 - #49 Project rules from the work folder's `AGENTS.md`: trust on first use, sent as data; never run its commands.

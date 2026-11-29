@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.1.3 (2026-11-29)
+
+Easy to drive by hand, and Copilot can read and edit your markdown files.
+
+- `python -m copuppet` alone opens a chat in the terminal: type, Copilot answers, through the safe session path
+  (memory checks, chat switching, ledger); `/file PATH`, `/new`, `/help`, `/quit`; reply text stripped of control,
+  escape and bidirectional characters (#23).
+- The skin is found automatically: `--skin`, `COPUPPET_SKIN`, a default set once with
+  `python -m copuppet config set skin DIR`, or the only skin under `~/.copuppet/skins/` (#22).
+- Every command's help ends with examples (#24).
+- Give Copilot a markdown or text file to read: `ask --file notes.md`, or `/file notes.md` in the chat; sent in
+  acknowledged parts under the measured prompt size, redacted (#42).
+- Let Copilot create or edit markdown and text files: `drive ... --allow-edits`; you approve the diff copuppet
+  renders from the result; exact search found exactly once; backup first; no overwrite (#43).
+- copuppet's own folder is hidden from Copilot and a work folder containing it is refused; the session brief and
+  goal are redacted (#45, #31).
+
 ## 0.1.2 (2026-11-29)
 
 First run on a managed PC (#18).
