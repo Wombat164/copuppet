@@ -142,13 +142,13 @@ def main(argv=None) -> int:
         return calibrate(a)
     if a.cmd in ("drive", "mcp"):
         return drive_or_serve(a)
+    if a.cmd == "ask":
+        return ask(None, a)                           # the runner resolves and loads the skin (#26)
     try:
         skin = load(a.skin)
     except SkinError as e:
         print(f"copuppet: {e}", file=sys.stderr)
         return 2
-    if a.cmd == "ask":
-        return ask(skin, a)
     names = [a.backend] if a.backend else sorted(skin.backends)
     worst = 0
     from .skin import resolve
@@ -182,39 +182,8 @@ def read_text_file(path: str, limit: int = 2_000_000) -> tuple[str, str]:
 
 
 def ask(skin, a) -> int:
-    import json
-    if a.file:
-        return ask_with_files(a)
-    if a.verbose:
-        skin.backends.setdefault(a.backend, {})["_verbose"] = True
-    if a.display:
-        skin.backends.setdefault(a.backend, {})["display"] = a.display
-    try:
-        backend = make(a.backend, skin)
-    except (BackendError, SkinError) as e:
-        print(f"copuppet: {e}", file=sys.stderr)
-        return 2
-    try:
-        r = backend.ask(a.prompt, timeout=a.timeout)
-    except BackendError as e:
-        print(f"copuppet: {e}", file=sys.stderr)
-        return 2
-    finally:
-        backend.close()
-    if a.json:
-        print(json.dumps({"text": r.text, "complete": r.complete, "backend": r.backend, "seconds": r.seconds,
-                          "type_s": r.type_s, "first_token_s": r.first_token_s, "gen_s": r.gen_s,
-                          "model_label": r.model_label, "code_blocks": r.code_blocks, "markers": r.markers,
-                          "notes": r.notes}, ensure_ascii=False))
-    else:
-        print(r.text)
-        for n in r.notes:
-            print(f"copuppet: {n}", file=sys.stderr)
-    return 0 if r.complete else 1
-
-
-def ask_with_files(a) -> int:
-    """ask --file: the files go into one session first, then the question, in the same chat (#42)."""
+    """One question on the safe path (#26): ledger, redaction, binding; an unusable reply exits 2 with the reason
+    and prints no text (P6); --file sends files first (#42)."""
     import json
     from .runner import RunConfig, Runner
     try:
@@ -224,19 +193,20 @@ def ask_with_files(a) -> int:
         print(f"copuppet: {e}", file=sys.stderr)
         return 2
     try:
-        s = runner.session(reset=True)
-        for name, text in files:
-            n = s.feed(name, text)
-            print(f"copuppet: sent {name} in {n} part(s)", file=sys.stderr)
-        r = s.turn(a.prompt)
+        r = runner.ask(a.prompt, timeout=a.timeout, files=files)
     except BackendError as e:
         print(f"copuppet: {e}", file=sys.stderr)
         return 2
     finally:
         runner.close()
+    for name, _ in files:
+        print(f"copuppet: {name} was sent first", file=sys.stderr)
     if a.json:
-        print(json.dumps({"text": r.text, "complete": r.complete, "bound": r.bound, "files": [n for n, _ in files],
-                          "notes": r.notes}, ensure_ascii=False))
+        print(json.dumps({"copilot_output": r.text, "complete": r.complete, "bound": r.bound,
+                          "suspect": getattr(r, "suspect", False), "seconds": r.seconds,
+                          "first_token_s": r.first_token_s, "model_label": r.model_label,
+                          "code_blocks": r.code_blocks, "files": [n for n, _ in files], "notes": r.notes},
+                         ensure_ascii=False))
     else:
         print(r.text)
     return 0
