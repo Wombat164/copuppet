@@ -7,6 +7,8 @@ Public engine: drive Microsoft Copilot from a deterministic Python harness, as a
   Those live in a private companion repository (decisions/, skins/); never name or link it here.
 - Hard constraint: runs as a normal user. No Microsoft Graph, no Copilot APIs, no admin rights, no licence or
   tenant setup, no browser download (Playwright uses the installed Edge, channel "msedge").
+- A fresh, non-technical user must be able to run everything in default settings (C5): zero-config first run,
+  safe defaults, plain explanations, no YAML or flags for the common path, optional tools never required.
 - Everything in this repository is Python (C1), and everything runs in user space (C2): pip --user or pipx,
   no admin, no services. Exception, documented and temporary: Playwright's bundled Node.js runtime, until the
   pure-Python pipe backend replaces it (docs/model.md v4).

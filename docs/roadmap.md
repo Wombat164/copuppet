@@ -18,9 +18,13 @@ Brought forward after a first install on a managed PC: #18 `python -m copuppet`,
 ## 0.1.3: easy to drive by hand, safe by default, real runs become tests
 First what a person needs (from driving copuppet by hand on a managed PC), then the red team 5 fixes, then the
 features that build on 0.1.1. Decisions: docs/model.md v4.
-- #22 Find the skin automatically and remember a default.
-- #23 `copuppet chat`: talk to Copilot from the terminal (`python -m copuppet` alone opens it).
-- #24 Examples in every help text.
+- #46 `copuppet setup`: a guided skin for a fresh user (C5).
+- #45 Hide copuppet's own folder from Copilot and redact the session brief.
+- #22 Find the skin automatically and remember a default. (done)
+- #23 `copuppet chat`: talk to Copilot from the terminal (`python -m copuppet` alone opens it). (done)
+- #24 Examples in every help text. (done)
+- #42 Give Copilot markdown files to read, in parts. (done)
+- #43 Create and edit markdown files after approval. (done)
 - #25 Python facade: `copuppet.ask`, `copuppet.chat`, `copuppet.drive`.
 - #26 `ask` through Session, Ledger and redaction; unusable replies raise.
 - #27 Account proof: expected account text and a host pin.
@@ -31,6 +35,12 @@ features that build on 0.1.1. Decisions: docs/model.md v4.
 - #19 Surfaces without a temporary chat: skin capability plus a per-run opt-in.
 - #6 Record real runs as replay fixtures. #7 Resume a stopped drive. #8 The real recall ceiling.
   #9 Other display modes. #10 Progress and cancel over MCP.
+
+## 0.1.4: rules and memory
+Personal rules and memory every Copilot chat starts with (docs/model.md, Rules and memory).
+- #47 Personal rules and Always memory in every chat (`/rules`, `/remember`, `/memory`).
+- #48 `remember` proposals (queued, capped, linted) and `recall` by topic (confirmed).
+- #49 Project rules: trust on first use, sent as data.
 
 ## 0.2.0: Python end to end
 - #32 An own Edge backend over a CDP pipe, standard library only, replacing Playwright and its bundled Node.js;
