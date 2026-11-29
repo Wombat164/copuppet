@@ -51,13 +51,29 @@ def validate_catalog(catalog: dict) -> None:
             raise ValueError(f"action {name}: required args {missing} are not declared")
 
 
-def parse_action(reply, nonce: str, catalog: dict) -> Action:
+def _no_duplicates(pairs):
+    keys = [k for k, _ in pairs]
+    dup = sorted({k for k in keys if keys.count(k) > 1})
+    if dup:
+        raise ValueError(f"duplicate keys {dup}")
+    return dict(pairs)
+
+
+def _no_constants(name):
+    raise ValueError(f"{name} is not allowed in strict JSON")
+
+
+def parse_action(reply, nonce: str, catalog: dict, *, step_id: str | None = None) -> Action:
     if not reply.complete:
         raise ProtocolError("reply-incomplete", "the reply did not finish; nothing is executed")
     if len(reply.code_blocks) != 1:
         raise ProtocolError("one-code-block", f"expected exactly one code block, got {len(reply.code_blocks)}")
+    if getattr(reply, "suspect", False):
+        raise ProtocolError("suspect-reply", "answered by a chat that failed a recall check; nothing is executed")
+    if not getattr(reply, "bound", True):
+        raise ProtocolError("unbound-reply", "the reply could not be bound to this turn (I11)")
     try:
-        obj = json.loads(reply.code_blocks[0])
+        obj = json.loads(reply.code_blocks[0], object_pairs_hook=_no_duplicates, parse_constant=_no_constants)
     except ValueError as e:
         raise ProtocolError("strict-json", str(e)) from None
     if not isinstance(obj, dict):
@@ -84,17 +100,21 @@ def parse_action(reply, nonce: str, catalog: dict) -> Action:
             raise ProtocolError("arg-type", f"{name}.{arg} must be {allowed[arg]}")
         if not isinstance(value, want):
             raise ProtocolError("arg-type", f"{name}.{arg} must be {allowed[arg]}")
-    step_id = obj.get("step_id")
-    if not isinstance(step_id, str) or not step_id:
+    got = obj.get("step_id")
+    if step_id is not None:                       # P1: Python issues step ids; Copilot echoes them
+        if got != step_id:
+            raise ProtocolError("step-id", f"step_id must be {step_id!r}")
+    elif not isinstance(got, str) or not got:
         raise ProtocolError("step-id", "step_id must be a non-empty string")
-    return Action(name=name, args=args, step_id=step_id, nonce=nonce, why=str(obj.get("why", ""))[:500],
+    return Action(name=name, args=args, step_id=step_id or got, nonce=nonce, why=str(obj.get("why", ""))[:500],
                   effect=spec["effect"], raw=obj)
 
 
-def contract_text(nonce: str, catalog: dict) -> str:
+def contract_text(nonce: str, catalog: dict, step_id: str | None = None) -> str:
     """The output contract as Copilot sees it, built from the catalog (so prompt and validator cannot drift)."""
     lines = ["Reply with exactly one JSON code block and nothing else that matters. The JSON object has:",
-             f'  "nonce": "{nonce}" (copy it exactly), "step_id": a new short id, "action": one of the actions below,',
+             f'  "nonce": "{nonce}" (copy it exactly), "step_id": '
+             + (f'"{step_id}" (copy it exactly)' if step_id else "a new short id") + ', "action": one of the actions below,',
              '  "args": an object with that action\'s arguments, "why": one short sentence.',
              "Actions:"]
     for name, spec in catalog.items():

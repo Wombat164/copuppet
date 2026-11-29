@@ -39,9 +39,13 @@ Before submitting, every existing reply node AND every existing user-message nod
 - **Resubmit (I10)** only when there is proof that nothing was sent: no new user-message node and no new reply node
   by `start_timeout`. An empty editor alone is not proof (it is also what a successful submit looks like).
 - **First token** = busy marker appears, or a new unmarked reply node appears.
-- **Bound reply (I11)**: exactly one new unmarked reply node; busy was seen and is now gone (or the scoped `done`
-  marker of that node is visible); its text is stable for `settle_seconds`; the marked nodes are still marked and
-  their count unchanged. Otherwise the reply is not bound and P6 applies.
+- **Bound reply (I11)**: exactly one new reply node, placed after THIS turn's user-message node in document order;
+  busy was seen and is now gone (or the scoped `done` marker of that node is visible); its text is stable for
+  `settle_seconds`. Otherwise the reply is not bound and P6 applies.
+- **Earlier nodes may change** (live): Copilot re-renders an earlier reply as an identical, unmarked copy (matched by
+  normalised text, not counted as new) and drops the oldest replies from the DOM as the chat grows (virtualised:
+  noted, not a failure, because a vanished node cannot pose as new). Requiring "all marked nodes intact" caused a
+  false rotation after every recall check.
 - `done` is scoped to the new reply node, never page-global.
 
 ## Entities
@@ -96,10 +100,11 @@ I8 exactly one new reply node per turn (identity marks, not counts). I9 model la
 Temporary chat is an `aria-pressed` toggle; Shift+Enter newline; zero-width characters at line ends; the editor
 re-renders after a chat switch (keystrokes within ~1-2 s lost; a marked node stable for 1 s is ready); code blocks
 are a "Code Preview" component with a "Code editor" textbox (read with inner_text); reply counts flicker while a
-placeholder is swapped (identity marks needed); headless with SSO works; a plain turn ~4.7 s, a turn with a recall
-check ~15 s; "Reply OK." triggered an email draft.
+placeholder is swapped (identity marks needed); earlier replies are re-rendered or virtualised away as the chat grows;
+user messages are `data-testid=chatQuestion` nodes; headless with SSO works; a plain turn ~4.6 s, a turn with a merged
+recall check ~9 s (two-prompt checks were ~15 s); "Reply OK." triggered an email draft (briefs now ask for a token).
 
-## Build next (red team 2, in order)
+## Build next (red team 2, in order; items 1-5 built 2026-11-29)
 1. Reply binding I10, I11: mark user messages too; precondition "not busy"; scoped `done`; busy seen then gone;
    marked-node check at the end; read-back line count.
 2. Session: incomplete or unbound means rotate and retry once, else stop; suspect taint after a failed recall;

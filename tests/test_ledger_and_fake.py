@@ -37,8 +37,9 @@ def test_prompt_text_kept_only_when_allowed(tmp_path):
 
 def test_executed_supports_at_most_once(tmp_path):
     led = Ledger(tmp_path / "x.jsonl")
-    led.append("intent", step_id="s1")
     assert not led.executed("s1")
+    led.append("intent", step_id="s1")                # v3: executed from the intent on (I2)
+    assert led.executed("s1")
     led.append("result", step_id="s1")
     assert led.executed("s1")
 
@@ -55,3 +56,22 @@ def test_fake_backend_enforces_the_same_preconditions():
     fb.model_label, fb.temporary = "Auto", False
     with pytest.raises(BackendError, match="temporary"):
         fb.new_chat()
+
+
+def test_intent_counts_as_executed_after_a_crash(tmp_path):
+    led = Ledger(tmp_path / "c.jsonl")
+    led.append("intent", step_id="s9")                 # crash before the result
+    assert Ledger(tmp_path / "c.jsonl").executed("s9")  # never re-executed after restart (I2)
+
+
+def test_torn_last_line_is_set_aside(tmp_path):
+    p = tmp_path / "t.jsonl"
+    led = Ledger(p)
+    led.append("a")
+    led.append("b")
+    with p.open("a", encoding="utf-8") as fh:
+        fh.write('{"seq": 3, "kind": "c", "dat')       # crash mid-write
+    again = Ledger(p)
+    assert again.torn_tail.startswith('{"seq": 3') and again.verify() == 2
+    again.append("c")
+    assert again.verify() == 3

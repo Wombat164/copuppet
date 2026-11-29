@@ -22,6 +22,10 @@ LOGIN_HOSTS = ("login.live.com", "login.microsoftonline.com", "login.microsoft.c
 LOCK_NAME = "copuppet.lock"
 
 
+class ChallengeError(BackendError):
+    """A challenge or throttle marker: stop; no display fallback, no retry (I12)."""
+
+
 def mark_clean_exit(profile: Path) -> None:
     """Prevent Edge's 'Restore pages' bubble (browser UI, unclickable from Playwright) after an unclean exit."""
     pref = profile / "Default" / "Preferences"
@@ -89,6 +93,7 @@ class EdgeBackend:
         self._lock = None
         self._chat_seq = 0
         self.notes: list[str] = []
+        self.chat_notes: list[str] = []          # notes from new_chat, carried into the next send's Reply
         self.verbose = bool(config.get("_verbose"))
 
     def log(self, msg: str) -> None:
@@ -238,6 +243,9 @@ class EdgeBackend:
                 self.log(msg)
         while time.time() < deadline:
             self._dismiss_modals()
+            if self._visible("challenge_marker"):
+                raise ChallengeError("a challenge or throttle marker is visible; stopping, never retrying through "
+                                     "it (I12)")
             if self._visible("input") and self._visible("signed_in"):
                 once("ready", f"signed in, prompt box visible ({self.page.url[:60]})")
                 return
@@ -258,7 +266,10 @@ class EdgeBackend:
         if modal:
             raise BackendError(f"a page modal blocks the chat ('{modal}'); next: add an edge.dismiss rule to the skin")
         if self._signin_button_visible() or any(h in self._host() for h in LOGIN_HOSTS):
-            raise BackendError("not signed in; next: sign in once in the copuppet Edge window (or enable "
+            if self.mode_used != "visible":
+                raise BackendError(f"not signed in ({self.mode_used}: single sign-on did not complete); next: run "
+                                   "once with --display visible and sign in by hand")
+            raise BackendError("not signed in; next: sign in in the copuppet Edge window (or enable "
                                "edge.signin.click_button in the skin)")
         raise BackendError("no signed-in prompt box appeared; next: re-run tools/discover_edge.py --states")
 
@@ -272,6 +283,8 @@ class EdgeBackend:
                 self.page.goto(self.config["url"], wait_until="domcontentloaded")
                 self._wait_usable(self.reply_timeout if self.mode_used == "visible" else 45)
                 break
+            except ChallengeError:
+                raise                                   # I12: a challenge is not a display problem
             except BackendError as e:
                 rest = self._fallback_modes()
                 if not rest:
@@ -297,6 +310,7 @@ class EdgeBackend:
         self._chat_seq += 1
         p = self.probe()
         self.log(f"new {'temporary ' if temporary else ''}chat #{self._chat_seq} (model '{p.model_label}')")
+        self.chat_notes = list(self.notes)
         return ChatHandle(chat_id=self._chat_seq, started_at=time.time(), temporary=temporary,
                           model_label=p.model_label)
 
@@ -306,6 +320,13 @@ class EdgeBackend:
             raise BackendError("signed out mid-run; next: sign in in the copuppet Edge window, then rerun")
         if chat.temporary and not p.temporary:
             raise BackendError("the chat is no longer temporary; refusing to send (fail closed)")
+        if not p.model_label:
+            raise BackendError("the model label is unknown (empty); refusing to send (I9)")
+        deadline = time.time() + 10
+        while self._visible("busy") and time.time() < deadline:     # I11: never send while an answer is running
+            time.sleep(0.3)
+        if self._visible("busy"):
+            raise BackendError("an earlier answer is still running; refusing to send into it (I11)")
         if p.model_label != chat.model_label:
             raise BackendError(f"the model changed under the chat ('{chat.model_label}' -> '{p.model_label}'); "
                                "next: start a new chat and recalibrate (I9)")
@@ -399,13 +420,58 @@ class EdgeBackend:
             out.append(ZERO_WIDTH.sub("", part.inner_text() if part.count() else "").strip("\n"))
         return out
 
+    def _mark_seen(self, mark: str) -> list:
+        """Give every existing reply and user-message node its own id mark; returns [id, text] of the reply nodes
+        that held text (I11)."""
+        sels = [self.sel["reply"]] + ([self.sel["user_message"]] if self.sel.get("user_message") else [])
+        return self.page.evaluate(
+            """([sels, replySel, m]) => {
+                let i = 0;
+                sels.forEach(s => document.querySelectorAll(s).forEach(e => e.setAttribute('data-copuppet-seen', m + '-' + (i++))));
+                const norm = (s) => (s || '').replace(/[\\u200b\\u200c\\u200d\\u2060\\ufeff]/g, '').replace(/\\s+/g, ' ').trim();
+                return [...document.querySelectorAll(replySel)]
+                    .map(e => [e.getAttribute('data-copuppet-seen'), norm(e.innerText)])
+                    .filter(x => x[1].length > 0);
+            }""", [sels, self.sel["reply"], mark])
+
+    def _bind(self, kept: list) -> dict:
+        """I11 binding after the answer, from live behaviour: Copilot re-renders earlier reply nodes (an identical,
+        unmarked copy replaces one) and drops the oldest from the DOM as the chat grows (virtualisation). So:
+        - a missing marked node with an identical unmarked copy is a re-render (the copy is not new);
+        - a missing marked node without a copy is virtualised away (noted, not a failure: it cannot pose as new);
+        - a node that is NEW must come after this turn's own user message in document order;
+        Bound means exactly one new node, after this turn's user message (when user messages are known)."""
+        return self.page.evaluate(
+            """([replySel, userSel, kept]) => {
+                const norm = (s) => (s || '').replace(/[\\u200b\\u200c\\u200d\\u2060\\ufeff]/g, '').replace(/\\s+/g, ' ').trim();
+                document.querySelectorAll('[data-copuppet-fresh]').forEach(e => e.removeAttribute('data-copuppet-fresh'));
+                const unmarked = [...document.querySelectorAll(replySel)].filter(e => !e.hasAttribute('data-copuppet-seen'))
+                                    .map(e => ({el: e, text: norm(e.innerText), used: false}));
+                const missing = kept.filter(([id]) => !document.querySelector(`[data-copuppet-seen='${id}']`));
+                let copies = 0;
+                for (const [, text] of missing) {
+                    const copy = unmarked.find(u => !u.used && u.text === text);
+                    if (copy) { copy.used = true; copies++; }
+                }
+                let anchor = null;
+                if (userSel) {
+                    const mine = [...document.querySelectorAll(userSel)].filter(e => !e.hasAttribute('data-copuppet-seen'));
+                    anchor = mine.length ? mine[mine.length - 1] : null;
+                }
+                const after = (el) => !anchor || (anchor.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING);
+                const candidates = unmarked.filter(u => !u.used);
+                const fresh = candidates.filter(u => after(u.el));
+                fresh.forEach((u, i) => u.el.setAttribute('data-copuppet-fresh', String(i)));
+                return {missing: missing.length, copies, virtualised: missing.length - copies,
+                        fresh: fresh.length, before_anchor: candidates.length - fresh.length,
+                        anchored: !!anchor || !userSel};
+            }""", [self.sel["reply"], self.sel.get("user_message", ""), kept])
+
     def send(self, chat: ChatHandle, prompt: str, *, timeout: float | None = None) -> Reply:
         timeout = timeout or self.reply_timeout
-        self.notes = []
-        before = self._assert_preconditions(chat)
-        box = first_visible(self.page.locator(self.sel["input"]))
-        if box is None:
-            raise BackendError("the prompt box is gone; next: re-run tools/discover_edge.py")
+        self.notes = list(self.chat_notes)
+        self.chat_notes = []
+        self._assert_preconditions(chat)
         t_type = time.time()
         accepted, method = self._enter_text(prompt)
         type_s = time.time() - t_type
@@ -417,30 +483,29 @@ class EdgeBackend:
             raise BackendError(f"the editor holds {len(accepted)} characters where {len(want)} were typed; first "
                                f"difference at {i}: typed {want[max(0, i - 15):i + 15]!r}, editor has "
                                f"{accepted[max(0, i - 15):i + 15]!r}; not submitting")
-        # identity, not counts: the reply count flickers while Copilot swaps a placeholder for the answer, so a
-        # count taken at the wrong moment is off by one. Mark every existing reply as seen; the answer is the
-        # reply without the mark.
-        seen_mark = f"cp{int(time.time() * 1000)}"
-        self.page.evaluate("([sel, m]) => document.querySelectorAll(sel).forEach(e => e.setAttribute('data-copuppet-seen', m))",
-                           [self.sel["reply"], seen_mark])
+        # reply binding (model v3, I10/I11): identity marks on every existing reply and user message
+        mark = f"cp{int(time.time() * 1000)}"
+        kept = self._mark_seen(mark)
         fresh_sel = f"{self.sel['reply']}:not([data-copuppet-seen])"
-        first_token, t_sent = None, time.time()
+        user_sel = f"{self.sel['user_message']}:not([data-copuppet-seen])" if self.sel.get("user_message") else ""
+        first_token, t_sent, busy_seen = None, time.time(), False
         for attempt in (1, 2):
             self.page.keyboard.press("Enter")
             t_sent = time.time()
             self.log(f"prompt submitted ({len(prompt)} chars, entered in {type_s:.1f}s, attempt {attempt})")
             while time.time() - t_sent < self.start_timeout:
-                if self._visible("busy") or self.page.locator(fresh_sel).count() > 0:
+                busy = self._visible("busy")
+                busy_seen = busy_seen or busy
+                if busy or self.page.locator(fresh_sel).count() > 0:
                     first_token = time.time()
                     break
-                if time.time() - t_sent > 2.0 and not self._editor_text() and attempt == 1:
-                    break                                   # editor emptied, nothing started: input was dropped
                 time.sleep(0.2)
             if first_token is not None:
                 break
-            if attempt == 1 and self.page.locator(fresh_sel).count() == 0:
-                # provably not sent (no answer, no new reply): enter the text again once and resubmit
-                self.notes.append("input was dropped by an editor re-render; re-entered and resubmitted once")
+            # I10: resubmit only with proof that nothing was sent (no new user message, no new reply)
+            sent_evidence = (self.page.locator(user_sel).count() > 0) if user_sel else True
+            if attempt == 1 and not sent_evidence and self.page.locator(fresh_sel).count() == 0:
+                self.notes.append("nothing was sent (no new user message); re-entered and resubmitted once")
                 self._wait_editor_stable()
                 accepted, _ = self._enter_text(prompt)
                 if accepted != want:
@@ -448,40 +513,53 @@ class EdgeBackend:
                 continue
             break
         if first_token is None:
-            raise BackendError("the prompt was not submitted (no answer started); next: re-run tools/discover_edge.py "
-                               "--probe")
+            raise BackendError("no answer started after submitting; next: re-run tools/discover_edge.py --probe")
         complete, last_text, stable_since = False, None, None
+        done_sel = f"{fresh_sel} {self.sel['done']}" if self.sel.get("done") else ""
         while time.time() - t_sent < timeout:
             self._dismiss_modals()
+            busy = self._visible("busy")
+            busy_seen = busy_seen or busy
             fresh = self.page.locator(fresh_sel)
-            if not self._visible("busy") and fresh.count() > 0:
-                if self._visible("done"):
-                    complete = True
+            if not busy and fresh.count() > 0:
+                if done_sel and first_visible(self.page.locator(done_sel)) is not None:
+                    complete = True                                  # done marker scoped to the new reply
                     break
                 current = normalise(fresh.nth(fresh.count() - 1).inner_text())
-                if current and current == last_text:
+                if current and current == last_text and busy_seen:
                     if time.time() - stable_since >= self.settle:
                         complete = True
                         break
-                else:
+                elif current != last_text:
                     last_text, stable_since = current, time.time()
             else:
                 last_text, stable_since = None, None
             time.sleep(0.3)
         t_done = time.time()
         after = self.probe()
-        fresh = self.page.locator(fresh_sel)
-        count_ok = fresh.count() == 1                            # I8: exactly one new reply
-        if not count_ok:
-            self.notes.append(f"{fresh.count()} new replies after this turn, expected exactly 1 (I8)")
-        last = fresh.nth(fresh.count() - 1) if fresh.count() else None
-        text = last.inner_text().strip() if last is not None else ""
+        b = self._bind(kept)
+        bound = b["fresh"] == 1 and b["before_anchor"] == 0 and b["anchored"]   # I8 + I11
+        if b["copies"]:
+            self.notes.append(f"{b['copies']} earlier reply node(s) re-rendered as identical copies")
+        if b["virtualised"]:
+            self.notes.append(f"{b['virtualised']} old reply node(s) left the page (virtualised)")
+        if not b["anchored"]:
+            self.notes.append("this turn's user message was not found; the reply cannot be anchored (I11)")
+        if b["before_anchor"]:
+            self.notes.append(f"{b['before_anchor']} unexplained new node(s) before this turn's message (I11)")
+        if b["fresh"] != 1:
+            self.notes.append(f"{b['fresh']} new replies after this turn's message, expected exactly 1 (I8)")
+        if not busy_seen:
+            self.notes.append("the busy marker was never seen")
+        new_nodes = self.page.locator(f"{self.sel['reply']}[data-copuppet-fresh]")
+        last = new_nodes.nth(new_nodes.count() - 1) if new_nodes.count() else None
+        text = ZERO_WIDTH.sub("", last.inner_text()).strip() if last is not None else ""
         code = self._code_blocks(last)
         if not complete:
             self.notes.append(f"stopped waiting after {timeout:g}s; the reply may be partial")
-        self.log(("reply complete" if complete else "reply incomplete") +
+        self.log(("reply complete" if complete else "reply incomplete") + ("" if bound else ", UNBOUND") +
                  f" (first token {first_token - t_sent:.1f}s, generation {t_done - first_token:.1f}s)")
-        return Reply(text=text, backend=self.name, complete=complete and bool(text) and count_ok,
+        return Reply(text=text, backend=self.name, complete=complete and bool(text), bound=bound,
                      seconds=round(t_done - t_type, 2), notes=list(self.notes), code_blocks=code,
                      prompt_chars_accepted=len(accepted), type_s=round(type_s, 2),
                      first_token_s=round(first_token - t_sent, 2), gen_s=round(t_done - first_token, 2),

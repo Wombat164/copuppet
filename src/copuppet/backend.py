@@ -40,6 +40,8 @@ class Reply:
     gen_s: float = 0.0
     markers: list[str] = field(default_factory=list)
     model_label: str = ""
+    bound: bool = True          # I11: exactly this turn's reply (identity marks intact)
+    suspect: bool = False       # answered since the last passed recall check, which then failed
 
 
 class BackendError(RuntimeError):
