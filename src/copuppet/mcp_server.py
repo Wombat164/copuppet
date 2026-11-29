@@ -36,8 +36,8 @@ def _reply_dict(r) -> dict:
 
 
 def build(cfg: RunConfig):
-    from pydantic import BaseModel
     from mcp.server.mcpserver import Context, MCPServer
+    from pydantic import BaseModel
 
     runner = Runner(cfg)
     worker = concurrent.futures.ThreadPoolExecutor(max_workers=1, thread_name_prefix="copuppet")

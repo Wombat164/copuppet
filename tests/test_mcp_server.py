@@ -8,12 +8,12 @@ import pytest
 
 mcp = pytest.importorskip("mcp")
 
-from copuppet import runner as runner_mod          # noqa: E402
-from copuppet.fake import FakeBackend              # noqa: E402
-from copuppet.mcp_server import build              # noqa: E402
-from copuppet.runner import RunConfig              # noqa: E402
+from test_driver import planner
 
-from test_driver import planner                    # noqa: E402
+from copuppet import runner as runner_mod
+from copuppet.fake import FakeBackend
+from copuppet.mcp_server import build
+from copuppet.runner import RunConfig
 
 
 @pytest.fixture

@@ -29,6 +29,11 @@ copuppet mcp --root DIR --skin DIR                                     # the sam
   call cannot change them. Writes are offered to the client as a confirmation question and declined when the
   client cannot ask one.
 
+Before relying on long sessions, measure your own Copilot: `copuppet calibrate --skin DIR` sends at most 45
+paced prompts and records the longest prompt the editor accepts and how far back a chat still remembers. After
+three runs for the same model and display, sessions use the smallest measured values instead of the cautious
+defaults. It stops at once on any captcha, throttle or limit notice.
+
 What `drive` will not do: leave the work folder (links, junctions, alternate data streams, network and device
 paths are refused), read `.env` files, keys or credentials (they are not even listed), write code or scripts, or
 send secrets it finds in files (they are redacted before anything leaves the machine). Every step is recorded in

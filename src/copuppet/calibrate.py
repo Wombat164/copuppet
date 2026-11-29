@@ -29,8 +29,7 @@ from .backend import BackendError
 STORE = Path.home() / ".copuppet" / "limits.yaml"
 THROTTLE = re.compile(r"(?i)(too many (requests|messages)|try again later|reached (the|your) (daily |message )?limit|"
                       r"slow down|unusual activity|verify (that )?you are (a )?human)")
-WORDS = ("ledger amount invoice north river column status pending review folder branch archive meter client "
-         "record field window value report export label budget sample margin vendor ticket batch").split()
+WORDS = ["ledger", "amount", "invoice", "north", "river", "column", "status", "pending", "review", "folder", "branch", "archive", "meter", "client", "record", "field", "window", "value", "report", "export", "label", "budget", "sample", "margin", "vendor", "ticket", "batch"]
 PROBE_SIZES = (2000, 6000, 12000, 20000, 32000)
 
 
