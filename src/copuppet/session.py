@@ -113,7 +113,8 @@ class Session:
         self.ledger.append("chat", chat_id=handle.chat_id, reason=reason, model_label=handle.model_label)
         planted = [self._new_canary() for _ in range(max(self.limits.canaries_per_chat, 1))]
         ack = f"ACK-{tokens.hex_token(3).upper()}"
-        opening = self.brief()
+        from .policy import redact_text
+        opening = redact_text(self.brief())            # #45/#31: the brief (goal, notes, rules) is redacted
         if len(opening) > 0.25 * self.limits.recall_chars:
             raise SessionStop(f"the hand-over brief is {len(opening)} characters, more than 25% of the recall budget "
                               f"({int(0.25 * self.limits.recall_chars)}); the task state is too large (I5)")
