@@ -44,6 +44,27 @@ paced prompts and records the longest prompt the editor accepts and how far back
 three runs for the same model and display, sessions use the smallest measured values instead of the cautious
 defaults. It stops at once on any captcha, throttle or limit notice.
 
+Give Copilot a document to read, then ask about it:
+
+```
+python -m copuppet ask "What changed in the backup schedule?" --file notes.md
+python -m copuppet                 # in the chat: /file notes.md, then ask your question
+```
+
+The file goes in numbered parts under the measured prompt size, with secrets redacted; a file larger than one
+chat can hold is refused with a pointer to `drive`, where Copilot reads files page by page itself.
+
+Let Copilot create or edit markdown and text files, each change approved by you:
+
+```
+python -m copuppet drive "Fix the typos in guide.md" --root C:\work\docs --allow-edits
+```
+
+You approve the diff copuppet renders from the result (invisible characters shown), never Copilot's own text;
+an edit needs the exact existing text, found exactly once; new files never overwrite; the original is backed up
+under `~/.copuppet/backups` first. Only `.md` and `.txt` in the work folder; agent instruction files such as
+`AGENTS.md` carry a warning in the approval.
+
 What `drive` will not do: leave the work folder (links, junctions, alternate data streams, network and device
 paths are refused), read `.env` files, keys or credentials (they are not even listed), write code or scripts, or
 send secrets it finds in files (they are redacted before anything leaves the machine). Every step is recorded in
