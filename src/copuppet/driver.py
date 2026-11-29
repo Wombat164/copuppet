@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 
 from . import actions as A
 from .protocol import ProtocolError, contract_text, new_nonce, parse_action
-from .session import SessionStop
+from .backend import BackendError
 
 
 def _paths(args_json: str) -> str:
@@ -114,7 +114,7 @@ class Driver:
             try:
                 prompt = self.policy.charge(self._step_prompt(nonce, step_id, observation))
                 reply = self.session.turn(prompt)
-            except (SessionStop, PermissionError) as e:            # end the task on the record, then report
+            except (BackendError, PermissionError) as e:           # incl. SessionStop: end the task on the record
                 return self._end("stopped", n - 1, str(e)[:300])
             try:
                 action = parse_action(reply, nonce, self.catalog, step_id=step_id)

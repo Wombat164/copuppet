@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import dataclasses
 import re
-import secrets
+from . import tokens
 import statistics
 from dataclasses import dataclass, field
 
@@ -81,7 +81,7 @@ class Session:
     # ---------- canaries ----------
     def _new_canary(self) -> dict:
         while True:
-            tok = f"CANARY-{secrets.token_hex(3).upper()}"
+            tok = f"CANARY-{tokens.hex_token(3).upper()}"
             if tok not in self._all_tokens:
                 self._all_tokens.add(tok)
                 break
@@ -111,7 +111,7 @@ class Session:
         self.chat = ChatState(handle=handle)
         self.ledger.append("chat", chat_id=handle.chat_id, reason=reason, model_label=handle.model_label)
         planted = [self._new_canary() for _ in range(max(self.limits.canaries_per_chat, 1))]
-        ack = f"ACK-{secrets.token_hex(3).upper()}"
+        ack = f"ACK-{tokens.hex_token(3).upper()}"
         opening = self.brief()
         if len(opening) > 0.25 * self.limits.recall_chars:
             raise SessionStop(f"the hand-over brief is {len(opening)} characters, more than 25% of the recall budget "

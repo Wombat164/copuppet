@@ -8,7 +8,10 @@
 from __future__ import annotations
 
 import argparse
+import os
+import secrets
 import sys
+from pathlib import Path
 
 from . import __version__
 from .backend import BackendError
@@ -57,10 +60,12 @@ def main(argv=None) -> int:
     rn = rs.add_parser("next", help="print the oldest unanswered item; waits until one exists or the run ends")
     rn.add_argument("--dir", required=True)
     rn.add_argument("--wait", type=float, default=300)
+    rn.add_argument("--channel", choices=("copilot", "person"), help="only this channel (one stand-in per role)")
     ra = rs.add_parser("answer", help="answer an item; the text comes from --file or stdin")
     ra.add_argument("--dir", required=True)
     ra.add_argument("--id", required=True)
     ra.add_argument("--file")
+    ra.add_argument("--meta", help='optional reply fields as JSON, e.g. {"bound": false, "markers": ["limit_marker"]}')
     k = sub.add_parser("calibrate", help="measure prompt length and recall depth (paced, budgeted)")
     k.add_argument("--budget", type=int, default=30, help="hard cap on prompts sent")
     k.add_argument("--skin")
@@ -127,26 +132,44 @@ def ask(skin, a) -> int:
 
 
 def relay_cmd(a) -> int:
+    import json
     import time
     from .relay import Relay, render
-    rl = Relay(a.dir)
+    try:
+        rl = Relay.attach(a.dir)
+    except BackendError as e:
+        if a.relay_cmd == "next":
+            print(f"nothing pending yet ({e}); run `relay next` again")
+            return 1
+        print(f"copuppet: {e}", file=sys.stderr)
+        return 2
     if a.relay_cmd == "answer":
-        text = open(a.file, encoding="utf-8").read() if a.file else sys.stdin.read()
         try:
-            print(f"answered {rl.answer(a.id, text)}")
-        except BackendError as e:
+            raw = Path(a.file).read_bytes() if a.file else sys.stdin.buffer.read()
+            text = raw.decode("utf-8-sig")
+            meta = json.loads(a.meta) if a.meta else None
+            if meta is not None and not isinstance(meta, dict):
+                raise BackendError("--meta must be a JSON object")
+            print(f"answered {rl.answer(a.id, text, meta)}")
+        except (BackendError, UnicodeDecodeError, ValueError, OSError) as e:
             print(f"copuppet: {e}", file=sys.stderr)
             return 2
         return 0
-    deadline = time.time() + a.wait
-    while time.time() < deadline:
-        items = rl.pending()
+    deadline = time.monotonic() + a.wait
+    while time.monotonic() < deadline:
+        items = rl.pending(a.channel)
         if items:
             print(render(items[0]))
             return 0
         if rl.ended():
             print(f"END: the run is over ({rl.ended()})")
             return 3
+        try:
+            fresh = Relay.attach(a.dir)                 # a new run may have started meanwhile
+            if fresh.run != rl.run:
+                rl = fresh
+        except BackendError:
+            pass
         time.sleep(0.3)
     print("nothing pending yet; run `relay next` again")
     return 1
@@ -181,6 +204,9 @@ def drive_or_serve(a) -> int:
     if a.backend == "relay" and not a.relay:
         print("copuppet: --backend relay needs --relay DIR", file=sys.stderr)
         return 2
+    if a.person == "relay" and a.backend != "relay":
+        print("copuppet: --person relay is for development runs with --backend relay only", file=sys.stderr)
+        return 2
     cfg = RunConfig(skin=a.skin, backend=a.backend, display=a.display, verbose=a.verbose, root=a.root,
                     allow_writes=a.allow_writes, keep_text=a.keep_text,
                     max_steps=getattr(a, "max_steps", 25))
@@ -211,8 +237,8 @@ def drive_or_serve(a) -> int:
     relay = None
     if a.backend == "relay":
         from .relay import Relay, person
-        runner.skin.backends.setdefault("relay", {})["dir"] = a.relay
-        relay = Relay(a.relay)
+        relay = Relay.start(a.relay, seed=int(os.environ.get("COPUPPET_SEED") or secrets.randbits(32)))
+        runner.skin.backends.setdefault("relay", {})["_relay"] = relay     # one writer: backend and person share it
         if a.person == "relay":
             confirm, ask = person(relay)
     res = None

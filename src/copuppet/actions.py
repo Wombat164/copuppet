@@ -97,7 +97,7 @@ def run(action, policy, *, plan: list, confirm, ask) -> dict:
         text = a["text"]
         digest = hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
         preview = text[:300] + ("..." if len(text) > 300 else "")
-        if not confirm(f"Copilot asks to write a NEW file {target} ({len(text)} characters, sha256 {digest}). "
+        if not confirm(f"Copilot asks to write a NEW file {target.relative_to(policy.output).as_posix()} in the output folder ({len(text)} characters, sha256 {digest}). "
                        f"Start of the text:\n{preview}\n"):
             return {"ok": False, "observation": "the person declined this write"}
         target.parent.mkdir(parents=True, exist_ok=True)

@@ -10,7 +10,7 @@ The catalog is plain data: {name: {"args": {arg: type_name}, "required": [...], 
 from __future__ import annotations
 
 import json
-import secrets
+from . import tokens
 from dataclasses import dataclass, field
 
 TYPES = {"str": str, "int": int, "float": (int, float), "bool": bool, "list": list, "dict": dict}
@@ -36,7 +36,7 @@ class Action:
 
 
 def new_nonce() -> str:
-    return secrets.token_hex(4)
+    return tokens.hex_token(4)
 
 
 def validate_catalog(catalog: dict) -> None:

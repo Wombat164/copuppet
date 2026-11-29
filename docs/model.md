@@ -100,6 +100,17 @@ never acted on (the step is asked again in the fresh chat).
 - Live 2026-11-29: a read-only drive on a test folder answered two questions correctly in 8 steps, one chat, no
   `.env` content or name sent; MCP over stdio answered a `copilot_ask` in 14.7 s including Edge start.
 
+## Relay and replay (development, built 2026-11-29)
+The relay backend replaces the browser with files so an outside stand-in (in development: a subagent) plays Copilot
+on one channel and the person on another, while the harness stays exactly the same. Red team 4 hardened it: a run
+folder per run; questions carry a random token their answer must echo (no pre-created or stale answers); ids are
+digits only; malformed answers are backend errors; a write approval must quote the content's sha256 prefix and a
+timeout declines; answers may carry `complete`, `bound`, `markers`, `model_label`, `first_token_s`, so P6, I9, I12
+and rotation triggers are testable through the relay. One token source (`tokens.py`, seeded per relay run and
+recorded in run.json) makes a finished run replayable prompt for prompt (`ReplayBackend`), with divergence
+reported at the exact character. Any backend error ends a drive with a `task-end` record. The relay cannot stop
+one stand-in from reading its own earlier items; a faithful memory test needs a fresh stand-in per chat.
+
 ## Invariants (each a test on the fake backend)
 I1 execute only when complete, bound, nonce match, exactly one code block. I2 at most once per step, keyed on intent.
 I3 prompt logged before send. I4 no canary token from an earlier chat or an asked one in a later prompt. I5 brief
