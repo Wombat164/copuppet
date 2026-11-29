@@ -99,3 +99,42 @@ VISIBLE_DIALOGS_JS = r"""
 def visible_dialogs(page) -> list:
     """Visible page modals, each with its role, label and the labels of its buttons (structure only)."""
     return page.evaluate(VISIBLE_DIALOGS_JS, DIALOG_SELECTOR)
+
+
+# ---------- notices (#3) ----------
+THROTTLE = re.compile(r"(?i)(too many (requests|messages)|try again later|reached (the|your) (daily |message )?limit|"
+                      r"slow down|unusual activity|verify (that )?you are (a )?human|are you a robot|captcha)")
+NOTICE_SELECTOR = "[role='alert'], [role='alertdialog'], [aria-live='assertive']"
+NOTICES_JS = r"""
+(sel) => [...document.querySelectorAll(sel)].filter(el => {
+    const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
+  }).map(el => ({
+    role: el.getAttribute('role') || ('live:' + (el.getAttribute('aria-live') || '')),
+    testid: el.getAttribute('data-testid') || '', aria_label: (el.getAttribute('aria-label') || '').slice(0, 80),
+    text: (el.innerText || '').trim().replace(/\s+/g, ' ').slice(0, 160),
+  })).filter(n => n.text || n.aria_label)
+"""
+
+
+def visible_notices(page) -> list:
+    """Visible alerts, alert dialogs and assertive live regions (where challenge and limit notices would appear)."""
+    return page.evaluate(NOTICES_JS, NOTICE_SELECTOR)
+
+
+def classify_notices(notices: list, seen: set, ignore=()) -> tuple[list, list]:
+    """(markers, notes) for a list of notices. Throttle or challenge wording becomes `challenge_marker` (fail closed:
+    the run stops); every notice not seen before becomes a note with its structure, so the skin can get a real
+    selector once one has been observed. `seen` is updated."""
+    markers, notes = [], []
+    for n in notices:
+        text = n.get("text") or n.get("aria_label") or ""
+        if THROTTLE.search(text) and "challenge_marker" not in markers:    # checked before `ignore`: never muted
+            markers.append("challenge_marker")
+        if any(s in text.lower() for s in ignore):                          # skin edge.notices_ignore
+            continue
+        key = (n.get("role"), n.get("testid"), text)
+        if key not in seen:
+            seen.add(key)
+            notes.append(f"page notice ({n.get('role')}{', testid ' + n['testid'] if n.get('testid') else ''}): "
+                         f"{text[:120]}")
+    return markers, notes

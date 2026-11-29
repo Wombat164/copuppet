@@ -25,11 +25,10 @@ from pathlib import Path
 import yaml
 
 from .backend import BackendError
+from .backends.edge_common import THROTTLE  # one throttle pattern for calibration and the backend
 
 STORE = Path.home() / ".copuppet" / "limits.yaml"
 METHOD = 2          # 2: prompt cap by doubling and bisection, recall filler at 80% of the cap
-THROTTLE = re.compile(r"(?i)(too many (requests|messages)|try again later|reached (the|your) (daily |message )?limit|"
-                      r"slow down|unusual activity|verify (that )?you are (a )?human)")
 WORDS = ["ledger", "amount", "invoice", "north", "river", "column", "status", "pending", "review", "folder", "branch", "archive", "meter", "client", "record", "field", "window", "value", "report", "export", "label", "budget", "sample", "margin", "vendor", "ticket", "batch"]
 
 

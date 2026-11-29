@@ -135,6 +135,7 @@ def ask(skin, a) -> int:
 def relay_cmd(a) -> int:
     import json
     import time
+
     from .relay import Relay, render
     try:
         rl = Relay.attach(a.dir)

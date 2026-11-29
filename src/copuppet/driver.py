@@ -13,8 +13,8 @@ import time
 from dataclasses import dataclass, field
 
 from . import actions as A
-from .protocol import ProtocolError, contract_text, new_nonce, parse_action
 from .backend import BackendError
+from .protocol import ProtocolError, contract_text, new_nonce, parse_action
 
 
 def _paths(args_json: str) -> str:
