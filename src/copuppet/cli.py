@@ -69,6 +69,8 @@ def ask(skin, a) -> int:
         backend.close()
     if a.json:
         print(json.dumps({"text": r.text, "complete": r.complete, "backend": r.backend, "seconds": r.seconds,
+                          "type_s": r.type_s, "first_token_s": r.first_token_s, "gen_s": r.gen_s,
+                          "model_label": r.model_label, "code_blocks": r.code_blocks, "markers": r.markers,
                           "notes": r.notes}, ensure_ascii=False))
     else:
         print(r.text)

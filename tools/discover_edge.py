@@ -269,6 +269,51 @@ def probe(page, out: Path, word="ready", wait_s=60):
     print(f"discover_edge: probe recorded to {f} (reply found: {bool(reply)})", flush=True)
 
 
+STATE_JS = r"""
+() => {
+  const pick = (el) => ({tag: el.tagName.toLowerCase(), role: el.getAttribute('role') || '',
+    aria_label: (el.getAttribute('aria-label') || '').slice(0, 80), aria_pressed: el.getAttribute('aria-pressed') || '',
+    aria_checked: el.getAttribute('aria-checked') || '', aria_selected: el.getAttribute('aria-selected') || '',
+    data_testid: el.getAttribute('data-testid') || '', id: el.id || '',
+    label: ((el.innerText || '').trim().replace(/\s+/g, ' ')).slice(0, 60)});
+  const vis = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
+  const out = [];
+  for (const el of document.querySelectorAll("button, [role='button'], [role='switch'], [role='banner'], [role='status'], [data-testid], h1, h2, [aria-pressed], [aria-checked]")) {
+    if (vis(el)) out.push(pick(el));
+  }
+  return {url: location.href.slice(0, 120), title: document.title.slice(0, 80), elements: out};
+}
+"""
+
+
+def states(page, out: Path, tmp_selector="button[aria-label='Temporary chat']"):
+    """Record what changes when temporary chat is switched on, and whether a second click switches it off."""
+    def snap():
+        return page.evaluate(STATE_JS)
+
+    def k(e):
+        return json.dumps(e, sort_keys=True)
+    base = snap()
+    result = {"base": base}
+    for step in ("first_click", "second_click"):
+        b = page.locator(tmp_selector)
+        vis = [b.nth(i) for i in range(b.count()) if b.nth(i).is_visible()]
+        if not vis:
+            result[step] = {"error": "temporary-chat button not visible"}
+            break
+        vis[0].click()
+        time.sleep(2.5)
+        s = snap()
+        before = {k(e) for e in (result.get("first_click", {}).get("state") or base)["elements"]}
+        after = {k(e) for e in s["elements"]}
+        result[step] = {"state": s, "url": s["url"],
+                        "appeared": [json.loads(x) for x in sorted(after - before)],
+                        "disappeared": [json.loads(x) for x in sorted(before - after)]}
+    f = out / "edge-states.json"
+    f.write_text(json.dumps(result, indent=1), encoding="utf-8")
+    print(f"discover_edge: states recorded to {f}", flush=True)
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--out", required=True)
@@ -282,6 +327,8 @@ def main(argv=None) -> int:
                     help="Playwright selector of that button (skin setting edge.signin.button)")
     ap.add_argument("--dismiss", action="append", default=[], metavar="WHEN=>CLICK",
                     help="dismiss rule (skin edge.dismiss): when selector WHEN is visible, click CLICK")
+    ap.add_argument("--states", action="store_true",
+                    help="record what changes when temporary chat is switched on and clicked again (no prompt sent)")
     ap.add_argument("--probe", action="store_true",
                     help="also send one harmless prompt in a temporary chat to find the send, busy and reply elements")
     a = ap.parse_args(argv)
@@ -323,6 +370,8 @@ def main(argv=None) -> int:
         f.write_text(json.dumps(data, indent=1), encoding="utf-8")
         n = sum(len(fr.get("elements", [])) for fr in frames)
         print(f"discover_edge: recorded {n} elements in {len(frames)} frame(s) to {f}", flush=True)
+        if a.states:
+            states(page, out)
         if a.probe:
             probe(page, out)
         ctx.close()

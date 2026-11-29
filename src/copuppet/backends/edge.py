@@ -1,21 +1,25 @@
 """Copilot in Microsoft Edge, via Playwright on the installed Edge (channel "msedge": no browser download) with a
-persistent profile, so the sign-in happens once (or through Windows single sign-on) and stays in the profile.
+persistent profile (sign-in once, or through Windows single sign-on).
 
-Everything page-specific comes from the skin: selectors (input, send, busy, done, reply, temporary_chat), the
-sign-in setting (signin.click_button, signin.button) and dismiss rules for page modals. The backend never types
-into a login form and never clicks a modal no rule names.
+Contract v2 (docs/model.md): probe(), new_chat(temporary), send(chat, prompt), ask(), close(). Fail closed: a send
+only happens when the page proves a temporary chat (when one was asked for), a signed-in session and the chat's
+model label. Everything page-specific comes from the skin.
 """
 from __future__ import annotations
 
 import json
+import os
+import re
+import sys
 import time
 from pathlib import Path
 
-from ..backend import BackendError, Reply
+from ..backend import BackendError, ChatHandle, Probe, Reply
 
 BROWSER_ARGS = ["--hide-crash-restore-bubble", "--no-first-run", "--no-default-browser-check"]
 DIALOG_SELECTOR = "[role='dialog'], [role='alertdialog'], [aria-modal='true']"
 LOGIN_HOSTS = ("login.live.com", "login.microsoftonline.com", "login.microsoft.com")
+LOCK_NAME = "copuppet.lock"
 
 
 def mark_clean_exit(profile: Path) -> None:
@@ -38,6 +42,31 @@ def first_visible(locator, limit: int = 10):
     return None
 
 
+ZERO_WIDTH = re.compile("[\u200b\u200c\u200d\u2060\ufeff]")
+
+
+def normalise(text: str) -> str:
+    """Whitespace collapsed and zero-width characters removed: the chat editor inserts U+200B U+200C at line ends."""
+    return re.sub(r"\s+", " ", ZERO_WIDTH.sub("", text or "")).strip()
+
+
+def _pid_alive(pid: int) -> bool:
+    if pid <= 0:
+        return False
+    try:
+        if os.name == "nt":
+            import ctypes
+            h = ctypes.windll.kernel32.OpenProcess(0x1000, False, pid)   # PROCESS_QUERY_LIMITED_INFORMATION
+            if not h:
+                return False
+            ctypes.windll.kernel32.CloseHandle(h)
+            return True
+        os.kill(pid, 0)
+        return True
+    except OSError:
+        return False
+
+
 class EdgeBackend:
     name = "edge"
 
@@ -46,17 +75,21 @@ class EdgeBackend:
         self.sel = config["selectors"]
         t = config.get("timeouts") or {}
         self.reply_timeout = float(t.get("reply_seconds", 120))
+        self.start_timeout = float(t.get("start_seconds", 15))
         self.settle = float(t.get("settle_seconds", 1.5))
+        self.rerender = float(t.get("rerender_seconds", 2.5))
         self.signin = config.get("signin") or {}
         self.dismiss = config.get("dismiss") or []
         self.profile = Path(str(config.get("profile_dir") or "~/.copuppet/edge-profile")).expanduser()
+        self.type_delay = int(config.get("type_delay_ms", 5))
         self._pw = self._ctx = self.page = None
+        self._lock = None
+        self._chat_seq = 0
         self.notes: list[str] = []
         self.verbose = bool(config.get("_verbose"))
 
     def log(self, msg: str) -> None:
         if self.verbose:
-            import sys
             print(f"copuppet[edge] {time.strftime('%H:%M:%S')} {msg}", file=sys.stderr, flush=True)
 
     # ---------- readiness ----------
@@ -68,26 +101,40 @@ class EdgeBackend:
             problems.append('Playwright is not installed; next: pip install --user "copuppet[edge]"')
         if any(str(v).startswith(("TODO", "REPLACE")) for v in self.sel.values()):
             problems.append("the skin's edge selectors are placeholders; next: run tools/discover_edge.py")
+        missing = [k for k in ("temporary_on", "signed_in") if not self.sel.get(k)]
+        if missing:
+            problems.append(f"the skin has no {missing} selector(s), so the page state cannot be proven (fail closed); "
+                            "next: run tools/discover_edge.py --states")
         return problems
 
-    # ---------- browser lifecycle ----------
+    # ---------- lock + browser lifecycle ----------
+    def _acquire_lock(self) -> None:
+        self.profile.mkdir(parents=True, exist_ok=True)
+        lock = self.profile / LOCK_NAME
+        try:
+            holder = int(lock.read_text(encoding="utf-8").strip() or 0)
+        except (OSError, ValueError):
+            holder = 0
+        if holder and holder != os.getpid() and _pid_alive(holder):
+            raise BackendError(f"another copuppet run (pid {holder}) is using {self.profile}; next: wait for it or "
+                               "stop it")
+        lock.write_text(str(os.getpid()), encoding="utf-8")
+        self._lock = lock
+
     def _open(self) -> None:
         if self.page is not None:
             return
         problems = self.ready()
         if problems:
             raise BackendError("; ".join(problems))
+        self._acquire_lock()
         from playwright.sync_api import sync_playwright
-        self.profile.mkdir(parents=True, exist_ok=True)
         mark_clean_exit(self.profile)
         self._pw = sync_playwright().start()
         self._ctx = self._pw.chromium.launch_persistent_context(
             str(self.profile), channel="msedge", headless=False, viewport=None, args=BROWSER_ARGS)
         self.page = self._ctx.pages[0] if self._ctx.pages else self._ctx.new_page()
         self.log(f"Edge started with profile {self.profile}")
-        self.page.goto(self.config["url"], wait_until="domcontentloaded")
-        self.log(f"opened {self.config['url']}")
-        self._wait_usable(self.reply_timeout)
 
     def close(self) -> None:
         try:
@@ -96,9 +143,35 @@ class EdgeBackend:
         finally:
             if self._pw is not None:
                 self._pw.stop()
-            self._pw = self._ctx = self.page = None
+            if self._lock is not None:
+                try:
+                    self._lock.unlink()
+                except OSError:
+                    pass
+            self._pw = self._ctx = self.page = self._lock = None
 
     # ---------- page state ----------
+    def _visible(self, key: str) -> bool:
+        s = self.sel.get(key)
+        return bool(s) and first_visible(self.page.locator(s)) is not None
+
+    def _text_of(self, key: str) -> str:
+        s = self.sel.get(key)
+        el = first_visible(self.page.locator(s)) if s else None
+        return normalise(el.inner_text()) if el is not None else ""
+
+    def _host(self) -> str:
+        return self.page.url.split("/")[2] if "://" in self.page.url else ""
+
+    def probe(self) -> Probe:
+        self._open()
+        markers = [k for k in ("limit_marker", "error_marker", "challenge_marker") if self._visible(k)]
+        if any(h in self._host() for h in LOGIN_HOSTS):
+            markers.append("login_page")
+        return Probe(temporary=self._visible("temporary_on"), signed_in=self._visible("signed_in"),
+                     model_label=self._text_of("model"), markers=markers,
+                     reply_count=self.page.locator(self.sel["reply"]).count(), url=self.page.url[:120])
+
     def _dismiss_modals(self) -> None:
         for rule in self.dismiss:
             try:
@@ -120,16 +193,13 @@ class EdgeBackend:
             pass
         return ""
 
-    def _signin_needed(self) -> bool:
-        host = self.page.url.split("/")[2] if "://" in self.page.url else ""
-        if any(h in host for h in LOGIN_HOSTS):
-            return True
+    def _signin_button_visible(self) -> bool:
         button = self.signin.get("button")
         return bool(button and first_visible(self.page.locator(button)) is not None)
 
     def _wait_usable(self, seconds: float) -> None:
-        """Until the prompt box is visible and no sign-in is pending; clicks the site's Sign in button once when
-        the skin allows it. Raises with a next step when the page stays unusable."""
+        """Until the prompt box is visible AND the session is proven signed in; clicks the site's Sign in button
+        once when the skin allows it. Raises with a next step otherwise."""
         deadline, clicked, said = time.time() + seconds, False, set()
 
         def once(key, msg):
@@ -138,85 +208,150 @@ class EdgeBackend:
                 self.log(msg)
         while time.time() < deadline:
             self._dismiss_modals()
-            # the prompt box decides: visible means usable, whatever else the page shows
-            if first_visible(self.page.locator(self.sel["input"])) is not None:
-                if self._signin_needed():
-                    self.notes.append("a Sign in control is still visible; chatting as the page allows")
-                once("ready", f"prompt box visible ({self.page.url[:60]})")
+            if self._visible("input") and self._visible("signed_in"):
+                once("ready", f"signed in, prompt box visible ({self.page.url[:60]})")
                 return
-            host = self.page.url.split("/")[2] if "://" in self.page.url else ""
-            if any(h in host for h in LOGIN_HOSTS):
-                once("login", f"on the login page ({host}); waiting for single sign-on or the person")
-            elif self._signin_needed():
+            if any(h in self._host() for h in LOGIN_HOSTS):
+                once("login", f"on the login page ({self._host()}); waiting for single sign-on or the person")
+            elif self._signin_button_visible():
                 if self.signin.get("click_button") and not clicked:
-                    b = first_visible(self.page.locator(self.signin["button"]))
-                    if b is not None:
-                        b.click()
-                        clicked = True
-                        self.notes.append("clicked the site's Sign in button (skin signin.click_button)")
-                        self.log("clicked the site's Sign in button")
+                    first_visible(self.page.locator(self.signin["button"])).click()
+                    clicked = True
+                    self.notes.append("clicked the site's Sign in button (skin signin.click_button)")
+                    self.log("clicked the site's Sign in button")
                 else:
                     once("signin", "sign-in needed; waiting for the person to sign in in the Edge window")
             else:
-                once("wait", f"waiting for the prompt box ({self.page.url[:60]})")
+                once("wait", f"waiting for a signed-in prompt box ({self.page.url[:60]})")
             time.sleep(1)
         modal = self._unknown_modal()
         if modal:
             raise BackendError(f"a page modal blocks the chat ('{modal}'); next: add an edge.dismiss rule to the skin")
-        if self._signin_needed():
+        if self._signin_button_visible() or any(h in self._host() for h in LOGIN_HOSTS):
             raise BackendError("not signed in; next: sign in once in the copuppet Edge window (or enable "
                                "edge.signin.click_button in the skin)")
-        raise BackendError("the prompt box never appeared; next: re-run tools/discover_edge.py, the page may have "
-                           "changed")
+        raise BackendError("no signed-in prompt box appeared; next: re-run tools/discover_edge.py --states")
 
-    # ---------- the one operation ----------
-    def ask(self, prompt: str, *, timeout: float | None = None) -> Reply:
+    # ---------- chats ----------
+    def new_chat(self, *, temporary: bool = True) -> ChatHandle:
+        """Fresh page, signed in, and (by default) a PROVEN temporary chat: the toggle is clicked only when it is
+        off, then aria-pressed must read true (P5)."""
+        self._open()
+        self.page.goto(self.config["url"], wait_until="domcontentloaded")
+        self._wait_usable(self.reply_timeout)
+        if temporary:
+            if not self._visible("temporary_on"):
+                toggle = first_visible(self.page.locator(self.sel["temporary_chat"]))
+                if toggle is None:
+                    raise BackendError("the temporary-chat control is not visible; refusing a normal chat (fail "
+                                       "closed); next: re-run tools/discover_edge.py --states")
+                toggle.click()
+                deadline = time.time() + 10
+                while time.time() < deadline and not self._visible("temporary_on"):
+                    time.sleep(0.3)
+            if not self._visible("temporary_on"):
+                raise BackendError("temporary chat could not be proven after switching it on; refusing to send")
+            time.sleep(self.rerender)     # the toggle re-renders the editor; keystrokes before that are lost
+            self._wait_usable(30)
+        self._chat_seq += 1
+        p = self.probe()
+        self.log(f"new {'temporary ' if temporary else ''}chat #{self._chat_seq} (model '{p.model_label}')")
+        return ChatHandle(chat_id=self._chat_seq, started_at=time.time(), temporary=temporary,
+                          model_label=p.model_label)
+
+    def _assert_preconditions(self, chat: ChatHandle) -> Probe:
+        p = self.probe()
+        if "login_page" in p.markers or not p.signed_in:
+            raise BackendError("signed out mid-run; next: sign in in the copuppet Edge window, then rerun")
+        if chat.temporary and not p.temporary:
+            raise BackendError("the chat is no longer temporary; refusing to send (fail closed)")
+        if p.model_label != chat.model_label:
+            raise BackendError(f"the model changed under the chat ('{chat.model_label}' -> '{p.model_label}'); "
+                               "next: start a new chat and recalibrate (I9)")
+        if "challenge_marker" in p.markers:
+            raise BackendError("a challenge or throttle marker is visible; stopping, never retrying through it")
+        return p
+
+    def _editor_text(self) -> str:
+        el = first_visible(self.page.locator(self.sel["input"]))
+        return normalise(el.inner_text()) if el is not None else ""
+
+    def _type_prompt(self, prompt: str) -> None:
+        """Newline-safe: a newline in keyboard.type presses Enter and would submit fragments, so lines are typed
+        with Shift+Enter between them."""
+        lines = prompt.replace("\r\n", "\n").split("\n")
+        for i, line in enumerate(lines):
+            if line:
+                self.page.keyboard.type(line, delay=self.type_delay)
+            if i < len(lines) - 1:
+                self.page.keyboard.press("Shift+Enter")
+
+    def _last_reply(self):
+        replies = self.page.locator(self.sel["reply"])
+        return replies.nth(replies.count() - 1) if replies.count() else None
+
+    def _code_blocks(self, reply) -> list[str]:
+        """Code blocks of one reply, read from its DOM: each `code` element's `code_text` part via inner_text (one
+        div per line, so text_content would drop the line breaks; the block's own text also holds the language
+        label and button labels)."""
+        if reply is None or not self.sel.get("code"):
+            return []
+        out = []
+        for block in reply.locator(self.sel["code"]).all():
+            part = block.locator(self.sel["code_text"]).first if self.sel.get("code_text") else block
+            out.append(ZERO_WIDTH.sub("", part.inner_text() if part.count() else "").strip("\n"))
+        return out
+
+    def send(self, chat: ChatHandle, prompt: str, *, timeout: float | None = None) -> Reply:
         timeout = timeout or self.reply_timeout
         self.notes = []
-        t0 = time.time()
-        self._open()
-        page = self.page
-        tmp = self.sel.get("temporary_chat")
-        if tmp and self.config.get("temporary_chat", True):
-            b = first_visible(page.locator(tmp))
-            if b is not None:
-                b.click()
-                self.log("switched to a temporary chat")
-                time.sleep(self.settle)
-                self._wait_usable(30)
-        before = page.locator(self.sel["reply"]).count()
-        box = first_visible(page.locator(self.sel["input"]))
+        before = self._assert_preconditions(chat)
+        box = first_visible(self.page.locator(self.sel["input"]))
         if box is None:
-            raise BackendError("the prompt box disappeared before typing; next: re-run discovery")
+            raise BackendError("the prompt box is gone; next: re-run tools/discover_edge.py")
         box.click()
-        # real keystrokes: the chat editor ignores text inserted in one go (insert_text left it empty)
-        page.keyboard.type(prompt, delay=int(self.config.get("type_delay_ms", 5)))
-        time.sleep(0.3)
-        page.keyboard.press("Enter")
-        self.log(f"prompt typed and submitted ({len(prompt)} chars)")
-        # the answer must visibly start (busy marker, or a new reply) within start_seconds, else fail fast
-        start_by = time.time() + float((self.config.get("timeouts") or {}).get("start_seconds", 15))
-        while time.time() < start_by:
-            if (first_visible(page.locator(self.sel["busy"])) is not None
-                    or page.locator(self.sel["reply"]).count() > before):
+        t_type = time.time()
+        self._type_prompt(prompt)
+        accepted = self._editor_text()
+        if not accepted and prompt.strip():
+            # keystrokes lost (editor re-rendered under us): wait, clear, retype once
+            self.notes.append("keystrokes were lost once; retyped after the editor settled")
+            time.sleep(self.rerender)
+            box = first_visible(self.page.locator(self.sel["input"]))
+            if box is None:
+                raise BackendError("the prompt box is gone; next: re-run tools/discover_edge.py")
+            box.click()
+            self.page.keyboard.press("Control+A")
+            self.page.keyboard.press("Delete")
+            self._type_prompt(prompt)
+            accepted = self._editor_text()
+        type_s = time.time() - t_type
+        want = normalise(prompt)
+        if accepted != want:
+            i = next((n for n, (x, y) in enumerate(zip(accepted, want)) if x != y), min(len(accepted), len(want)))
+            raise BackendError(f"the editor holds {len(accepted)} characters where {len(want)} were typed; first "
+                               f"difference at {i}: typed {want[max(0, i - 15):i + 15]!r}, editor has "
+                               f"{accepted[max(0, i - 15):i + 15]!r}; not submitting")
+        self.page.keyboard.press("Enter")
+        t_sent = time.time()
+        self.log(f"prompt submitted ({len(prompt)} chars, typed in {type_s:.1f}s)")
+        first_token = None
+        while time.time() - t_sent < self.start_timeout:
+            if self._visible("busy") or self.page.locator(self.sel["reply"]).count() > before.reply_count:
+                first_token = time.time()
                 break
-            time.sleep(0.3)
-        else:
-            raise BackendError("the prompt was not submitted (no answer started); next: re-run "
-                               "tools/discover_edge.py --probe, the editor or the send action may have changed")
-        self.log("answer started; waiting for it to finish")
-        # complete = busy marker gone AND (the optional done marker is visible, OR the last reply's text has not
-        # changed for settle_seconds). The text rule does not depend on decorative buttons that may only show on hover.
+            time.sleep(0.2)
+        if first_token is None:
+            raise BackendError("the prompt was not submitted (no answer started); next: re-run tools/discover_edge.py "
+                               "--probe")
         complete, last_text, stable_since = False, None, None
-        done_sel = self.sel.get("done")
-        while time.time() - t0 < timeout:
+        while time.time() - t_sent < timeout:
             self._dismiss_modals()
-            if first_visible(page.locator(self.sel["busy"])) is None and page.locator(self.sel["reply"]).count() > before:
-                if done_sel and first_visible(page.locator(done_sel)) is not None:
+            if not self._visible("busy") and self.page.locator(self.sel["reply"]).count() > before.reply_count:
+                if self._visible("done"):
                     complete = True
                     break
-                replies = page.locator(self.sel["reply"])
-                current = replies.nth(replies.count() - 1).inner_text().strip()
+                current = normalise(self._last_reply().inner_text())
                 if current and current == last_text:
                     if time.time() - stable_since >= self.settle:
                         complete = True
@@ -226,10 +361,24 @@ class EdgeBackend:
             else:
                 last_text, stable_since = None, None
             time.sleep(0.4)
-        self.log("reply complete" if complete else "stopped waiting for the reply")
-        replies = page.locator(self.sel["reply"])
-        text = replies.nth(replies.count() - 1).inner_text().strip() if replies.count() else ""
+        t_done = time.time()
+        after = self.probe()
+        count_ok = after.reply_count == before.reply_count + 1
+        if not count_ok:
+            self.notes.append(f"reply count went {before.reply_count} -> {after.reply_count}, expected +1 (I8)")
+        last = self._last_reply()
+        text = last.inner_text().strip() if last is not None else ""
+        code = self._code_blocks(last)
         if not complete:
             self.notes.append(f"stopped waiting after {timeout:g}s; the reply may be partial")
-        return Reply(text=text, backend=self.name, complete=complete and bool(text),
-                     seconds=round(time.time() - t0, 2), notes=list(self.notes))
+        self.log(("reply complete" if complete else "reply incomplete") +
+                 f" (first token {first_token - t_sent:.1f}s, generation {t_done - first_token:.1f}s)")
+        return Reply(text=text, backend=self.name, complete=complete and bool(text) and count_ok,
+                     seconds=round(t_done - t_type, 2), notes=list(self.notes), code_blocks=code,
+                     prompt_chars_accepted=len(accepted), type_s=round(type_s, 2),
+                     first_token_s=round(first_token - t_sent, 2), gen_s=round(t_done - first_token, 2),
+                     markers=after.markers, model_label=after.model_label)
+
+    def ask(self, prompt: str, *, timeout: float | None = None) -> Reply:
+        chat = self.new_chat(temporary=True)
+        return self.send(chat, prompt, timeout=timeout)

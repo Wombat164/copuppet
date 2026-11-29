@@ -18,7 +18,9 @@ REQUIRED = {
     "edge": ("url", "selectors"),
     "winapp": ("window",),
 }
-EDGE_SELECTORS = ("input", "send", "reply", "busy")   # required; optional: done, temporary_chat
+EDGE_SELECTORS = ("input", "send", "reply", "busy")
+# optional, but the backend refuses to send without the two proofs: temporary_chat, temporary_on, signed_in,
+# model, done, code, limit_marker, error_marker, challenge_marker
 
 
 class SkinError(ValueError):

@@ -118,7 +118,16 @@ fixtures (HTML snapshots of real pages, with no message text) for selector and e
 5. Lifecycle and rotation with single-use canaries and the rule probe.
 6. Driver mode read-only (allowlist, secret scan, egress block), then writes with confirmation.
 
+## Verified live (2026-11-29)
+- The temporary-chat control is a toggle (`aria-pressed`); a second click switches it off, so it is clicked only when
+  off and then proven on.
+- Shift+Enter makes a newline without submitting; the editor adds zero-width characters (U+200B U+200C) at line ends,
+  which the read-back comparison ignores.
+- Switching temporary chat on re-renders the editor: keystrokes typed within ~2 s are lost (wait, then retype once).
+- Code blocks are a component (`role=group`, "Code Preview") whose code sits in a "Code editor" textbox; read with
+  `inner_text` (one div per line). The rendered reply text glues the language label to the code.
+- Completion by "busy gone and text stable" works; first token typically under 0.1 s, generation ~4 s for short replies.
+
 ## Open (not verified)
-Whether the temporary-chat button toggles or persists; whether reply images auto-load; consumer memory across
-temporary chats; current per-message and turn limits; `<pre>` text content in the reply DOM; Playwright's handling
-of "\n" in `keyboard.type` (assumed to press Enter until tested).
+Whether reply images auto-load; consumer memory across temporary chats; current per-message and turn limits;
+whether long code blocks are virtualised (only visible lines in the DOM).
