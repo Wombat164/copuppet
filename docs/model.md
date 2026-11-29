@@ -1,4 +1,4 @@
-# copuppet model: chat lifecycle, calibration, and driver mode (v3)
+# copuppet model: chat lifecycle, calibration, and driver mode (v4)
 
 v3 (2026-11-29) folds in a second red team, after the first live multi-turn sessions. v2 fixed the first red team.
 Every finding is either a rule below or listed under "Build next". Scope: how much a Copilot chat can hold, when to
@@ -111,6 +111,82 @@ recorded in run.json) makes a finished run replayable prompt for prompt (`Replay
 reported at the exact character. Any backend error ends a drive with a `task-end` record. The relay cannot stop
 one stand-in from reading its own earlier items; a faithful memory test needs a fresh stand-in per chat.
 Done 2026-11-29: a fresh haiku stand-in per chat with `--max-chat-turns 6` carried a 9-step task (read, write approved by hash, finish) across a hand-over from the brief alone; each stand-in reported the brief as enough. That run found that a rotation triggered after a reply sent the new brief before the step executed (now deferred to the next turn) and is kept as the replay fixture `tests/fixtures/pantry`.
+
+## v4 (2026-11-29): constraints and red team 5
+v4 adds the owner's hard constraints and a fifth red team after the first install on a managed PC and a
+prior-art scan. Decisions on the open points are recorded under "v4 decisions".
+
+### Constraints
+- **C1 Python.** Everything in this repository is Python. Status: the repository code is; the `edge` backend's
+  Playwright dependency runs a bundled Node.js runtime (`playwright/driver/node.exe`, spawned over stdio, which
+  then launches Edge with `--remote-debugging-pipe`); pyyaml, greenlet and pydantic-core are compiled extension
+  modules in ordinary wheels.
+- **C2 User space.** pip `--user` or pipx, no admin, no services, no system-wide installs.
+- **C3 A normal user, through the UI.** No API, no Microsoft Graph, no tenant setup, no internal endpoints.
+- **C4 Public engine, private skins.** Selectors live outside the repository. A skin can click (sign-in, dismiss)
+  and mute notices, so it is trusted configuration: run only skins you wrote or reviewed.
+
+### Red team 5 findings (verified in code)
+1. C1 was stated as "primarily Python"; the Node.js runtime was not mentioned (now above).
+2. **The `ask` path bypassed the model**: runner, CLI and MCP called `backend.ask` directly, without Session,
+   Ledger (I3), redaction or the bytes-out budget (P4), and returned text from incomplete or unbound replies (P6).
+3. **`signed_in` is a presence check**, not an account proof: a badge shown by any work account passes.
+4. **I7 against surfaces without a temporary chat**: sessions hard-code `temporary=True`; the model had no rule for
+   what replaces the privacy property (history kept, memory across chats, canary reuse under I4).
+5. The README both said the edge backend cannot run when remote debugging is disabled and that it does not matter.
+   Fact: a refused debugging port does not affect the pipe launch; a policy can still block the pipe or node.exe.
+6. The Limits key in code (skin, model, display) is narrower than the model's (skin, signed_in, model, display,
+   locale): a work and a consumer account on one skin name would share limits.
+7. Throttle detection by notice text is English only; other UI languages depend on a skin `challenge_marker`.
+8. "Each invariant a test on the fake backend" was overstated: I8, I10 and I11 live in DOM code and are verified
+   live only (one day, one account).
+9. The profile lock is a PID file with a read-then-write race; acceptable for one CLI, not for a daemon.
+10. The task goal in the brief is not redacted.
+
+### Guards for the proposed additions
+- **Python API facade**: every call goes through Session and Ledger; unusable replies raise; results are typed and
+  marked untrusted; run settings are fixed at construction.
+- **`copuppet chat` REPL**: control characters stripped from replies; rotations and suspect marks shown; REPL input
+  never changes policy.
+- **Browser daemon with thin adapters**: user-started only (no autostart, C2); a per-user named pipe, never a TCP
+  port; per-client session, root and write policy fixed at connect; an atomic lock; idle exit.
+- **Collecting Copilot-generated files**: a quarantine folder inside the output folder, suffix allowlist, size cap,
+  hash in the ledger, never opened or executed, the person confirms; Mark-of-the-Web kept.
+- **Quota and limit notices**: recorded, and a limit stops the run (I12); never scheduled around.
+- **Surfaces without a temporary chat**: an explicit skin capability plus a per-run flag; the ledger records the
+  mode; stricter redaction; optional verified chat deletion.
+
+### Pure-Python alternatives to Playwright (C1)
+| Route | Python only | Notes |
+|---|---|---|
+| CDP over a pipe from Python | yes (stdlib) | Inheritable pipe handles via `subprocess`, NUL-delimited JSON; the same Edge transport that worked on the managed PC; rewrite of the used Playwright surface (locators, waits, input, evaluate), about the size of `edge.py` |
+| CDP over a port | yes | Refused on the managed PC; a localhost port exposes the signed-in browser to every local process |
+| UI Automation (pywinauto) | Python + compiled pywin32/comtypes | No headless, takes focus, no DOM marks: I8/I10/I11 need a new binding proof |
+| Selenium / WebDriver | no | Needs msedgedriver.exe matched to Edge: worse on C1 and C2 |
+| Extension + native messaging | no | JavaScript; extension installs are policy-controlled |
+| WebView2 via pythonnet | compiled .NET bridge | Separate profile, no headless |
+
+### v4 decisions (2026-11-29, decide loop)
+1. **C1**: Playwright stays for now, its Node.js runtime documented as a temporary exception; a pure-Python
+   CDP-over-pipe backend is a milestone and becomes the default once it passes the same tests.
+2. **Fallback**: node.exe blocked: the pure-Python pipe backend; the pipe itself blocked: un-park winapp.
+3. **Account proof**: the presence check plus optional expected account or tenant text (private skin only; the
+   ledger records match yes/no, never the text) plus a host pin for where copuppet may type.
+4. **ask** goes through Session, Ledger, redaction and the bytes-out budget, always.
+5. **Unusable replies** (incomplete, unbound) raise with the reason in the API, CLI and MCP; no text is returned;
+   the raw text only in the ledger with keep_text (P6).
+6. **Surfaces without a temporary chat**: skin capability `temporary: required | unavailable` plus an explicit
+   per-run flag accepting kept chats; fail closed by default; the ledger records the mode; verified deletion later.
+7. **Browser daemon**: deferred until two clients must share one browser (guards above).
+8. **Generated files**: text formats and macro-free documents (docx, xlsx, pptx, pdf) into a quarantine folder in
+   the output folder, Mark-of-the-Web kept, size cap, hash in the ledger, never opened or executed, each
+   collection confirmed; macro-enabled formats refused.
+9. **Limits key**: adds account kind and locale, as the model specifies.
+10. **Skin trust**: schema limits (dismiss clicks only inside the matched dialog, sign-in click at most once, no
+    script in any field, muting never hides a challenge) and the skin's hash in the ledger for every run.
+11. **Human use** (operator, same day): copuppet must be easy to drive by hand: a default skin found
+    automatically, `python -m copuppet` alone opens a chat, examples in every help text, and a Python facade
+    (`copuppet.ask`, `copuppet.chat`, `copuppet.drive`) on the safe path.
 
 ## Invariants (each a test on the fake backend)
 I1 execute only when complete, bound, nonce match, exactly one code block. I2 at most once per step, keyed on intent.
