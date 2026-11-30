@@ -36,6 +36,23 @@ class RunConfig:
     allow_kept_chats: bool = False       # #19: accept a Copilot without temporary chats (chats stay in history)    # development: force early rotations (tests the hand-over brief)
 
 
+def check_resumable(path: Path, runs: Path | None = None) -> None:
+    """RD-5 (CM-33): only a drive ledger in copuppet's runs folder, every line intact, is opened for resume; nothing
+    is changed before these checks pass."""
+    import json
+    runs = (runs or RUNS).resolve()
+    real = path.resolve()
+    if runs not in real.parents or not real.name.endswith("-drive.jsonl"):
+        raise PermissionError(f"{path} is not a drive ledger in {runs} (*-drive.jsonl); next: give one from there")
+    for i, line in enumerate(real.read_text(encoding="utf-8").splitlines(), 1):
+        if line.strip():
+            try:
+                json.loads(line)
+            except ValueError:
+                raise PermissionError(f"line {i} of {path} is damaged; it cannot be resumed; next: start a new "
+                                      "drive") from None
+
+
 class Runner:
     """Owns at most one backend (one Edge profile) and makes sessions and drivers on it. Not thread-safe by
     design: callers serialise (the MCP server runs every call on one worker thread)."""
@@ -132,6 +149,7 @@ class Runner:
             path = Path(resume).expanduser()
             if not path.is_file():
                 raise PermissionError(f"no ledger at {path}; next: give a drive ledger from {RUNS}")
+            check_resumable(path)                  # RD-5: before Ledger(), which repairs a torn last line
             led = Ledger(path, keep_text=self.cfg.keep_text)
         else:
             led = self.ledger("drive")

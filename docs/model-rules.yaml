@@ -198,11 +198,11 @@ rules:
   - id: CM-33
     kind: rule
     status: enforced
-    statement: A stopped drive resumes from its ledger in a fresh chat with the rebuilt hand-over brief; a broken chain, a non-drive ledger, a finished drive or another work folder is refused; step ids continue, so no recorded intent runs again, and an intent without a result is shown as unknown and blocks the same change.
+    statement: A stopped drive resumes from its ledger in a fresh chat with the rebuilt hand-over brief; a broken chain, a non-drive ledger, a finished drive or another work folder is refused; step ids continue, so no recorded intent runs again, and an intent without a result is shown as unknown and blocks the same change. Only an intact *-drive.jsonl in the runs folder is opened, nothing is repaired before the checks, a ledger without a recorded work folder is refused, and the person confirms the goal before anything is sent.
   - id: CM-34
     kind: rule
     status: enforced
-    statement: The ledger keeps for resume only what the brief would show - the plan and each step's arguments as sorted JSON clipped to 120 characters, redacted - also without keep-text.
+    statement: The ledger keeps for resume only what the brief would show - the plan and each step's arguments as sorted JSON clipped to 120 characters, redacted - also without keep-text. Read back, these fields are checked like Copilot input - strings, clipped (goal 2000, plan 20 x 200, arguments 120), marker shapes refused - because the chain is unkeyed (#88).
   - id: CM-36
     kind: rule
     status: enforced

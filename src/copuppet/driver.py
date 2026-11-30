@@ -75,6 +75,15 @@ def summary_args(args: dict) -> str:
     return json.dumps(args, sort_keys=True)[:120]
 
 
+def _ledger_text(value, limit: int, what: str) -> str:
+    """RD-6: a text field read back from a ledger: a string, clipped, without copuppet's marker shapes."""
+    text = str(value if value is not None else "")[:limit]
+    if "<<<" in text or ">>>" in text:
+        raise ResumeError(f"the ledger's {what} contains '<<<' or '>>>', which copuppet uses to mark data; it was "
+                          "not written by copuppet; next: start a new drive")
+    return text
+
+
 class Driver:
     def __init__(self, session, policy, *, goal: str = "", max_steps: int = 25, max_seconds: float = 900,
                  confirm=None, ask=None, show=None, resume: bool = False):
@@ -146,13 +155,20 @@ class Driver:
                               "(~/.copuppet/runs/*-drive.jsonl)")
         first = entries[tasks[0]]["data"]
         root = first.get("root")
-        if root and Path(root).resolve() != Path(self.policy.root).resolve():
+        if not root:                               # RD-6: no work folder on record, nothing to compare
+            raise ResumeError("this ledger does not record its work folder (written before copuppet 0.1.6), so it "
+                              "cannot be resumed safely; next: start a new drive")
+        if Path(root).resolve() != Path(self.policy.root).resolve():
             raise ResumeError(f"this drive worked on {root}, not on {self.policy.root}; next: resume with "
                               f"--root {root}")
         ends = [e for e in entries[tasks[-1]:] if e.get("kind") == "task-end"]
         if ends and ends[-1]["data"].get("status") == "finished":
             raise ResumeError("this drive already finished; nothing to resume")
-        self.goal = self.goal or first.get("goal", "")
+        # RD-6 (CM-34): the ledger is not trusted more than Copilot: its text is checked like Copilot's input, and
+        # the person confirms the goal it carries before anything is sent
+        self.goal = _ledger_text(first.get("goal", ""), 2000, "goal")
+        if not self.confirm(f"Resume the drive recorded in {led.path.name}?\nIts goal: {self.goal}"):
+            raise ResumeError("the person did not confirm the goal of the drive to resume")
         top, open_intents = 0, {}
         for e in entries:
             d, kind = e.get("data") or {}, e.get("kind")
@@ -160,7 +176,8 @@ class Driver:
             if sid[1:].isdigit():
                 top = max(top, int(sid[1:]))
             if kind == "plan":
-                self.plan = list(d.get("steps") or [])
+                steps = d.get("steps") if isinstance(d.get("steps"), list) else []
+                self.plan = [_ledger_text(s, 200, "plan step") for s in steps[:20]]
             elif kind == "intent":
                 open_intents[sid] = d
                 if d.get("change"):                # a crash after intent: the change may have happened (I2)
@@ -168,7 +185,8 @@ class Driver:
             elif kind in ("result", "duplicate"):
                 open_intents.pop(sid, None)
                 ok = bool(d.get("ok")) if kind == "result" else False
-                self.history.append((d.get("action", ""), d.get("args", ""), ok))
+                self.history.append((_ledger_text(d.get("action", ""), 40, "action"),
+                                     _ledger_text(d.get("args", ""), 120, "arguments"), ok))
                 if kind == "result" and not ok and d.get("change") and self.changes.get(d["change"]) == sid:
                     del self.changes[d["change"]]  # refused or declined: it did not happen
             elif kind == "task-end":
@@ -179,7 +197,8 @@ class Driver:
 
     def _unknown(self, intents: dict) -> None:
         for d in intents.values():                 # started, outcome never recorded
-            self.history.append((d.get("action", ""), d.get("args", ""), None))
+            self.history.append((_ledger_text(d.get("action", ""), 40, "action"),
+                                 _ledger_text(d.get("args", ""), 120, "arguments"), None))
 
     def _step_prompt(self, nonce: str, step_id: str, observation: str | None) -> str:
         head = ""
