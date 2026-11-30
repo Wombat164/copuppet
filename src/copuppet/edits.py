@@ -21,29 +21,25 @@ from pathlib import Path
 from .policy import INSTRUCTION_FILES
 
 BACKUPS = Path.home() / ".copuppet" / "backups"
-_INVISIBLE = re.compile("[" + "".join(chr(c) for c in (*range(9), *range(11, 32), 127)) +
-                        "".join(chr(c) for c in range(0x80, 0xA0)) +
-                        "".join(chr(c) for c in (0x061C, 0x200B, 0x200C, 0x200D, 0x200E, 0x200F, 0x2060, 0xFEFF,
-                                                 *range(0x202A, 0x202F), *range(0x2066, 0x206A))) + "]")
 MAX_EDIT_CHARS = 20_000
 
 
 def visible(text: str) -> str:
-    """Control, zero-width and bidirectional characters shown as <U+XXXX>, so the person sees what they approve."""
-    return _INVISIBLE.sub(lambda m: f"<U+{ord(m.group()):04X}>", text)
+    """Every character a person cannot see shown as <U+XXXX>, so the person sees what they approve (AP-7)."""
+    from .policy import hidden_char
+    return "".join(f"<U+{ord(c):04X}>" if hidden_char(c) else c for c in text)
 
 
 def sha(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
 
 
-def render_diff(rel: str, before: str, after: str, limit: int = 120) -> str:
-    lines = list(difflib.unified_diff(before.splitlines(), after.splitlines(), f"a/{rel}", f"b/{rel}",
-                                      lineterm="", n=2))
-    shown = [visible(x) for x in lines[:limit]]
-    if len(lines) > limit:
-        shown.append(f"... {len(lines) - limit} more diff lines")
-    return "\n".join(shown)
+def render_diff(rel: str, before: str, after: str) -> str:
+    """The whole diff (AP-7: a person never approves lines they were not shown); edits are bounded by
+    MAX_EDIT_CHARS, so the diff is too."""
+    lines = difflib.unified_diff(before.splitlines(), after.splitlines(), f"a/{visible(rel)}", f"b/{visible(rel)}",
+                                 lineterm="", n=2)
+    return "\n".join(visible(x) for x in lines)
 
 
 def _warning(path: Path) -> str:
@@ -75,7 +71,7 @@ def create_file(policy, rel: str, text: str, confirm) -> dict:
     if len(text) > MAX_EDIT_CHARS:
         return {"ok": False, "observation": f"the text is longer than {MAX_EDIT_CHARS} characters; split the work"}
     name = target.relative_to(policy.root).as_posix()
-    msg = (_warning(target) + f"Copilot asks to CREATE {name} ({len(text)} characters, sha256 {sha(text)}):\n"
+    msg = (_warning(target) + f"Copilot asks to CREATE {visible(name)} ({len(text)} characters, sha256 {sha(text)}):\n"
            + render_diff(name, "", text))
     if not confirm(msg):
         return {"ok": False, "observation": "the person declined creating this file"}
@@ -106,7 +102,7 @@ def replace_in_file(policy, rel: str, search: str, replace: str, confirm) -> dic
                                             "(copy it exactly from the file, with enough context to be unique)"}
     after = before.replace(search, replace, 1)
     name = target.relative_to(policy.root).as_posix()
-    msg = (_warning(target) + f"Copilot asks to EDIT {name} (sha256 {sha(before)} -> {sha(after)}):\n"
+    msg = (_warning(target) + f"Copilot asks to EDIT {visible(name)} (sha256 {sha(before)} -> {sha(after)}):\n"
            + render_diff(name, before, after))
     if not confirm(msg):
         return {"ok": False, "observation": "the person declined this edit"}
@@ -196,7 +192,7 @@ def apply_files(policy, files, confirm) -> dict:
     msg = [f"A Python script from Copilot asks to change {len(plan)} file(s): {created} new, "
            f"{len(plan) - created} edited."]
     for rel, target, raw, before, text in plan:
-        msg.append(_warning(target) + ("CREATE " if raw is None else "EDIT ") + names[target]
+        msg.append(_warning(target) + ("CREATE " if raw is None else "EDIT ") + visible(names[target])
                    + f" (sha256 {sha(before)} -> {sha(text)}):\n" + render_diff(names[target], before, text))
     if not confirm("\n\n".join(msg)):
         return {"ok": False, "observation": "the person declined these changes; nothing was written"}
