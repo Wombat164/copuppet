@@ -34,6 +34,12 @@ bound and complete; the title request never reached Copilot. The egress question
 (1,716 characters of opencode instructions); it was answered yes by the test wrapper, and that acknowledgement was
 removed afterwards so a real first run still asks.
 
+**E11 (serve after the red team fixes, real Copilot, 2026-11-30).** Main at 5bb9c48 (#86: per-render message
+markers, egress keyed on the exact text, no brief rotation), the same setup as E10. Turn 1 (three primary colours)
+and turn 2 ("which of those is the colour of the sky?", answered "blue" from the chat's own context) ran in one
+temporary chat: 2,208 characters, then only the new message (50 characters); both replies bound and complete.
+Copilot read the marker format without comment. The test acknowledgement was removed again.
+
 What this settles in the model (docs/model-rules.yaml): H-4 to H-7 verified; CM-20 to CM-22 refined; new rules
 CM-24 (compaction template), CM-25 (title requests), CM-26 (the client's system prompt is egress), CM-27 (the rung 1
 agent).

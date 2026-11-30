@@ -6,6 +6,11 @@
   done; no recorded step runs again, a step started but never confirmed is shown as unknown and its change is not
   repeated. The ledger now keeps each step's arguments as the brief shows them (clipped, redacted) and the plan
   (#7).
+- Your personal rules (`~/.copuppet/AGENTS.md`) and Always memory (`~/.copuppet/MEMORY.md`) go to Copilot at the
+  start of every chat and drive, read fresh each time. Chat commands `/rules`, `/remember TEXT`, `/memory`. Rules
+  are wording preferences inside a marked block, after copuppet's own rules and restated after them; a file over
+  its budget is refused with the reason, never cut; secrets are redacted with a warning; on a Copilot that keeps
+  chats, memory goes out only after your yes for the run. `/remember` refuses secrets and writes safely (#47).
 
 ## 0.1.5 (2026-11-30)
 

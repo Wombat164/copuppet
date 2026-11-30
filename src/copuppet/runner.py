@@ -33,7 +33,8 @@ class RunConfig:
     max_steps: int = 25
     max_seconds: float = 900
     max_chat_turns: int | None = None
-    allow_kept_chats: bool = False       # #19: accept a Copilot without temporary chats (chats stay in history)    # development: force early rotations (tests the hand-over brief)
+    allow_kept_chats: bool = False       # #19: accept a Copilot without temporary chats (chats stay in history)
+    personal: bool = True                # #47: send ~/.copuppet/AGENTS.md and Always memory in every chat
 
 
 def check_resumable(path: Path, runs: Path | None = None) -> None:
@@ -71,6 +72,24 @@ class Runner:
             conf["display"] = cfg.display
         self._backend = None
         self._session = None
+        self.notices: list = []                         # things the person should see (chat prints them)
+        from .rules import Personal
+        self.personal = Personal(notice=self._notice) if cfg.personal else None
+
+    def _notice(self, text: str) -> None:
+        import sys
+        self.notices.append(text)
+        print(f"copuppet: {text}", file=sys.stderr)
+
+    def memory_needs_ok(self) -> bool:
+        """CM-31: True when Always memory would go into a kept chat and the person has not answered for this run."""
+        from .rules import always_lines
+        if self.personal is None or self.personal.memory_ok is not None or self.temporary():
+            return False
+        try:
+            return bool(always_lines(self.personal.memory_path.read_text(encoding="utf-8")))
+        except OSError:
+            return False
 
     @property
     def backend(self):
@@ -131,7 +150,8 @@ class Runner:
     def session(self, *, reset: bool = False, brief: str = "") -> Session:
         if reset or self._session is None:
             self._session = Session(self.backend, self.ledger("session"), limits=Limits(), temporary=self.temporary(),
-                                    brief=(lambda: brief) if brief else None, adopt=self._adopt)
+                                    brief=(lambda: brief) if brief else None, adopt=self._adopt,
+                                    personal=self.personal)
         return self._session
 
     def policy(self) -> Policy:
@@ -154,6 +174,8 @@ class Runner:
         else:
             led = self.ledger("drive")
         s = Session(self.backend, led, limits=limits, adopt=self._adopt, temporary=self.temporary())
+        s = Session(self.backend, self.ledger("drive"), limits=limits, adopt=self._adopt, temporary=self.temporary(),
+                    personal=self.personal)
         return Driver(s, self.policy(), goal=goal, max_steps=self.cfg.max_steps, max_seconds=self.cfg.max_seconds,
                       confirm=confirm, ask=ask, show=show, resume=bool(resume))
 
