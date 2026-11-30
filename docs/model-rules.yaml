@@ -311,8 +311,8 @@ rules:
   - id: CM-49
     kind: rule
     status: planned
-    statement: copuppet chat starts and resumes drives with inline approvals and /runs; tested setups for Open WebUI, Jan, Chatbox and Copilot for Obsidian in no-CORS mode; GET /v1/models stays accurate; serve still refuses any Origin.
-    issue: 104
+    statement: the app (CM-55 to CM-58) is the front end for people without opencode; tested setups for Open WebUI, Jan, Chatbox and Copilot for Obsidian in no-CORS mode; GET /v1/models stays accurate; serve still refuses any Origin.
+    issue: 105
   - id: CM-50
     kind: rule
     status: planned
@@ -338,6 +338,26 @@ rules:
     status: planned
     statement: neurokeeper engines run as fixed read actions - fixed arguments per engine, a temporary folder for caches, the vault root pinned, never force, never a writing engine or mode; output is DATA and fixes go through copuppet's edit path.
     issue: 110
+  - id: CM-55
+    kind: rule
+    status: planned
+    statement: The app's launch and auth - a one-time launch code redeemed for an in-memory session token, a fresh Edge profile per launch deleted on exit, exact Host, Sec-Fetch-Site same-origin (none only for GET /), Origin absent or exactly its own, the token in an Authorization header, an authenticated fetch stream instead of EventSource, a nonce CSP with frame-ancestors none, connection errors final, Edge killed when the server exits.
+    issue: 113
+  - id: CM-56
+    kind: rule
+    status: planned
+    statement: App approvals are structured and bound - kind, run, step, capability, paths and content hash, an HMAC card id, execution only if the hash still matches, one decision per card, cards die with their run, whole content shown with hidden characters marked, Allow enabled only after scrolling to the end and 700 ms visible and focused, trusted clicks only, Deny by default.
+    issue: 113
+  - id: CM-57
+    kind: rule
+    status: planned
+    statement: App switches change only by a trusted click on the settings screen (typed confirmation for risky ones), never during a run, and are written to the user config and the ledger; Copilot's text is labelled unverified and carries no links or buttons.
+    issue: 113
+  - id: CM-58
+    kind: rule
+    status: planned
+    statement: App lifecycle - closed when the authenticated stream drops for over 90 s, pending cards declined on close and after a sleep gap, the run ended on the record, one app per user with a PID lock, doctor reports Edge policies, AppLocker and the fallback that applies.
+    issue: 113
   # ---------------- hypotheses: tests of the model itself ----------------
   - id: H-1
     kind: hypothesis
