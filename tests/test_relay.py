@@ -59,7 +59,7 @@ def drive(tmp_path, steps, people=approve, effects=("read", "write-local"), meta
     relay = Relay.start(tmp_path / "relay", seed=seed)
     stop = threading.Event()
     asked = []
-    stand_in(relay, planner(steps), people=lambda i: asked.append(i) or people(i), stop=stop, meta=meta)
+    side = stand_in(relay, planner(steps), people=lambda i: asked.append(i) or people(i), stop=stop, meta=meta)
     try:
         backend = RelayBackend({"_relay": relay, "reply_seconds": 20})
         confirm, ask = person(relay, timeout=20)
@@ -67,6 +67,7 @@ def drive(tmp_path, steps, people=approve, effects=("read", "write-local"), meta
         res = Driver(s, Policy(tmp_path / "work", effects=effects), goal="g", confirm=confirm, ask=ask).run()
     finally:
         stop.set()
+        side.join(10)          # #76: the stand-in may be mid-answer; checks run only after it has stopped
         relay.end("test")
     return res, asked, relay
 
