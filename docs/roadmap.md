@@ -26,18 +26,20 @@ the brief redacted.
 clean Ctrl+C. 0.1.4.1 after it, from the first setup run on Microsoft 365 Copilot Chat: #62 setup shows its other
 guesses and lets the person click the element; branding is never offered as the account.
 
-## 0.1.5: opencode provider (text), rules and memory, real runs become tests
-First: confirm `copuppet setup` on Microsoft 365 Copilot Chat with 0.1.4.1 (the click-to-pick path).
-- #65 Provider mode rung 1: `copuppet serve`, Copilot as a text model for opencode (docs/model.md, Provider mode).
+## 0.1.5 (2026-11-30): opencode provider (text), the model as code
+Cut lean: #65 `copuppet serve`, Copilot as a text model for opencode (docs/model.md, Provider mode); #68/#69 the
+rule register and conformance gate; #74 the opencode 2.4.3 probe; context rules #70 rot signals, #71 head-and-tail
+observations, #72 duplicate-change guard. The rest moved to 0.1.6.
+
+## 0.1.6: rules and memory, real runs become tests, opencode with tools
 - #47 Personal rules (`~/.copuppet/AGENTS.md`) and Always memory in every chat (`/rules`, `/remember`, `/memory`).
 - #48 `remember` proposals (queued, capped, linted) and `recall` by topic (confirmed).
 - #49 Project rules from the work folder's `AGENTS.md`: trust on first use, sent as data; never run its commands.
 - #6 Record real runs as replay fixtures. #7 Resume a stopped drive from its ledger.
 - #8 The real recall ceiling. #9 Calibrate the off-screen and visible display modes.
 - #10 Progress and cancel for `copilot_drive` over MCP.
-
-## 0.1.6: opencode provider with tools
 - #66 Provider mode rung 2: tool calls for opencode, read-only by default, any other tool only when named at start.
+- #73 Hand-over brief v2. #79 Hidden memory checks. #76 The binding page script in CI, and the relay test flake.
 
 ## 0.2.0: Python end to end
 - #32 An own Edge backend over a CDP pipe, standard library only, replacing Playwright and its bundled Node.js;

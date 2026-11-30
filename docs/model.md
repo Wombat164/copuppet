@@ -509,6 +509,24 @@ them (see Model as code). Statuses as of 2026-11-30.
   step's arguments as sorted JSON clipped to 120 characters, redacted, in the intent and result entries, also
   when `--keep-text` is off.
 
+**Red team 2026-11-30 (summary; details in the private repository).** Two reviews of serve and of the driver
+found ten and twelve issues; each fixed one has a test that fails without the fix
+(tests/test_serve.py `test_rt*`, tests/test_redteam_2026_11_30.py). Rules they added or sharpened:
+- **CM-26** sharpened: the egress question covers every system message, and an OK covers that exact text (only
+  the `<env>` block may change); instructions with no recognisable file names are asked about too.
+- **CM-36** (enforced) Provider transcripts use per-render random markers around every message.
+- **CM-37** (enforced) Provider mode never rotates with a brief: a fresh chat gets the whole transcript, and a
+  reply from a chat that lost it is discarded and asked again.
+- **CM-38** (enforced) One backup per change, never overwritten; edits never write through a link.
+- **CM-15** sharpened: a file is redacted whole before it is paged or searched, line count kept.
+- **CM-14** sharpened: the duplicate guard keys on the resolved, case-folded path.
+- **I12** sharpened: the latch is checked again on the worker, after a request waited, and before a re-ask.
+- serve: pacing is taken before the budget is charged; a dropped chat is never reused by a turn still running;
+  streams keep the real HTTP status until Copilot work starts (60 s at most); the token file is private (POSIX
+  0600) and is rotated only after the port is bound.
+Open from the review (tracked as issues): resume and personal-rules findings on the unmerged branches, a brief
+budget for Copilot-written notes (I5), and the ledger chain being unkeyed (tamper-evident against accidents only).
+
 **Observations and files.**
 - **CM-15** (enforced) Redact before sizing or clipping, so a clip cannot split a secret.
 - **CM-16** (enforced) An oversized observation keeps head and tail (Codex truncates the middle; SWE-agent
