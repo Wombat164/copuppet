@@ -85,10 +85,8 @@ def _ledger_text(value, limit: int, what: str) -> str:
 
 
 class Driver:
-    def __init__(self, session, policy, *, goal: str, max_steps: int = 25, max_seconds: float = 900,
-                 confirm=None, ask=None, show=None, progress=None, cancelled=None):
     def __init__(self, session, policy, *, goal: str = "", max_steps: int = 25, max_seconds: float = 900,
-                 confirm=None, ask=None, show=None, resume: bool = False):
+                 confirm=None, ask=None, show=None, resume: bool = False, progress=None, cancelled=None):
         self.session = session
         self.resume = resume                                     # CM-33: continue the last task in session.ledger
         self.policy = policy
@@ -301,7 +299,6 @@ class Driver:
             if self.cancelled():                                   # CM-35: the reply came, the action never runs
                 led.append("cancelled", step_id=step_id, action=action.name)
                 return self._end("cancelled", n - 1, f"cancelled by the client; {action.name} was not executed")
-            led.append("intent", step_id=step_id, action=action.name, effect=action.effect)
             brief_args = self.policy.redact(summary_args(action.args))      # CM-34: what the brief would show
             led.append("intent", step_id=step_id, action=action.name, effect=action.effect, args=brief_args,
                        change=change or None)
@@ -321,7 +318,7 @@ class Driver:
             self.history.append((action.name, json.dumps(action.args, sort_keys=True), result["ok"]))
             if len(self.history) >= 2 and self.history[-1][:2] == self.history[-2][:2] and not result.get("done"):
                 self.session.request_rotation("rot signal: the same action twice in a row (CM-7)")
-            self.progress(n, self.max_steps, f"{step_id} {action.name}: {'ok' if result['ok'] else 'refused'}"
+            self.progress(n - start + 1, self.max_steps, f"{step_id} {action.name}: {'ok' if result['ok'] else 'refused'}"
                           + (f" - Copilot: {action.why[:160]}" if action.why else ""))
             if result.get("done"):
                 return self._end("finished", n, "", answer=result.get("answer", ""))

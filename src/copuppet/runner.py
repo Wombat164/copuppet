@@ -160,8 +160,8 @@ class Runner:
         effects = ("read",) + (("write-local",) if self.cfg.allow_writes else ()) +             (("edit-text",) if self.cfg.allow_edits else ())
         return Policy(Path(self.cfg.root), effects=effects)
 
-    def driver(self, goal: str, *, confirm=None, ask=None, show=None, progress=None, cancelled=None) -> Driver:
-    def driver(self, goal: str = "", *, confirm=None, ask=None, show=None, resume: str | None = None) -> Driver:
+    def driver(self, goal: str = "", *, confirm=None, ask=None, show=None, resume: str | None = None,
+               progress=None, cancelled=None) -> Driver:
         """A new drive, or with resume=LEDGER the stopped drive recorded there (#7, CM-33): the ledger is
         continued, the goal comes from it, and nothing whose intent is recorded runs again (I2)."""
         self._session = None                  # the drive opens its own chats
@@ -177,8 +177,8 @@ class Runner:
         s = Session(self.backend, led, limits=limits, adopt=self._adopt, temporary=self.temporary(),
                     personal=self.personal)
         return Driver(s, self.policy(), goal=goal, max_steps=self.cfg.max_steps, max_seconds=self.cfg.max_seconds,
-                      confirm=confirm, ask=ask, show=show, progress=progress, cancelled=cancelled)
-                      confirm=confirm, ask=ask, show=show, resume=bool(resume))
+                      confirm=confirm, ask=ask, show=show, resume=bool(resume), progress=progress,
+                      cancelled=cancelled)
 
     def close(self) -> None:
         if self._backend is not None:
