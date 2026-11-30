@@ -113,12 +113,16 @@ def run(action, policy, *, plan: list, confirm, ask) -> dict:
             return {"ok": False, "observation": f"{a['path']} already exists; choose a new name (no overwrites)"}
         text = a["text"]
         digest = hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
-        preview = text[:300] + ("..." if len(text) > 300 else "")
+        from .approvals import ask
+        from .edits import render_diff, visible
+        name = target.relative_to(policy.output).as_posix()
         from .policy import INSTRUCTION_FILES
         warn = (f"WARNING: {target.name} is read by other AI agents as instructions; a file here can steer them.\n"
                 if target.name.lower() in INSTRUCTION_FILES else "")                 # RD-9
-        if not confirm(warn + f"Copilot asks to write a NEW file {target.relative_to(policy.output).as_posix()} in the output folder ({len(text)} characters, sha256 {digest}). "
-                       f"Start of the text:\n{preview}\n"):
+        ok = ask(confirm, "write-output", warn + f"Copilot asks to write a NEW file {visible(name)} in the output "
+                 f"folder ({len(text)} characters, sha256 {digest}):\n" + render_diff(name, "", text),
+                 paths=[name], capability="write-local")
+        if not ok:
             return {"ok": False, "observation": "the person declined this write"}
         target.parent.mkdir(parents=True, exist_ok=True)
         with target.open("x", encoding="utf-8") as fh:     # never overwrite, even if created meanwhile

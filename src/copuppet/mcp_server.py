@@ -120,7 +120,10 @@ def build(cfg: RunConfig):
                 pass
 
         def go():
-            res = runner.driver(goal, confirm=confirm, show=show, progress=progress, cancelled=cancel.is_set).run()
+            from .approvals import Question
+            from .ports import AgentRun
+            res = AgentRun(runner, [Question(confirm, {"approve"}, "mcp-elicitation")], show=show, progress=progress,
+                           cancel=cancel).run(goal)
             out = dataclasses.asdict(res)
             out["copilot_output"] = out.pop("answer")[:4000]
             out["shown"] = shown[-20:]

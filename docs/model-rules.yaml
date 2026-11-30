@@ -366,16 +366,16 @@ rules:
     issue: 116
   - id: CM-60
     kind: rule
-    status: planned
+    status: partial
     seam: agent, model
     statement: Two internal ports, ModelService and AgentRun; OpenAI /v1, MCP, ACP, the terminal and the app are wire adapters over them and hold no policy.
-    issue: 117
+    gap: The terminal, MCP and the Python API go through ports.py and import no policy module (tested); serve.py still holds both the /v1 wire adapter and the provider service (egress, pacing, the tool contract), split with the field table.
+    issue: 118
   - id: CM-61
     kind: rule
-    status: planned
+    status: enforced
     seam: agent
     statement: Structured approvals (kind, run, step, capability, paths, rendered content, sha256, expiry) with adapter guarantee flags required per approval kind; only an allow for this id and hash executes after a re-check; approvals expire with run, cancel, close and sleep gaps.
-    issue: 117
   - id: CM-62
     kind: rule
     status: planned

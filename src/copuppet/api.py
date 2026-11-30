@@ -57,12 +57,11 @@ def _terminal_confirm(message: str) -> bool:
 class Chat:
     """A conversation: memory checks and chat switching happen by themselves."""
 
-    def __init__(self, session):
-        self._s = session
+    def __init__(self, conversation):
+        self._s = conversation                 # ports.Conversation: redaction and binding happen in the core
 
     def say(self, text: str) -> Answer:
-        from .policy import redact_text
-        return Answer(self._s.turn(redact_text(text)))
+        return Answer(self._s.say(text))
 
     def file(self, path: str) -> int:
         """Give Copilot a .md or .txt file to read in this chat; returns the number of parts sent."""
@@ -94,7 +93,13 @@ class Copilot:
         self._runner = Runner(RunConfig(skin=skin, root=root, allow_writes=allow_writes, allow_edits=allow_edits,
                                         allow_kept_chats=allow_kept_chats,
                                         display=display, keep_text=keep_text, verbose=verbose, max_steps=max_steps))
-        self._confirm = confirm or _terminal_confirm
+        from .approvals import Question, terminal
+        from .ports import ModelService
+        self._model = ModelService(self._runner)
+        # CM-61: the default asks at the terminal (a person on a TTY); a confirm callable is a program, which can
+        # approve edits but not what needs a trusted person
+        self._approvers = ([terminal(_terminal_confirm, sys.stdin.isatty())] if confirm is None
+                           else [Question(confirm, {"approve", "exact", "hidden"}, "api")])
         self._ask = ask
 
     @property
@@ -104,13 +109,14 @@ class Copilot:
     def ask(self, prompt: str, *, files=(), timeout: float | None = None) -> Answer:
         from .cli import read_text_file
         loaded = [read_text_file(f) for f in files]
-        return Answer(self._runner.ask(prompt, timeout=timeout, files=loaded))
+        return Answer(self._model.ask(prompt, timeout=timeout, files=loaded))
 
     def chat(self, brief: str = "") -> Chat:
-        return Chat(self._runner.session(reset=True, brief=brief))
+        return Chat(self._model.chat(brief))
 
     def drive(self, goal: str) -> DriveResult:
-        r = self._runner.driver(goal, confirm=self._confirm, ask=self._ask).run()
+        from .ports import AgentRun
+        r = AgentRun(self._runner, self._approvers, ask=self._ask).run(goal)
         return DriveResult(status=r.status, answer=r.answer, steps=r.steps, plan=list(r.plan), reason=r.reason)
 
     def close(self) -> None:

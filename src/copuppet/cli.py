@@ -420,6 +420,8 @@ def drive_or_serve(a) -> int:
             return False
         return input(f"{message}. Allow? [y/N] ").strip().lower() in ("y", "yes")
 
+    term_confirm = confirm
+
     def ask(question: str) -> str:
         if not interactive:
             return "(no person available; decide yourself)"
@@ -440,10 +442,14 @@ def drive_or_serve(a) -> int:
         runner.skin.backends.setdefault("relay", {})["_relay"] = relay     # one writer: backend and person share it
         if a.person == "relay":
             confirm, ask = person(relay)
+    from .approvals import Question, terminal
+    from .ports import AgentRun
+    approvers = [terminal(term_confirm, interactive)]
+    if relay is not None and a.person == "relay":           # CM-61: the relay stand-in is not a trusted person
+        approvers.insert(0, Question(confirm, {"approve", "exact", "hidden"}, "relay"))
     res = None
     try:
-        res = runner.driver(a.goal, confirm=confirm, ask=ask, show=show, resume=a.resume,
-                            person_ask=confirm if interactive else None).run()
+        res = AgentRun(runner, approvers, ask=ask, show=show).run(a.goal, resume=a.resume)
     except (BackendError, PermissionError) as e:
         print(f"copuppet: {e}", file=sys.stderr)
         return 2

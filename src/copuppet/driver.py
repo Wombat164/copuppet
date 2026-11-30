@@ -100,9 +100,10 @@ def _ledger_text(value, limit: int, what: str) -> str:
 class Driver:
     def __init__(self, session, policy, *, goal: str = "", max_steps: int = 25, max_seconds: float = 900,
                  confirm=None, ask=None, show=None, resume: bool = False, progress=None, cancelled=None,
-                 person=None, code=(), system_groups=()):
+                 person=None, code=(), system_groups=(), approvals=None):
+        from .approvals import Broker, legacy
         self.session = session
-        self.person = person          # CM-40: a real person at a terminal ((question) -> bool), or None (MCP)
+        # person (old argument): a person at a terminal ((question) -> bool); now one adapter of the broker below
         self.code = frozenset(code)   # CM-44: code action languages the person enabled for this run
         self.system_groups = frozenset(system_groups)    # CM-46: system read groups enabled for this run
         self.scripts: dict = {}       # CM-48: script hash -> step id
@@ -116,7 +117,10 @@ class Driver:
         self.goal = goal
         self.max_steps = max_steps
         self.max_seconds = max_seconds
-        self.confirm = confirm or (lambda msg: False)          # writes are declined unless a person confirms
+        # CM-61: every approval goes through one broker; without a front end that can approve, it is refused
+        self.approvals = approvals or Broker(legacy(confirm, person), ledger=session.ledger,
+                                             run=session.ledger.path.stem, cancelled=cancelled)
+        self.confirm = self.approvals
         self.ask = ask or (lambda q: "(no person available; decide yourself)")
         self.show = show or (lambda kind, text: None)           # shows Copilot text, labelled as Copilot output
         self.progress = progress or (lambda done, total, text: None)   # #10: one call per executed step
@@ -259,8 +263,10 @@ class Driver:
         # RD-6 (CM-34): the ledger is not trusted more than Copilot: its text is checked like Copilot's input, and
         # the person confirms the goal it carries before anything is sent
         self.goal = _ledger_text(first.get("goal", ""), 2000, "goal")
-        if not self.confirm(f"Resume the drive recorded in {led.path.name}?\nIts goal: {self.goal}"):
-            raise ResumeError("the person did not confirm the goal of the drive to resume")
+        ok = self.approvals.request("resume", f"Resume the drive recorded in {led.path.name}?\nIts goal: {self.goal}",
+                                    paths=[led.path.name], step="resume")
+        if not ok:
+            raise ResumeError(f"the person did not confirm the goal of the drive to resume ({ok.reason})")
         top, open_intents = 0, {}
         for e in entries:
             d, kind = e.get("data") or {}, e.get("kind")
@@ -390,6 +396,7 @@ class Driver:
                 led.append("cancelled", step_id=step_id, action=action.name)
                 return self._end("cancelled", n - 1, f"cancelled by the client; {action.name} was not executed")
             brief_args = self.policy.redact(summary_args(action.args))      # CM-34: what the brief would show
+            self.approvals.step = step_id
             led.append("intent", step_id=step_id, action=action.name, effect=action.effect, args=brief_args,
                        change=change or None)
             try:
@@ -488,10 +495,11 @@ class Driver:
                                                     + "\n- ".join(problems[:8])}
             if sha in self.scripts:
                 return {"ok": False, "observation": f"this exact script already ran in step {self.scripts[sha]}"}
-            if self.person is None:
+            if not self.approvals.can("script"):
                 return {"ok": False, "observation": "PowerShell scripts need the person's OK at a terminal; none is "
                                                     "available, so nothing ran"}
-            if not self.person(psgate.summary_line(code, sha, summary)):
+            if not self.approvals.request("script", psgate.summary_line(code, sha, summary),
+                                          capability="code-powershell"):
                 return {"ok": False, "observation": "the person did not allow this script; nothing ran"}
             self.scripts[sha] = step_id
             out = psgate.run(path, sha, self.policy.root)
@@ -526,8 +534,9 @@ class Driver:
         if body is None:                         # topic names are never listed unprompted
             return {"ok": False, "observation": f"the person keeps no memory topic called {topic!r}"}
         if topic.casefold() not in self.recalled:
-            if self.person is None or not self.person(f"Copilot asks to read your memory topic {topic!r} "
-                                                      f"({len(body)} characters). Allow for this task"):
+            if not self.approvals.request("memory-read", f"Copilot asks to read your memory topic {topic!r} "
+                                                         f"({len(body)} characters). Allow for this task",
+                                          capability="memory"):
                 return {"ok": False, "observation": "the person did not allow reading that topic"}
             self.recalled.add(topic.casefold())
         self.recalls += 1
@@ -542,20 +551,23 @@ class Driver:
         files = ", ".join(self.files_read[-10:]) or "none"
         for text in self.proposals:
             kept = False
-            if self.person is not None:
-                kept = self.person(f"Copilot proposes to remember: {text}\n(files Copilot read in this task: {files})\n"
-                                   "Add it to your Always memory (sent to Microsoft in every chat)")
+            if self.approvals.can("memory-keep"):
+                kept = bool(self.approvals.request(
+                    "memory-keep", f"Copilot proposes to remember: {text}\n(files Copilot read in this task: {files})\n"
+                                   "Add it to your Always memory (sent to Microsoft in every chat)", capability="memory",
+                    step="end"))
             if kept:
                 try:
                     self.session.personal.remember(text, self.session.limits.recall_chars)
                 except Exception as e:          # noqa: BLE001 - the reason is recorded; the run's result stands
                     kept = False
                     led.append("proposal-error", error=str(e)[:200])
-            led.append("proposal", sha=_sha(text), chars=len(text), kept=kept, person=self.person is not None)
+            led.append("proposal", sha=_sha(text), chars=len(text), kept=kept, person=self.approvals.can("memory-keep"))
 
     def _end(self, status, steps, reason, answer="") -> DriverResult:
         if self.proposals:
             self._settle_proposals()
+        self.approvals.close()                                   # CM-61: approvals expire with their run
         self.session.ledger.append("task-end", status=status, steps=steps, reason=reason,
                                    redactions=self.policy.redactions, bytes_out=self.policy.sent)
         return DriverResult(status=status, answer=answer, steps=steps, plan=list(self.plan), reason=reason)

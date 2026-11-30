@@ -165,15 +165,14 @@ class Runner:
         return Policy(Path(self.cfg.root), effects=effects)
 
     def driver(self, goal: str = "", *, confirm=None, ask=None, show=None, resume: str | None = None,
-               progress=None, cancelled=None, person_ask=None) -> Driver:
+               progress=None, cancelled=None, person_ask=None, approvers=None) -> Driver:
         """A new drive, or with resume=LEDGER the stopped drive recorded there (#7, CM-33): the ledger is
         continued, the goal comes from it, and nothing whose intent is recorded runs again (I2). person_ask is
-        a real person at a terminal: approves the project AGENTS.md (CM-41), memory proposals and recalls (CM-40); None (MCP, no terminal) means none of these happen."""
+        a real person at a terminal: approves the project AGENTS.md (CM-41), memory proposals and recalls (CM-40); None (MCP, no terminal) means none of these happen.
+        approvers (CM-61): the front end's approval adapters, replacing confirm and person_ask."""
+        from .approvals import Broker, legacy
         self._session = None                  # the drive opens its own chats
         policy = self.policy()
-        if self.personal is not None:
-            from .rules import ProjectRules
-            self.personal.project = ProjectRules(policy.root, ask=person_ask)
         limits = Limits(max_turns=self.cfg.max_chat_turns, margin_turns=0) if self.cfg.max_chat_turns else Limits()
         if resume:
             path = Path(resume).expanduser()
@@ -183,12 +182,19 @@ class Runner:
             led = Ledger(path, keep_text=self.cfg.keep_text)
         else:
             led = self.ledger("drive")
+        broker = Broker(legacy(confirm, person_ask) if approvers is None else approvers, ledger=led,
+                        run=led.path.stem, cancelled=cancelled)
+        if self.personal is not None:
+            from .rules import ProjectRules
+            ask_rules = ((lambda q: bool(broker.request("project-rules", q, paths=["AGENTS.md"], step="start")))
+                         if broker.can("project-rules") else None)
+            self.personal.project = ProjectRules(policy.root, ask=ask_rules)
         s = Session(self.backend, led, limits=limits, adopt=self._adopt, temporary=self.temporary(),
                     personal=self.personal)
         return Driver(s, policy, goal=goal, max_steps=self.cfg.max_steps, max_seconds=self.cfg.max_seconds,
                       confirm=confirm, ask=ask, show=show, resume=bool(resume), progress=progress,
-                      cancelled=cancelled, person=person_ask, code=self.cfg.code,
-                      system_groups=self.cfg.system_read)
+                      cancelled=cancelled, code=self.cfg.code, system_groups=self.cfg.system_read,
+                      approvals=broker)
 
     def close(self) -> None:
         if self._backend is not None:
