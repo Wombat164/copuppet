@@ -516,16 +516,16 @@ of the model's declared `limit` (at least 16k tokens), with a summary template, 
 instructions re-sent. So in provider mode there are two compactions: opencode's (it rewrites the transcript, the
 prefix no longer matches, copuppet starts a fresh chat from the compacted transcript) and copuppet's own rotation
 (it re-sends the current transcript into a fresh chat).
-- **CM-19** (planned, #65) copuppet maps the transcript onto one chat by hash chain and sends only the new tail.
-- **CM-20** (planned, #65) The printed opencode config declares `limit.context` so opencode compacts before the
+- **CM-19** (enforced) copuppet maps the transcript onto one chat by hash chain and sends only the new tail.
+- **CM-20** (enforced) The printed opencode config declares `limit.context` so opencode compacts before the
   transcript outgrows a fresh chat: floor(min(max_prompt_chars, capacity budget) / 4 / 0.85) tokens, about 33,800
   with today's calibration. Why: a copuppet rotation must re-send the whole transcript in one prompt.
-- **CM-21** (planned, #65) Every response reports usage estimated from what the remote chat holds (characters / 4),
+- **CM-21** (enforced) Every response reports usage estimated from what the remote chat holds (characters / 4),
   never zero: otherwise opencode never sees the chat fill up (H-4, H-5).
-- **CM-22** (planned, #65) A transcript too long for a fresh chat gets `context_length_exceeded`, so opencode
+- **CM-22** (enforced) A transcript too long for a fresh chat gets `context_length_exceeded`, so opencode
   compacts and retries (H-6).
-- **CM-23** (open, #65) Memory checks in provider mode: hidden check turns the client never sees (counted against
-  pacing), budgets only, or hidden checks only past half the budget.
+- **CM-23** (planned, #79; decided 2026-11-30) Memory checks in provider mode are hidden turns the client never
+  sees, counted against pacing, only once a chat holds more than half its capacity budget. Rung 1 runs without them.
 
 **Verified against opencode 2.4.3 (stub provider, 2026-11-30, docs/evidence/opencode-2.4.3-probe.md).** One
 session sends a title request (own system prompt, no tools) and then turns with a 33k-character system prompt that
@@ -535,14 +535,14 @@ then failed when the template is missing; afterwards the transcript restarts as 
 message. `context_length_exceeded` makes it compact and retry once. `x-session-id` is the same for every request
 of a session, title included, so it groups but does not identify a conversation. `tool_call: false` does not
 remove tools; `tools: {"*": false}` on a dedicated agent does.
-- **CM-24** (planned, #65) Compaction requests pass through; the reply is checked for every template heading and
+- **CM-24** (enforced) Compaction requests pass through; the reply is checked for every template heading and
   re-asked once in the same chat, else a clear error.
-- **CM-25** (planned, #65) Title requests are answered locally from the first words of the first message: no
+- **CM-25** (enforced) Title requests are answered locally from the first words of the first message: no
   Copilot turn, and the first message is not sent twice.
-- **CM-26** (open, #65) The client's system prompt is egress with every fresh chat: show its sources and size at
-  the first request and require a one-time acknowledgement, show and continue, or refuse instruction files unless
-  allowed by name.
-- **CM-27** (planned, #65) Rung 1 config: an agent `copuppet` (primary, model bound, `tools: {"*": false}`).
+- **CM-26** (enforced; decided 2026-11-30) The client's system prompt is egress with every fresh chat: its sources
+  and size are shown at the first request and sent only after the person's OK at the console, remembered per source
+  set (`~/.copuppet/serve-acks.json`); without a terminal it is declined.
+- **CM-27** (enforced) Rung 1 config: an agent `copuppet` (primary, model bound, `tools: {"*": false}`).
 
 **Hypotheses (the model's own tests).** H-1 to H-3 (rot curve, #8), H-4 to H-7 (opencode stub probe, #74) and H-8
 (calibration, verified 2026-11-29) are in the register with their experiments; a hypothesis changes status only with

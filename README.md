@@ -195,6 +195,21 @@ Other clients take the same command and arguments in their server configuration 
 - **What leaves the machine.** Everything copuppet reads in WORKDIR is sent to Copilot. Put only what you are
   willing to send there.
 
+## Copilot inside opencode (experimental)
+`copuppet serve` gives opencode a local model that is Copilot, driven through its own page as always. Text only for
+now: opencode chats and plans with Copilot; it does not let Copilot run tools.
+
+1. Calibrate once for your skin (serve needs the measured limits): `python -m copuppet calibrate`, three runs.
+2. Print the opencode setup and merge it into your `opencode.json`: `python -m copuppet serve --print-config`.
+   It adds a provider `copuppet` on `http://127.0.0.1:18470/v1` (the key is read from `~/.copuppet/serve-token`,
+   new at every start) and an agent `copuppet` with every tool off.
+3. Start `python -m copuppet serve` and keep its window open; in opencode pick the agent `copuppet`.
+
+What leaves your PC: everything opencode sends in that conversation goes to Copilot, secrets redacted. opencode's
+own instructions (including your global instruction files) are listed in serve's window the first time, and go out
+only after you type yes. serve listens on this computer only, paces itself (6 turns a minute, 200 a day by default)
+and stops on any Copilot challenge until you type `clear`. Details: docs/model.md, Provider mode.
+
 ## Use it responsibly
 
 copuppet automates a product through its user interface. Check the terms of the Copilot service you use and,

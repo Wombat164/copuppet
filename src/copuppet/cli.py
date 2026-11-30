@@ -4,6 +4,7 @@
     copuppet ask "PROMPT" [--skin DIR] [--backend edge] [--json]   send one prompt through the UI, print the reply
     copuppet drive "GOAL" --root DIR [--allow-writes]   Copilot plans, copuppet executes on DIR; you confirm writes
     copuppet mcp [--root DIR] [--allow-writes]          serve the same over MCP (stdio) for another agent
+    copuppet serve [--print-config]                     experimental: Copilot as a local model for opencode
 """
 from __future__ import annotations
 
@@ -31,6 +32,7 @@ EXAMPLES = {
     "init-skin": [f"{PM} init-skin %USERPROFILE%\\.copuppet\\skins\\mine"],
     "config": [f"{PM} config show", f"{PM} config set skin %USERPROFILE%\\.copuppet\\skins\\m365",
                f"{PM} config unset skin"],
+    "serve": [f"{PM} serve", f"{PM} serve --print-config", f"{PM} serve --port 18471 --per-minute 3"],
     "relay": [f"{PM} relay next --dir RELAYDIR", f"{PM} relay answer --dir RELAYDIR --id 1 < answer.txt"],
 }
 
@@ -131,6 +133,18 @@ def main(argv=None) -> int:
                                     "(selectors for a skin); `copuppet discover --help` for its options")
     sub.add_parser("setup", help="the guided way to a working skin: sign in once, answer a few yes/no questions "
                                  "(`copuppet setup --help`)")
+    sv = sub.add_parser("serve", help="experimental: Copilot as a local model for opencode (text only)")
+    sv.add_argument("--port", type=int, default=18470)
+    sv.add_argument("--print-config", action="store_true", help="print the opencode provider and agent, then exit")
+    sv.add_argument("--per-minute", type=int, default=6, help="turns sent to Copilot per minute (default 6)")
+    sv.add_argument("--per-day", type=int, default=200, help="turns sent to Copilot per day (default 200)")
+    sv.add_argument("--budget-day", type=int, default=6_000_000, help="characters sent to Copilot per day")
+    sv.add_argument("--allow-kept-chats", action="store_true",
+                    help="accept a Copilot without temporary chats (chats stay in your history)")
+    sv.add_argument("--keep-text", action="store_true", help="keep prompt and reply text in the run ledger")
+    sv.add_argument("--skin")
+    sv.add_argument("--display", choices=("auto", "headless", "offscreen", "visible"))
+    sv.add_argument("--verbose", action="store_true")
     ini = sub.add_parser("init-skin", help="copy the packaged example skin to DIR as the start of your own")
     ini.add_argument("dir")
     a = ap.parse_args(argv)
@@ -148,6 +162,9 @@ def main(argv=None) -> int:
         return init_skin(a.dir)
     if a.cmd == "relay":
         return relay_cmd(a)
+    if a.cmd == "serve":
+        from .serve import main as serve_main
+        return serve_main(a)
     if a.cmd == "calibrate":
         return calibrate(a)
     if a.cmd in ("drive", "mcp"):

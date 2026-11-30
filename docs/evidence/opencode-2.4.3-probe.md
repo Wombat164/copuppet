@@ -18,6 +18,12 @@ Each experiment used a fresh session id.
 | E7 | top-level `tools: {"*": false}` | **no tools**; system prompt 9.7k (opencode's prompt, the global instruction files, the environment block). |
 | E8 | an agent `copuppet` (mode primary, model bound, `tools: {"*": false}`), run with `--agent copuppet` | no tools, 9.7k system prompt; other agents and providers keep their tools. |
 
+**E9 (copuppet serve, fake Copilot, 2026-11-30).** opencode 2.4.3 with the printed config and `--agent copuppet`:
+the token is read through `{file:~/.copuppet/serve-token}`; streaming answers arrive; no tools are offered; the
+title request is answered locally (the fake Copilot saw two turns for two messages); the second turn sent only the
+new message (9 characters) into the same chat; the console listed the instruction file and environment block and
+asked before the first send.
+
 What this settles in the model (docs/model-rules.yaml): H-4 to H-7 verified; CM-20 to CM-22 refined; new rules
 CM-24 (compaction template), CM-25 (title requests), CM-26 (the client's system prompt is egress), CM-27 (the rung 1
 agent).
