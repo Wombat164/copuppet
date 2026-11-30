@@ -1,5 +1,6 @@
 """#27 account proof and host pin; #19 Copilot surfaces without a temporary chat."""
 import pytest
+from test_md_read_edit import acker
 
 from copuppet import runner as runner_mod
 from copuppet.backend import BackendError
@@ -8,8 +9,6 @@ from copuppet.backends.edge import EdgeBackend
 from copuppet.fake import FakeBackend
 from copuppet.ledger import Ledger
 from copuppet.session import Limits, Session
-
-from test_md_read_edit import acker
 
 
 class El:

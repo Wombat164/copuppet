@@ -104,7 +104,7 @@ def first_match(page, selectors) -> str:
 
 def by_role(page, role: str, pattern: str) -> str:
     try:
-        loc = page.get_by_role(role, name=re.compile(pattern, re.I))
+        loc = page.get_by_role(role, name=re.compile(pattern, re.IGNORECASE))
         for i in range(min(loc.count(), 8)):
             if loc.nth(i).is_visible():
                 return css_of(loc.nth(i))
@@ -150,7 +150,7 @@ def candidates(page, key: str, role: str = "button", limit: int = 5) -> list:
             out.append(s)
     if key in ROLE_NAMES:
         try:
-            loc = page.get_by_role(role, name=re.compile(ROLE_NAMES[key], re.I))
+            loc = page.get_by_role(role, name=re.compile(ROLE_NAMES[key], re.IGNORECASE))
             for i in range(min(loc.count(), 8)):
                 if loc.nth(i).is_visible():
                     s = css_of(loc.nth(i))
@@ -342,6 +342,7 @@ def run(url: str, name: str, *, confirm, out=print, minutes: float = 10, profile
 
 def main(argv=None) -> int:
     import argparse
+
     from .skin import SkinError, load, read_config, write_config
     ap = argparse.ArgumentParser(prog="copuppet setup", description="a guided skin for your Copilot")
     ap.add_argument("--url", default="https://copilot.microsoft.com/", help="your Copilot's address")

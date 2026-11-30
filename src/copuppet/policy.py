@@ -29,10 +29,10 @@ DOS_DEVICES = {"con", "prn", "aux", "nul", "conin$", "conout$", "clock$",
 _KEY = r"(?:password|passwd|pwd|pass|secret|api[_-]?key|apikey|token|client[_-]?secret|access[_-]?key|auth)"
 SECRET_PATTERNS = [
     ("private-key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)",
-                               re.S)),
+                               re.DOTALL)),
     # 3+ base64 lines, also behind the line numbers of read_file ("11: ") and search hits ("key.txt:12: ")
     ("base64-block", re.compile(r"(?:^[ \t]*(?:[\w./\\-]+:)?(?:\d+:[ \t]*)?[A-Za-z0-9+/=]{40,}[ \t]*\r?\n){2,}"
-                                r"[ \t]*(?:[\w./\\-]+:)?(?:\d+:[ \t]*)?[A-Za-z0-9+/=]{20,}", re.M)),
+                                r"[ \t]*(?:[\w./\\-]+:)?(?:\d+:[ \t]*)?[A-Za-z0-9+/=]{20,}", re.MULTILINE)),
     ("github-token", re.compile(r"\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})")),
     ("gitlab-token", re.compile(r"\bglpat-[A-Za-z0-9_\-]{20,}")),
     ("openai-key", re.compile(r"\bsk-(?:proj-|ant-)?[A-Za-z0-9_\-]{20,}")),

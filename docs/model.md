@@ -546,8 +546,9 @@ The model is only useful if the build is held to it and the model itself is test
   fails the gate until the model changes too. A PR that closes a rule's issue flips its status.
 - **Testing the model**: hypotheses carry their experiments (rot curve #8, opencode stub probe #74); their evidence
   feeds back into rules (CM-6 from H-1 and H-2, CM-20 to CM-22 from H-4 to H-6).
-- **First mapping (2026-11-30)** found untested invariants: I8 and I10 have no test; I2, I3, I4, I7, I11 and I12
-  are partial (#69). I7's signed-in half was added with the gate.
+- **First mapping (2026-11-30)** found untested invariants: I8 and I10 had no test; I2, I3, I4, I7, I11 and I12
+  were partial. Closed in #69: I2, I3, I4, I7 and I12 enforced; the binding decisions (I8, I10, I11) became pure
+  functions with tests, their page script is verified live only until it runs in CI (#76).
 
 ## Invariants (each claimed by tests; status in docs/model-rules.yaml)
 I1 execute only when complete, bound, nonce match, exactly one code block. I2 at most once per step, keyed on intent.
