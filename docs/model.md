@@ -470,6 +470,21 @@ client-controlled prefix.
   fresh chat or the person's OK; the ledger records the labels.
 - **CM-70** (core) The ledger record schema is versioned with one validator, used by `runs verify` and replay.
 
+**Built (2026-11-30, #117).** `approvals.py` is the one broker every approval goes through: write in the output
+folder, edits (single, created and Python multi-file), PowerShell scripts, memory reads and keeps, project rules and
+resume. An approval carries a random id, the kind, run, step, capability, paths, the text copuppet rendered and its
+sha256; the decision must name that id and that hash, arrive within ten minutes, with no sleep gap (wall and
+monotonic clocks within 60 s), no cancel and before the run ends, or it is refused; the ledger records every
+outcome (`approval` entries) with its reason, and a refusal that is not a decline tells Copilot why. Front ends
+declare guarantees (approve, exact, hidden, dwell, trusted); the requirements per kind are data (`KINDS`): edits
+need only approve (an MCP elicitation may approve them, as decided for MCP writes), scripts, memory and project
+rules need a trusted person. The terminal on a TTY is trusted; the relay stand-in and MCP elicitations are not (so
+`--person relay` no longer approves scripts or memory: the terminal does, when there is one). `write_file` now
+shows the whole text with hidden characters marked, not a 300-character preview (AP-7). `ports.py` holds
+ModelService (ask, chat) and AgentRun (run or resume, approvals, cancel across threads); the terminal, MCP and
+the Python API use them and import no policy module (a test checks). Gap: `serve.py` still holds the /v1 adapter
+and the provider service together; they are split with the field table (#118).
+
 ## The app (2026-11-30): a minimal desktop window for people without opencode
 Goal: `copuppet app` opens a desktop-looking window (Edge app mode, the Edge copuppet already needs) where a person
 chats with Copilot, works on a folder with live steps and approval cards, flips capability switches and sees run

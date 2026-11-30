@@ -2,6 +2,11 @@
 
 ## Unreleased (0.1.6)
 
+- Approvals are structured: every OK copuppet asks for (writes, edits, scripts, memory, project rules, resume)
+  carries an id and the hash of exactly what you were shown, expires after ten minutes, on cancel, when the PC
+  slept or when the run ends, and is recorded in the ledger. Each front end states what it can guarantee: scripts
+  and memory need a person at a terminal, so the relay stand-in and MCP clients cannot approve them. Writes in
+  the output folder now show the whole text, not a preview (#117).
 - Code actions, PowerShell: `drive --code powershell` lets Copilot propose short read-only PowerShell scripts over
   the work folder. PowerShell's own parser checks each script against strict rules (literal paths only, no
   recursion, no environment variables, no .NET calls, no remote parameters...); you see a one-line summary and

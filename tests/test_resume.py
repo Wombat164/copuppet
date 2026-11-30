@@ -70,7 +70,7 @@ def test_a_change_started_before_a_crash_is_never_made_again(root, tmp_path):
     led = tmp_path / "drive.jsonl"
     write = ("create_file", {"path": "new.md", "text": "hello"})
 
-    class Crash(Exception):
+    class Crash(BaseException):          # a process death, not an adapter error (which is a refusal)
         pass
 
     def crash(message):

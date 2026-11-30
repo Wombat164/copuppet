@@ -17,10 +17,12 @@ import tempfile
 import time
 from pathlib import Path
 
+from .approvals import ask
 from .policy import INSTRUCTION_FILES
 
 BACKUPS = Path.home() / ".copuppet" / "backups"
 MAX_EDIT_CHARS = 20_000
+
 
 
 def visible(text: str) -> str:
@@ -39,6 +41,12 @@ def render_diff(rel: str, before: str, after: str) -> str:
     lines = difflib.unified_diff(before.splitlines(), after.splitlines(), f"a/{visible(rel)}", f"b/{visible(rel)}",
                                  lineterm="", n=2)
     return "\n".join(visible(x) for x in lines)
+
+
+def _why(outcome) -> str:
+    """CM-61: a refusal that was not the person's decline says why."""
+    reason = getattr(outcome, "reason", "declined")
+    return "" if reason == "declined" else f" (not approved: {reason})"
 
 
 def _warning(path: Path) -> str:
@@ -72,8 +80,9 @@ def create_file(policy, rel: str, text: str, confirm) -> dict:
     name = target.relative_to(policy.root).as_posix()
     msg = (_warning(target) + f"Copilot asks to CREATE {visible(name)} ({len(text)} characters, sha256 {sha(text)}):\n"
            + render_diff(name, "", text))
-    if not confirm(msg):
-        return {"ok": False, "observation": "the person declined creating this file"}
+    ok = ask(confirm, "edit", msg, paths=[name], capability="edit-text")
+    if not ok:
+        return {"ok": False, "observation": "the person declined creating this file" + _why(ok)}
     target.parent.mkdir(parents=True, exist_ok=True)
     with target.open("x", encoding="utf-8", newline="") as fh:      # never overwrite, even if created meanwhile
         fh.write(text)
@@ -103,8 +112,9 @@ def replace_in_file(policy, rel: str, search: str, replace: str, confirm) -> dic
     name = target.relative_to(policy.root).as_posix()
     msg = (_warning(target) + f"Copilot asks to EDIT {visible(name)} (sha256 {sha(before)} -> {sha(after)}):\n"
            + render_diff(name, before, after))
-    if not confirm(msg):
-        return {"ok": False, "observation": "the person declined this edit"}
+    ok = ask(confirm, "edit", msg, paths=[name], capability="edit-text")
+    if not ok:
+        return {"ok": False, "observation": "the person declined this edit" + _why(ok)}
     if target.read_bytes() != raw:                                    # changed while the person was deciding
         return {"ok": False, "observation": f"{rel} changed meanwhile; read it again and retry"}
     if target.is_symlink() or os.stat(target).st_nlink > 1:            # RD-1: never write through a link
@@ -193,8 +203,9 @@ def apply_files(policy, files, confirm) -> dict:
     for rel, target, raw, before, text in plan:
         msg.append(_warning(target) + ("CREATE " if raw is None else "EDIT ") + visible(names[target])
                    + f" (sha256 {sha(before)} -> {sha(text)}):\n" + render_diff(names[target], before, text))
-    if not confirm("\n\n".join(msg)):
-        return {"ok": False, "observation": "the person declined these changes; nothing was written"}
+    ok = ask(confirm, "edit", "\n\n".join(msg), paths=sorted(names.values()), capability="edit-text")
+    if not ok:
+        return {"ok": False, "observation": "the person declined these changes; nothing was written" + _why(ok)}
     done = []
     for rel, target, raw, before, text in plan:                 # re-check everything before writing anything
         now = target.read_bytes() if target.exists() else None
