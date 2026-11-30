@@ -1,0 +1,671 @@
+"""copuppet serve: Copilot as a local OpenAI-compatible model for opencode (provider mode rung 1: text only).
+
+The model behind every choice here: docs/model.md, Provider mode and Context management (CM-19 to CM-27), and the
+decisions of 2026-11-30. Copilot is still driven only through its UI (C3 as amended); this module only gives that
+UI a local API that the person starts and the person's own client calls.
+
+Security (red team 8): loopback only on the literal 127.0.0.1 with exclusive address use; the Host header must be
+127.0.0.1:PORT; any Origin is refused; no CORS; a random token, rotated at every start, read by opencode from a file;
+socket timeouts, a connection cap and a body cap; the token is checked before the body is read. A challenge or
+throttle notice latches the service (non-retryable errors) until the person clears it at the console (I12).
+"""
+from __future__ import annotations
+
+import collections
+import hashlib
+import hmac
+import json
+import math
+import queue
+import re
+import secrets
+import socket
+import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+HOME = Path.home() / ".copuppet"
+TOKEN_FILE = HOME / "serve-token"
+ACKS_FILE = HOME / "serve-acks.json"
+MODEL_ID = "copilot"
+DEFAULT_PORT = 18470
+MAX_BODY = 4_000_000
+MAX_CONNECTIONS = 8
+HEARTBEAT_S = 5.0
+TITLE_SYSTEM = "you name conversations"
+SUMMARY_ASKS = ("you must summarize the conversation", "update the existing checkpoint")
+SUMMARY_HEADINGS = ("## Objective", "## Requirements", "## Decisions", "## Work State", "## Next Move",
+                    "## Relevant Files", "## Important Context")
+
+
+class ServeError(Exception):
+    """An answer to the client: HTTP status, an OpenAI-style error code, and a message that says what to do."""
+
+    def __init__(self, status: int, code: str, message: str):
+        super().__init__(message)
+        self.status, self.code, self.message = status, code, message
+
+    def body(self) -> dict:
+        return {"error": {"message": self.message, "type": "invalid_request_error" if self.status == 400
+                          else "copuppet_error", "code": self.code}}
+
+
+# ---------- transcripts (CM-19) ----------
+def text_of(content) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "".join(p.get("text", "") for p in content if isinstance(p, dict) and p.get("type", "text") == "text")
+    return ""
+
+
+def normalise(messages) -> list[tuple[str, str]]:
+    out = []
+    for m in messages or []:
+        if not isinstance(m, dict):
+            raise ServeError(400, "invalid_messages", "every message must be an object with a role and content")
+        out.append((str(m.get("role", "")), text_of(m.get("content")).strip()))
+    return out
+
+
+def chain(msgs: list[tuple[str, str]]) -> list[bytes]:
+    """A hash chain over the whole transcript: element i commits to messages 0..i (decision 4)."""
+    h, out = b"", []
+    for role, text in msgs:
+        h = hashlib.sha256(h + role.encode() + b"\0" + text.encode("utf-8")).digest()
+        out.append(h)
+    return out
+
+
+def render(msgs: list[tuple[str, str]], *, latest: bool = True) -> str:
+    """The transcript as one prompt for a fresh chat. With latest, the trailing user messages are the question."""
+    system = "\n\n".join(t for r, t in msgs if r == "system" and t)
+    rest = [(r, t) for r, t in msgs if r != "system"]
+    i = len(rest)
+    if latest:
+        while i > 0 and rest[i - 1][0] == "user":
+            i -= 1
+    history, last = rest[:i], rest[i:]
+    parts = []
+    if system:
+        parts.append("[Instructions for this conversation, from the person's coding tool]\n" + system)
+    if history:
+        parts.append("[The conversation so far]\n" + "\n\n".join(
+            f"{'User' if r == 'user' else 'Assistant'}: {t}" for r, t in history))
+    if latest:
+        parts.append("[The person's latest message: answer it now, as the assistant]\n" + "\n\n".join(t for _, t in last))
+    else:
+        parts.append("[Continue this conversation as the assistant; the person's next message follows]")
+    return "\n\n".join(parts)
+
+
+def egress_sources(system: str) -> list[str]:
+    """What of the person's own setup the client's system prompt carries (CM-26): instruction files, environment."""
+    src = [ln.strip() for ln in system.splitlines() if ln.strip().lower().startswith("instructions from")]
+    if "<env>" in system:
+        src.append("an environment block (<env>: working folder, platform, date)")
+    if re.search(r"(?im)^\s*skills provide specialized instructions", system):
+        src.append("a list of your skills")
+    return src
+
+
+def local_title(msgs: list[tuple[str, str]]) -> str:
+    """CM-25: a title from the first words of the first message, without asking Copilot."""
+    user = next((t for r, t in msgs if r == "user"), "")
+    m = re.search(r"<message>\s*(.*?)\s*</message>", user, re.S)
+    words = re.sub(r"\s+", " ", (m.group(1) if m else user)).strip().split(" ")
+    return " ".join(words[:6])[:60] or "Copilot chat"
+
+
+# ---------- limits on use ----------
+class Pacing:
+    """Turns sent to Copilot: at most per_minute in any 60 s and per_day in any 24 h (decision 7)."""
+
+    def __init__(self, per_minute: int = 6, per_day: int = 200, clock=time.time):
+        self.per_minute, self.per_day, self.clock = per_minute, per_day, clock
+        self.sent: collections.deque = collections.deque()
+
+    def take(self, n: int = 1) -> None:
+        now = self.clock()
+        while self.sent and now - self.sent[0] > 86400:
+            self.sent.popleft()
+        minute = [t for t in self.sent if now - t < 60]
+        if len(minute) + n > self.per_minute:
+            wait = int(60 - (now - minute[0])) + 1 if minute else 60
+            raise ServeError(403, "copuppet_pacing", f"copuppet sends at most {self.per_minute} turns a minute to "
+                             f"Copilot; try again in about {wait} s (change with --per-minute)")
+        if len(self.sent) + n > self.per_day:
+            raise ServeError(403, "copuppet_pacing", f"copuppet sent {len(self.sent)} turns to Copilot in the last "
+                             f"24 hours (cap {self.per_day}); change with --per-day")
+        self.sent.extend([now] * n)
+
+
+class Budget:
+    """Characters sent to Copilot, per conversation and per day (decision 8)."""
+
+    def __init__(self, per_conversation: int = 1_500_000, per_day: int = 6_000_000, clock=time.time):
+        self.per_conversation, self.per_day, self.clock = per_conversation, per_day, clock
+        self.day: collections.deque = collections.deque()
+
+    def charge(self, conv_sent: int, n: int) -> None:
+        now = self.clock()
+        while self.day and now - self.day[0][0] > 86400:
+            self.day.popleft()
+        if conv_sent + n > self.per_conversation:
+            raise ServeError(403, "copuppet_budget", f"this conversation has sent {conv_sent} characters to Copilot "
+                             f"(cap {self.per_conversation}); start a new session in opencode")
+        if sum(c for _, c in self.day) + n > self.per_day:
+            raise ServeError(403, "copuppet_budget", f"the daily cap of {self.per_day} characters sent to Copilot is "
+                             "reached; change with --budget-day")
+        self.day.append((now, n))
+
+
+# ---------- the person at the console ----------
+class Console:
+    """Questions to the person and the latch clear (decision 5). One reader thread; answers go to the waiting
+    question, a line 'clear' clears the latch. Without a terminal every question is answered no."""
+
+    def __init__(self, out=None, interactive: bool | None = None, stream=None):
+        self.out = out or (lambda s: print(s, file=sys.stderr, flush=True))
+        self.interactive = sys.stdin.isatty() if interactive is None else interactive
+        self.answers: queue.Queue = queue.Queue()
+        self.waiting = threading.Event()
+        self.on_clear = lambda: None
+        if self.interactive:
+            threading.Thread(target=self._read, args=(stream or sys.stdin,), daemon=True).start()
+
+    def _read(self, stream):
+        for line in stream:
+            line = line.strip()
+            if self.waiting.is_set():
+                self.answers.put(line)
+            elif line.lower() == "clear":
+                self.on_clear()
+
+    def ask(self, text: str, timeout: float = 300) -> bool:
+        if not self.interactive:
+            self.out(text + "\n(no terminal to answer: declined)")
+            return False
+        self.waiting.set()
+        try:
+            self.out(text + "\nType yes to allow, anything else to decline:")
+            try:
+                return self.answers.get(timeout=timeout).lower() in ("y", "yes")
+            except queue.Empty:
+                self.out("(no answer: declined)")
+                return False
+        finally:
+            self.waiting.clear()
+
+
+class Acks:
+    """Instruction sources the person has allowed to go to Copilot (CM-26), by the hash of the source list."""
+
+    def __init__(self, path: Path = ACKS_FILE):
+        self.path = path
+
+    def _load(self) -> dict:
+        try:
+            return json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def key(self, sources: list[str]) -> str:
+        return hashlib.sha256("\n".join(sorted(sources)).encode()).hexdigest()[:16]
+
+    def known(self, sources: list[str]) -> bool:
+        return self.key(sources) in self._load()
+
+    def add(self, sources: list[str]) -> None:
+        data = self._load()
+        data[self.key(sources)] = {"sources": sources, "time": time.strftime("%Y-%m-%d %H:%M")}
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, indent=1), encoding="utf-8")
+        tmp.replace(self.path)
+
+
+# ---------- the service ----------
+@dataclass
+class Conversation:
+    session: object
+    head: bytes = b""          # chain hash of the transcript up to and including our last reply
+    n: int = 0                 # its length in messages
+    sent: int = 0              # characters sent to Copilot in this conversation
+    handover: str = ""         # the transcript before the current tail, for a copuppet rotation (CM-1)
+
+
+class Service:
+    """Maps the client's transcripts onto Copilot chats. All Copilot work runs on one worker thread (the browser
+    belongs to the thread that made it); requests queue for it, at most `waiters` deep."""
+
+    def __init__(self, make_session, limits, *, console: Console | None = None, acks: Acks | None = None,
+                 pacing: Pacing | None = None, budget: Budget | None = None, waiters: int = 2,
+                 redact=None, log=None):
+        self.make_session = make_session          # brief_fn -> Session
+        self.limits = limits                      # calibrated Limits (max_prompt_chars, recall_chars)
+        self.console = console or Console(interactive=False)
+        self.acks = acks or Acks()
+        self.pacing = pacing or Pacing()
+        self.budget = budget or Budget()
+        self.redact = redact or (lambda s: s)
+        self.log = log or (lambda s: None)
+        self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="copuppet-copilot")
+        self.slots = threading.BoundedSemaphore(waiters + 1)
+        self.conv: Conversation | None = None
+        self.latched = ""
+        self.console.on_clear = self.clear
+
+    def clear(self) -> None:
+        if self.latched:
+            self.console.out("latch cleared; copuppet sends to Copilot again")
+        self.latched = ""
+
+    def drop(self) -> None:
+        """A client abort or a failed turn: the next request starts a fresh chat (the transcript re-sent)."""
+        self.conv = None
+
+    def complete(self, body: dict) -> tuple[str, dict]:
+        msgs = normalise(body.get("messages"))
+        if not msgs or msgs[-1][0] != "user":
+            raise ServeError(400, "invalid_messages", "the last message must be the person's (role user)")
+        system = next((t for r, t in msgs if r == "system"), "")
+        if system.lower().startswith(TITLE_SYSTEM):
+            title = local_title(msgs)
+            return title, {"prompt_tokens": 0, "completion_tokens": math.ceil(len(title) / 4)}
+        if self.latched:
+            raise ServeError(403, "copuppet_paused", self.latched)
+        if not self.slots.acquire(blocking=False):
+            raise ServeError(403, "copuppet_busy", "copuppet is already working on other requests for Copilot; "
+                             "one conversation at a time")
+        try:
+            return self.worker.submit(self._complete, msgs, system).result()
+        finally:
+            self.slots.release()
+
+    def _complete(self, msgs, system) -> tuple[str, dict]:
+        from .backend import BackendError
+        hashes = chain(msgs)
+        c = self.conv
+        if (c and len(msgs) > c.n and hashes[c.n - 1] == c.head and all(r == "user" for r, _ in msgs[c.n:])):
+            prompt = "\n\n".join(t for _, t in msgs[c.n:])
+            c.handover = render(msgs[:c.n], latest=False)
+            fresh = False
+        else:
+            prompt = render(msgs)
+            fresh = True
+            if len(prompt) > self.limits.max_prompt_chars:          # CM-22: the client compacts and retries
+                raise ServeError(400, "context_length_exceeded",
+                                 f"This model's maximum context length is exceeded: the conversation is {len(prompt)} "
+                                 f"characters, one Copilot prompt takes {self.limits.max_prompt_chars}")
+            self._egress(system)
+            box = {}
+            c = Conversation(session=self.make_session(lambda: box["c"].handover))
+            box["c"] = c
+        prompt = self.redact(prompt)
+        self.budget.charge(c.sent, len(prompt))
+        self.pacing.take()
+        try:
+            reply = c.session.turn(prompt)
+            text = reply.text
+            last = msgs[-1][1].lower()
+            if last.startswith(SUMMARY_ASKS):                       # CM-24
+                missing = [h for h in SUMMARY_HEADINGS if h not in text]
+                if missing:
+                    self.pacing.take()
+                    again = ("Your summary is missing these sections: " + ", ".join(missing) + ". Return the whole "
+                             "summary again in exactly the template I gave, every section heading included, and "
+                             "nothing else.")
+                    text = c.session.turn(again).text
+                    missing = [h for h in SUMMARY_HEADINGS if h not in text]
+                    if missing:
+                        raise ServeError(400, "copuppet_summary", "Copilot's summary did not follow the template "
+                                         f"(missing {', '.join(missing)}); start a new session in opencode")
+        except ServeError:
+            self.drop()
+            raise
+        except BackendError as e:
+            self.drop()
+            msg = str(e)
+            if "I12" in msg or type(e).__name__ == "ChallengeError":
+                self.latched = ("Copilot showed a challenge or throttle notice, so copuppet paused (I12). Check "
+                                "Copilot in its window, then type clear in copuppet's console.")
+                self.console.out(self.latched)
+                raise ServeError(403, "copuppet_paused", self.latched) from None
+            if "longer than the limit" in msg:
+                raise ServeError(400, "context_length_exceeded", msg) from None
+            raise ServeError(403, "copuppet_error", f"{msg}") from None
+        c.sent += len(prompt)
+        c.head = chain(msgs + [("assistant", text.strip())])[-1]
+        c.n = len(msgs) + 1
+        self.conv = c
+        held = getattr(getattr(c.session, "chat", None), "chars", 0) or len(prompt)
+        self.log(f"turn ({'fresh chat' if fresh else 'same chat'}): sent {len(prompt)} characters, "
+                 f"the chat holds about {held}")
+        return text, {"prompt_tokens": math.ceil(held / 4), "completion_tokens": math.ceil(len(text) / 4)}
+
+    def _egress(self, system: str) -> None:
+        sources = egress_sources(system)
+        if not sources or self.acks.known(sources):
+            return
+        lines = "\n".join(f"  - {s}" for s in sources)
+        ok = self.console.ask(f"opencode's instructions ({len(system)} characters) would go to Copilot with every new "
+                              f"chat. They include:\n{lines}\nCopilot is your organisation's or Microsoft's service: "
+                              "only allow what may leave this PC.")
+        if not ok:
+            raise ServeError(403, "copuppet_egress_declined", "the person declined sending opencode's instructions to "
+                             "Copilot; remove those instruction files from opencode's config or allow them at "
+                             "copuppet's console")
+        self.acks.add(sources)
+
+
+# ---------- HTTP ----------
+class LoopbackServer(ThreadingHTTPServer):
+    allow_reuse_address = False
+    daemon_threads = True
+    request_queue_size = MAX_CONNECTIONS
+
+    def server_bind(self):
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):            # Windows: nobody else may bind this port meanwhile
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+    def process_request(self, request, client_address):
+        if not self.conn_slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        super().process_request(request, client_address)
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.conn_slots.release()
+
+
+def make_handler(service: Service, token: str, port: int):
+    host_ok = f"127.0.0.1:{port}"
+
+    class Handler(BaseHTTPRequestHandler):
+        server_version = "copuppet"
+        sys_version = ""
+        timeout = 30                                           # socket timeout: a slow client cannot hold a thread
+
+        def log_message(self, *a):
+            pass
+
+        def _send_json(self, status: int, body: dict) -> None:
+            data = json.dumps(body).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(data)))
+            self.end_headers()
+            self.wfile.write(data)
+
+        def _guard(self) -> bool:
+            if self.headers.get("Host", "") != host_ok:
+                self._send_json(403, ServeError(403, "copuppet_host", "wrong Host").body())
+                return False
+            if self.headers.get("Origin") is not None:            # browsers send Origin; opencode does not
+                self._send_json(403, ServeError(403, "copuppet_origin", "requests from web pages are refused").body())
+                return False
+            auth = self.headers.get("Authorization", "")
+            given = auth[7:] if auth.startswith("Bearer ") else ""
+            if not hmac.compare_digest(given.encode(), token.encode()):
+                self._send_json(401, ServeError(401, "copuppet_token", "missing or wrong token; opencode reads it "
+                                                "from ~/.copuppet/serve-token, rotated at every start").body())
+                return False
+            return True
+
+        def do_GET(self):
+            if not self._guard():
+                return
+            if self.path.rstrip("/") == "/v1/models":
+                return self._send_json(200, {"object": "list", "data": [
+                    {"id": MODEL_ID, "object": "model", "owned_by": "copuppet"}]})
+            self._send_json(404, ServeError(404, "not_found", "not found").body())
+
+        def do_POST(self):
+            if not self._guard():
+                return
+            if self.path.rstrip("/") != "/v1/chat/completions":
+                return self._send_json(404, ServeError(404, "not_found", "not found").body())
+            try:
+                n = int(self.headers.get("Content-Length", ""))
+            except ValueError:
+                return self._send_json(411, ServeError(411, "length_required", "Content-Length required").body())
+            if n < 0 or n > MAX_BODY:
+                return self._send_json(413, ServeError(413, "too_large", f"body over {MAX_BODY} bytes").body())
+            try:
+                body = json.loads(self.rfile.read(n) or b"{}")
+            except ValueError:
+                return self._send_json(400, ServeError(400, "invalid_json", "the body is not JSON").body())
+            if not isinstance(body, dict):
+                return self._send_json(400, ServeError(400, "invalid_json", "the body must be an object").body())
+            if body.get("stream"):
+                return self._stream(body)
+            try:
+                text, usage = service.complete(body)
+            except ServeError as e:
+                return self._send_json(e.status, e.body())
+            self._send_json(200, completion(text, usage, body))
+
+        def _stream(self, body):
+            done = threading.Event()
+            result: dict = {}
+
+            def work():
+                try:
+                    result["ok"] = service.complete(body)
+                except ServeError as e:
+                    result["err"] = e
+                except Exception as e:                       # noqa: BLE001 - reported to the client, in-stream
+                    result["err"] = ServeError(403, "copuppet_error", f"{type(e).__name__}: {e}")
+                finally:
+                    done.set()
+            threading.Thread(target=work, daemon=True).start()
+            # wait briefly: errors found before any Copilot work (overflow, pacing, token) keep their HTTP status
+            if done.wait(0.5) and "err" in result:
+                e = result["err"]
+                return self._send_json(e.status, e.body())
+            self.send_response(200)
+            self.send_header("Content-Type", "text/event-stream")
+            self.send_header("Cache-Control", "no-cache")
+            self.end_headers()
+            base = {"id": f"chatcmpl-{secrets.token_hex(6)}", "object": "chat.completion.chunk",
+                    "created": int(time.time()), "model": body.get("model") or MODEL_ID}
+            try:
+                self._event({**base, "choices": [{"index": 0, "delta": {"role": "assistant", "content": ""}}]})
+                while not done.wait(HEARTBEAT_S):            # decision 6: keep the client's chunk timeout fed
+                    self._event({**base, "choices": [{"index": 0, "delta": {"content": ""}}]})
+                if "err" in result:
+                    self._event(result["err"].body())
+                else:
+                    text, usage = result["ok"]
+                    self._event({**base, "choices": [{"index": 0, "delta": {"content": text}}]})
+                    self._event({**base, "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}]})
+                    self._event({**base, "choices": [], "usage": {**usage, "total_tokens": sum(usage.values())}})
+                self.wfile.write(b"data: [DONE]\n\n")
+                self.wfile.flush()
+            except OSError:                                   # the client went away: never reuse that chat
+                service.drop()
+
+        def _event(self, obj):
+            self.wfile.write(f"data: {json.dumps(obj)}\n\n".encode())
+            self.wfile.flush()
+
+        def do_OPTIONS(self):                                 # no CORS, no preflight
+            self._send_json(405, ServeError(405, "method_not_allowed", "not allowed").body())
+
+        do_PUT = do_DELETE = do_PATCH = do_HEAD = do_OPTIONS
+
+    return Handler
+
+
+def completion(text: str, usage: dict, body: dict) -> dict:
+    return {"id": f"chatcmpl-{secrets.token_hex(6)}", "object": "chat.completion", "created": int(time.time()),
+            "model": body.get("model") or MODEL_ID, "usage": {**usage, "total_tokens": sum(usage.values())},
+            "choices": [{"index": 0, "finish_reason": "stop", "message": {"role": "assistant", "content": text}}]}
+
+
+def rotate_token(path: Path = TOKEN_FILE) -> str:
+    token = secrets.token_urlsafe(32)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(token, encoding="utf-8")
+    tmp.replace(path)
+    return token
+
+
+def context_tokens(limits) -> int:
+    """CM-20: opencode compacts before the transcript outgrows one fresh-chat prompt."""
+    room = min(limits.max_prompt_chars, int(limits.recall_chars * limits.char_safety))
+    return int(room / 4 / 0.85)
+
+
+def opencode_config(port: int, limits) -> dict:
+    """The provider and the rung 1 agent for opencode (CM-27): tools all off, so opencode offers Copilot none."""
+    return {
+        "provider": {"copuppet": {
+            "npm": "@ai-sdk/openai-compatible", "name": "Copilot (copuppet)",
+            "options": {"baseURL": f"http://127.0.0.1:{port}/v1", "apiKey": "{file:~/.copuppet/serve-token}"},
+            "models": {MODEL_ID: {"name": "Copilot through copuppet",
+                                  "limit": {"context": context_tokens(limits), "output": 4000}}}}},
+        "agent": {"copuppet": {"description": "Microsoft Copilot through copuppet (text only, no tools)",
+                               "mode": "primary", "model": f"copuppet/{MODEL_ID}", "tools": {"*": False}}},
+    }
+
+
+def other_users() -> list[str] | None:
+    """Names of other people with an active or disconnected session on this computer; None when unknown."""
+    import getpass
+    me = getpass.getuser().lower()
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            from ctypes import wintypes
+            wts = ctypes.WinDLL("wtsapi32")
+
+            class Info(ctypes.Structure):
+                _fields_ = [("SessionId", wintypes.DWORD), ("pWinStationName", wintypes.LPWSTR),
+                            ("State", ctypes.c_int)]
+            ptr, count = ctypes.POINTER(Info)(), wintypes.DWORD()
+            if not wts.WTSEnumerateSessionsW(None, 0, 1, ctypes.byref(ptr), ctypes.byref(count)):
+                return None
+            names = []
+            try:
+                for i in range(count.value):
+                    s = ptr[i]
+                    if s.State not in (0, 4):                 # WTSActive, WTSDisconnected
+                        continue
+                    buf, size = wintypes.LPWSTR(), wintypes.DWORD()
+                    if wts.WTSQuerySessionInformationW(None, s.SessionId, 5, ctypes.byref(buf), ctypes.byref(size)):
+                        name = buf.value or ""
+                        wts.WTSFreeMemory(buf)
+                        if name and name.lower() != me:
+                            names.append(name)
+            finally:
+                wts.WTSFreeMemory(ptr)
+            return sorted(set(names))
+        except (OSError, AttributeError):
+            return None
+    try:
+        import subprocess
+        out = subprocess.run(["who"], capture_output=True, text=True, timeout=5, check=False).stdout
+        return sorted({ln.split()[0] for ln in out.splitlines() if ln.split() and ln.split()[0].lower() != me})
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None
+
+
+def known_limits(skin_name: str):
+    """The calibrated Limits for this skin (the minimum over its calibrated models and displays), or None."""
+    import dataclasses
+
+    import yaml
+
+    from .calibrate import METHOD, STORE
+    from .session import Limits
+    try:
+        data = yaml.safe_load(STORE.read_text(encoding="utf-8")) or {}
+    except OSError:
+        return None
+    best: dict = {}
+    for key, samples in data.items():
+        if key.split("|")[0] != skin_name:
+            continue
+        for name in ("max_prompt_chars", "recall_chars"):
+            vals = [s[name] for s in samples or [] if s.get("method") == METHOD and s.get(name)]
+            if len(vals) >= 3:
+                best[name] = min(best.get(name, min(vals)), min(vals))
+    if "max_prompt_chars" not in best or "recall_chars" not in best:
+        return None
+    return dataclasses.replace(Limits(), max_prompt_chars=int(best["max_prompt_chars"] * 0.9),
+                               recall_chars=best["recall_chars"], check_every=10 ** 6, calibrated=True)
+
+
+def main(args) -> int:
+    """`copuppet serve`: experimental. Returns a process exit code."""
+    from .backend import BackendError
+    from .policy import redact_text
+    from .runner import RunConfig, Runner
+    from .session import Session
+    from .skin import SkinError
+    out = lambda s: print(s, file=sys.stderr, flush=True)  # noqa: E731
+    others = other_users()
+    if others:
+        out(f"copuppet: other people are signed in to this computer ({', '.join(others)}); serve listens on this "
+            "computer's loopback, which they share, so it does not start (decision 9)")
+        return 2
+    try:
+        runner = Runner(RunConfig(skin=args.skin, backend="edge", display=args.display, verbose=args.verbose,
+                                  allow_kept_chats=args.allow_kept_chats, keep_text=args.keep_text))
+    except (SkinError, BackendError) as e:
+        out(f"copuppet: {e}")
+        return 2
+    limits = known_limits(runner.skin.name)
+    if limits is None:
+        out(f"copuppet: serve needs calibrated limits for the skin '{runner.skin.name}' (opencode's instructions alone "
+            "are longer than the uncalibrated prompt limit). Next: python -m copuppet calibrate (three runs), then "
+            "start serve again")
+        return 2
+    if args.print_config:
+        print(json.dumps(opencode_config(args.port, limits), indent=2))
+        return 0
+    temporary = runner.temporary()
+
+    def make_session(brief):
+        return Session(runner.backend, runner.ledger("serve"), limits=limits, adopt=None, oneshot=True,
+                       temporary=temporary, brief=brief)
+    console = Console()
+    service = Service(make_session, limits, console=console, pacing=Pacing(args.per_minute, args.per_day),
+                      budget=Budget(per_day=args.budget_day), redact=redact_text, log=out if args.verbose else None)
+    token = rotate_token()
+    try:
+        srv = LoopbackServer(("127.0.0.1", args.port), make_handler(service, token, args.port))
+    except OSError as e:
+        out(f"copuppet: cannot listen on 127.0.0.1:{args.port} ({e}); another program has it. Next: --port N")
+        return 2
+    srv.conn_slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
+    out("copuppet serve (experimental): Copilot as a local model for opencode, text only.\n"
+        f"  listening on http://127.0.0.1:{args.port}/v1 (this computer only); token rotated in {TOKEN_FILE}\n"
+        f"  pacing {args.per_minute} turns a minute, {args.per_day} a day; Copilot chats are "
+        f"{'temporary' if temporary else 'KEPT in your history'}\n"
+        "  What leaves this PC: everything opencode sends in a conversation goes to Copilot (redacted for secrets);\n"
+        "  opencode's own instructions are shown here for your OK the first time.\n"
+        "  opencode setup (once): python -m copuppet serve --print-config, merge it into opencode.json,\n"
+        "  then pick the agent 'copuppet'. Type clear here after a Copilot challenge; Ctrl+C stops.")
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        srv.server_close()
+        try:
+            service.worker.submit(runner.close).result(timeout=30)
+        except Exception:  # noqa: BLE001 - best effort on the way out
+            pass
+    return 0
