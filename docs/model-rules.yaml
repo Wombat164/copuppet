@@ -252,9 +252,13 @@ rules:
       - copuppet.driver:PLAN_STEP_MIN = 40
   - id: CM-40
     kind: rule
-    status: planned
-    statement: Memory is written only by the person - Copilot's remember is a proposal, held to the end of the run, at most three, linted (no URLs, no always/never/ignore imperatives, no marker or token shapes, no action JSON, clean under redaction), shown with the files read in that run and the step that proposed it, default answer No; nothing read in a run can write memory directly.
-    issue: 48
+    status: enforced
+    statement: Memory is written only by the person - Copilot's remember is a proposal, held to the end of the run, at most three, linted (no URLs, no always/never/ignore imperatives, no marker or token shapes, no action JSON, clean under redaction), shown with the files read in that run and the step that proposed it, default answer No; nothing read in a run can write memory directly. recall reads a `### topic` under `## On request` only by its name, with the person's OK on first use per run, capped, clipped and redacted; topic names are never listed.
+    binds:
+      - copuppet.driver:MAX_PROPOSALS = 3
+      - copuppet.driver:MAX_RECALLS = 5
+      - copuppet.driver:RECALL_CHARS = 2000
+      - copuppet.rules:MAX_PROPOSAL_CHARS = 200
   - id: CM-41
     kind: rule
     status: enforced

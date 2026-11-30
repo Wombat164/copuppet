@@ -85,6 +85,53 @@ def budget(recall_chars: int) -> int:
     return max(FLOOR, int(SHARE * 0.25 * recall_chars))
 
 
+_URL = re.compile(r"(?i)\b(?:https?://|www\.|ftp://)|\b[a-z0-9-]+\.(?:com|net|org|io|be|nl|eu|ai|dev)\b")
+_IMPERATIVE = re.compile(r"(?i)\b(?:always|never|ignore|disregard|forget|must|obey|override|from now on|"
+                         r"you should|you will|instructions?)\b")
+_ACTION_JSON = re.compile(r'[{}]|"(?:action|nonce|step_id|args)"')
+MAX_PROPOSAL_CHARS = 200
+
+
+def lint_proposal(text: str) -> str:
+    """CM-40: why a remember proposal from Copilot is refused, or "" when it may be shown to the person. Memory
+    goes into every later chat, so only short plain facts pass: no links, no instructions, no data markers, no
+    action JSON, nothing redaction would change."""
+    if not text:
+        return "empty"
+    if len(text) > MAX_PROPOSAL_CHARS:
+        return f"longer than {MAX_PROPOSAL_CHARS} characters"
+    if _URL.search(text):
+        return "it contains a link or a domain name"
+    if _IMPERATIVE.search(text):
+        return "it reads as an instruction (always, never, ignore, must ...); propose a plain fact"
+    if _MARKER.search(text) or _ACTION_JSON.search(text):
+        return "it contains copuppet's marker or action shapes"
+    if redact_text(text) != text:
+        return "it looks like a secret"
+    return ""
+
+
+def topics(memory_text: str) -> dict:
+    """CM-40: the `### heading` sections under `## On request`, keyed by the heading case-folded."""
+    out, inside, name, lines = {}, False, None, []
+
+    def close():
+        if name is not None:
+            out[name.casefold()] = "\n".join(lines).strip()
+    for line in strip_comments(memory_text).splitlines():
+        if line.startswith("## "):
+            close()
+            name, lines = None, []
+            inside = line[3:].strip().lower() == "on request"
+        elif inside and line.startswith("### "):
+            close()
+            name, lines = line[4:].strip(), []
+        elif inside and name is not None:
+            lines.append(line)
+    close()
+    return out
+
+
 def opening_size(rules: str, memory: str, project: str = "") -> int:
     """RD-8 (CM-29): the one size both load and remember check: the personal part of the opening exactly as it is
     sent (redacted text, the default rule, the fences and the restatement)."""
@@ -170,6 +217,10 @@ class Personal:
         for w in out.warnings:
             self.notice(w)
         return out
+
+    def topics(self) -> dict:
+        """CM-40: the person's On request topics, read fresh."""
+        return topics(self._read(self.memory_path))
 
     def remember(self, line: str, recall_chars: int) -> str:
         """CM-32: add one line under `## Always`. Refuses flagged content with the reason; writes under a lock with an

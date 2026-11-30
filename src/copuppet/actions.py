@@ -21,6 +21,9 @@ CATALOG = {
     "replace_in_file": {"args": {"path": "str", "search": "str", "replace": "str"},
                         "required": ["path", "search", "replace"], "effect": "edit-text"},
     "ask_user": {"args": {"question": "str"}, "required": ["question"], "effect": "read"},
+    # CM-40 (#48): offered only when the person's rules and memory are on; handled by the Driver, not run()
+    "remember": {"args": {"text": "str"}, "required": ["text"], "effect": "read", "personal": True},
+    "recall": {"args": {"topic": "str"}, "required": ["topic"], "effect": "read", "personal": True},
     "finish": {"args": {"answer": "str"}, "required": ["answer"], "effect": "read"},
 }
 TEXT_EXTS = {".txt", ".md", ".csv", ".json", ".yaml", ".yml", ".log", ".ini", ".toml", ".xml", ".html", ".py", ".ps1",
