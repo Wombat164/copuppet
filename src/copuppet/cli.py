@@ -103,9 +103,13 @@ def main(argv=None) -> int:
             d.add_argument("--root", help="work folder for copilot_drive (without it, drive is unavailable)")
         d.add_argument("--allow-kept-chats", action="store_true",
                        help="accept a Copilot without temporary chats (chats stay in your history)")
-        d.add_argument("--code", action="append", choices=("python",), default=[],
-                       help="let Copilot run short Python scripts that only compute over files it names (no file, "
-                            "command or network access)")
+        d.add_argument("--code", action="append", choices=("python", "powershell"), default=[],
+                       help="python: short scripts that only compute over files Copilot names (run without asking); "
+                            "powershell: short read-only scripts you approve one by one")
+        d.add_argument("--system-read", action="append", default=[],
+                       choices=("services", "processes", "eventlog", "hotfixes", "network"),
+                       help="let PowerShell code actions read this part of the system (local only); what they read "
+                            "goes to Copilot")
         d.add_argument("--allow-edits", action="store_true",
                        help="let Copilot create or change .md/.txt files in ROOT, each change approved by you")
         d.add_argument("--allow-writes", action="store_true",
@@ -395,11 +399,15 @@ def drive_or_serve(a) -> int:
         return 2
     cfg = RunConfig(skin=a.skin, backend=a.backend, display=a.display, verbose=a.verbose, root=a.root,
                     allow_writes=a.allow_writes, allow_edits=a.allow_edits, code=tuple(a.code), keep_text=a.keep_text,
+                    system_read=tuple(getattr(a, "system_read", []) or []),
                     allow_kept_chats=a.allow_kept_chats,
                     max_steps=getattr(a, "max_steps", 25), max_chat_turns=a.max_chat_turns)
     if a.cmd == "mcp":
         from .mcp_server import serve
         return serve(cfg)
+    if cfg.system_read:                       # CM-46: say what leaves the PC before anything runs
+        print(f"copuppet: PowerShell code actions may read {', '.join(cfg.system_read)} on this PC (local only); "
+              "what they read goes to Copilot, so to Microsoft. Each script still needs your OK.", file=sys.stderr)
     if bool(a.goal) == bool(a.resume):
         print("copuppet: give a GOAL for a new drive, or --resume LEDGER to continue a stopped one "
               "(a resumed drive keeps its goal)", file=sys.stderr)

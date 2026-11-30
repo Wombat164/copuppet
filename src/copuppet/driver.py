@@ -100,10 +100,11 @@ def _ledger_text(value, limit: int, what: str) -> str:
 class Driver:
     def __init__(self, session, policy, *, goal: str = "", max_steps: int = 25, max_seconds: float = 900,
                  confirm=None, ask=None, show=None, resume: bool = False, progress=None, cancelled=None,
-                 person=None, code=()):
+                 person=None, code=(), system_groups=()):
         self.session = session
         self.person = person          # CM-40: a real person at a terminal ((question) -> bool), or None (MCP)
         self.code = frozenset(code)   # CM-44: code action languages the person enabled for this run
+        self.system_groups = frozenset(system_groups)    # CM-46: system read groups enabled for this run
         self.scripts: dict = {}       # CM-48: script hash -> step id
         self.code_rejects = 0
         self.proposals: list = []     # CM-40: Copilot's remember proposals, settled at the end of the run
@@ -153,6 +154,15 @@ class Driver:
                          "use the network; modules: json, csv, re, statistics, math, collections, itertools, "
                          "functools, datetime, textwrap, difflib (names starting with _ , format, type, getattr, "
                          "eval and open are refused). Prefer one script over many read or search steps.")
+        if "run_powershell" in self.catalog:      # CM-45
+            groups = ", ".join(sorted(self.system_groups)) or "none"
+            parts.append("PowerShell: run_powershell(code) runs a short read-only PowerShell script after the person "
+                         "approves it. Rules: plain ASCII; cmdlets only (Get-Content, Get-ChildItem, Get-Item, "
+                         "Import-Csv, Select-String, Test-Path with -LiteralPath and literal relative paths, first in "
+                         "their pipeline; then Where-Object, Select-Object, Sort-Object, Group-Object, Measure-Object, "
+                         "ForEach-Object { ... }, Format-Table, ConvertTo-Json and similar); no -Recurse, no -Path, no "
+                         "redirection, no functions, no environment or automatic variables, no .NET calls. System "
+                         f"groups enabled: {groups}.")
         if "edit_with_python" in self.catalog:    # CM-47
             parts.append("edit_with_python(code, inputs) works the same way but the script sets FILES = {path: new "
                          "full text} for .md or .txt files in the work folder; copuppet shows the person the diff "
@@ -386,7 +396,9 @@ class Driver:
                 self.policy.allow_effect(action.effect) if action.effect != "read" else None
                 if action.name in ("ask_user", "finish"):
                     self.show(action.name, action.args.get("question") or action.args.get("answer", ""))
-                if action.name in ("run_python", "edit_with_python"):
+                if action.name == "run_powershell":
+                    result = self._run_powershell(action, step_id)
+                elif action.name in ("run_python", "edit_with_python"):
                     result = self._run_python(action, step_id, write=action.name == "edit_with_python")
                 elif action.name in ("remember", "recall"):
                     result = self._memory_action(action)
@@ -456,6 +468,40 @@ class Driver:
         from .edits import apply_files
         applied = apply_files(self.policy, out["files"], self.confirm)          # CM-47: the person approves the diff
         return {"ok": applied["ok"], "observation": printed + "\n" + applied["observation"]}
+
+    def _run_powershell(self, action, step_id: str) -> dict:
+        """CM-45, CM-46, CM-48: gate, the person's OK on a one-line summary, then the contained run."""
+        from . import psgate
+        led = self.session.ledger
+        if self.code_rejects >= CODE_REJECTS:
+            return {"ok": False, "observation": "code actions are off for the rest of this task; use the other actions"}
+        code = str(action.args["code"])
+        with psgate.new_folder() as tmp:
+            path, sha = psgate.write_script(code, tmp)
+            problems, summary = psgate.check(code, psgate.facts(path), self.policy, self.system_groups)
+            led.append("script", step_id=step_id, language="powershell", sha=sha[:16], chars=len(code),
+                       verdict="refused" if problems else "allowed", problems=problems[:5],
+                       groups=sorted(self.system_groups))
+            if problems:
+                self.code_rejects += 1
+                return {"ok": False, "observation": "the script was refused, nothing ran:\n- "
+                                                    + "\n- ".join(problems[:8])}
+            if sha in self.scripts:
+                return {"ok": False, "observation": f"this exact script already ran in step {self.scripts[sha]}"}
+            if self.person is None:
+                return {"ok": False, "observation": "PowerShell scripts need the person's OK at a terminal; none is "
+                                                    "available, so nothing ran"}
+            if not self.person(psgate.summary_line(code, sha, summary)):
+                return {"ok": False, "observation": "the person did not allow this script; nothing ran"}
+            self.scripts[sha] = step_id
+            out = psgate.run(path, sha, self.policy.root)
+        if out.get("stop"):
+            self.code_rejects = CODE_REJECTS
+        if not out["ok"]:
+            return {"ok": False, "observation": out["reason"] + (("\nOutput:\n" + out["output"]) if out["output"]
+                                                                else "")}
+        note = f"\n({out['reason']})" if out.get("reason") else ""
+        return {"ok": True, "observation": "Script output:\n" + (out["output"].strip() or "(nothing printed)") + note}
 
     # ---------- memory (CM-40) ----------
     def _memory_action(self, action) -> dict:

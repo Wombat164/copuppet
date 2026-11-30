@@ -288,14 +288,16 @@ rules:
       - copuppet.driver:MAX_CODE_INPUTS = 20
   - id: CM-45
     kind: rule
-    status: planned
+    status: enforced
     statement: A PowerShell code action runs only after the person's OK on a one-line summary - the script is written UTF-8 with BOM and parsed by the same powershell.exe that runs it; node types, literal alias-resolved command names and bound parameters come from allowlists; paths only as literal -LiteralPath values Policy accepts; no pipeline paths, -Recurse, qualified variables, member writes, -ExpandProperty, remote parameters or Bypass; two rejections stop code actions for the run; an AMSI or policy block ends the run.
-    issue: 97
+    binds:
+      - copuppet.psgate:MAX_CODE = 8000
+      - copuppet.psgate:TIMEOUT_S = 60
+      - copuppet.psgate:OUTPUT_CHARS = 20000
   - id: CM-46
     kind: rule
-    status: planned
+    status: enforced
     statement: System read groups (for example services, processes, event logs) are named, opt-in per run, local only and logged; without them a code action sees nothing outside the work folder.
-    issue: 97
   - id: CM-47
     kind: rule
     status: enforced

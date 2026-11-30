@@ -81,6 +81,10 @@ With `--code python`, Copilot may also run short Python scripts that only comput
 example counting or comparing across many notes in one step); the script never touches files, commands or the
 network itself.
 
+With `--code powershell`, Copilot may propose short read-only PowerShell scripts; you approve each one from a
+one-line summary of the commands and paths it uses. `--system-read services` (or processes, eventlog, hotfixes,
+network) also lets them read that part of this PC; whatever they read goes to Copilot.
+
 What `drive` will not do: leave the work folder (links, junctions, alternate data streams, network and device
 paths are refused), read `.env` files, keys or credentials (they are not even listed), write code or scripts, or
 send secrets it finds in files (they are redacted before anything leaves the machine). Every step is recorded in
