@@ -242,13 +242,20 @@ class Console:
             self.waiting.clear()
 
 
-_ENV = re.compile(r"<env>.*?</env>", re.S)
+_ENV = re.compile(r"<env>(.*?)</env>", re.S)
+# SX-3: inside the one environment block, only the VALUES of these known lines may vary between chats
+_ENV_LINE = re.compile(r"(?im)^(\s*(?:working directory|workspace root folder|is directory a git repo|platform|"
+                       r"today's date)\s*:).*$")
 
 
 def egress_key(system: str) -> str:
-    """RT-2: an OK covers this exact instruction text. Only the <env> block (working folder, date) may vary; any
-    other change, such as an edited instruction file, asks again."""
-    return hashlib.sha256(_ENV.sub("<env/>", system).encode("utf-8")).hexdigest()[:16]
+    """RT-2, SX-3: an OK covers this exact instruction text. Only the values of the known lines of a single <env>
+    block (working folder, git flag, platform, date) may vary; anything else, including any other text inside an
+    env block or a second env block, changes the key and asks again."""
+    blocks = _ENV.findall(system)
+    if len(blocks) == 1:
+        system = _ENV.sub(lambda m: "<env>" + _ENV_LINE.sub(r"\1 *", m.group(1)) + "</env>", system)
+    return hashlib.sha256(system.encode("utf-8")).hexdigest()[:16]
 
 
 class Acks:
