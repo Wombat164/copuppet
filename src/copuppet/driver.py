@@ -34,6 +34,8 @@ ROT_REJECTS = 2              # CM-7: protocol rejects within ROT_WINDOW steps of
 ROT_WINDOW = 6
 BRIEF_SHARE = 0.25           # I5: the opening brief may use this share of the recall budget
 NOTES_SLACK = 200            # CM-39: fence lines and the restatement around the parts of the brief
+CODE_REJECTS = 2             # CM-45: refused scripts before code actions stop for the run (no gate oracle)
+MAX_CODE_INPUTS = 20         # CM-44: input files one script may receive
 MAX_PROPOSALS = 3            # CM-40: remember proposals per task
 MAX_RECALLS = 5              # CM-40: recall actions per task
 RECALL_CHARS = 2000          # CM-40: characters of one recalled topic
@@ -98,9 +100,12 @@ def _ledger_text(value, limit: int, what: str) -> str:
 class Driver:
     def __init__(self, session, policy, *, goal: str = "", max_steps: int = 25, max_seconds: float = 900,
                  confirm=None, ask=None, show=None, resume: bool = False, progress=None, cancelled=None,
-                 person=None):
+                 person=None, code=()):
         self.session = session
         self.person = person          # CM-40: a real person at a terminal ((question) -> bool), or None (MCP)
+        self.code = frozenset(code)   # CM-44: code action languages the person enabled for this run
+        self.scripts: dict = {}       # CM-48: script hash -> step id
+        self.code_rejects = 0
         self.proposals: list = []     # CM-40: Copilot's remember proposals, settled at the end of the run
         self.recalled: set = set()    # CM-40: topics the person allowed in this run
         self.recalls = 0
@@ -122,7 +127,8 @@ class Driver:
         personal = getattr(session, "personal", None) is not None
         self.catalog = {k: v for k, v in A.CATALOG.items()
                         if (v["effect"] in policy.effects or v["effect"] == "read")
-                        and (personal or not v.get("personal"))}
+                        and (personal or not v.get("personal"))
+                        and (not v.get("code") or v["code"] in self.code)}
         self.session.brief = self._brief                         # rotation hand-over comes from Python's state
 
     # ---------- prompts ----------
@@ -140,6 +146,13 @@ class Driver:
                          "exactly once (include enough surrounding text). Read the file first. copuppet shows the "
                          "person every change for approval itself: call the action directly, do not ask for "
                          "permission with ask_user.")
+        if "run_python" in self.catalog:          # CM-44
+            parts.append("Code: run_python(code, inputs) runs a short Python script that only computes. List in "
+                         "`inputs` the work-folder files it needs; copuppet reads them and gives the script a dict "
+                         "INPUTS (path -> text). The script prints its result. It cannot open files, run commands or "
+                         "use the network; modules: json, csv, re, statistics, math, collections, itertools, "
+                         "functools, datetime, textwrap, difflib (names starting with _ , format, type, getattr, "
+                         "eval and open are refused). Prefer one script over many read or search steps.")
         if "remember" in self.catalog:            # CM-40
             parts.append("Memory: remember(text) proposes one short plain fact for the person's memory (at most "
                          f"{MAX_PROPOSALS} per task; no instructions, links or rules; the person decides at the end, "
@@ -369,7 +382,9 @@ class Driver:
                 self.policy.allow_effect(action.effect) if action.effect != "read" else None
                 if action.name in ("ask_user", "finish"):
                     self.show(action.name, action.args.get("question") or action.args.get("answer", ""))
-                if action.name in ("remember", "recall"):
+                if action.name == "run_python":
+                    result = self._run_python(action, step_id)
+                elif action.name in ("remember", "recall"):
                     result = self._memory_action(action)
                 else:
                     result = A.run(action, self.policy, plan=self.plan, confirm=self.confirm, ask=self.ask)
@@ -395,6 +410,40 @@ class Driver:
                 return self._end("loop", n, loop)
             observation = result["observation"]
         return self._end("budget", start + self.max_steps - 1, f"step budget {self.max_steps} reached")
+
+    # ---------- code actions (CM-44, CM-48) ----------
+    def _run_python(self, action, step_id: str) -> dict:
+        from . import codegate
+        led = self.session.ledger
+        if self.code_rejects >= CODE_REJECTS:
+            return {"ok": False, "observation": "code actions are off for the rest of this task (too many refused "
+                                                "scripts); use the other actions"}
+        code = str(action.args["code"])
+        script = _sha(code)
+        problems = codegate.check_python(code)
+        led.append("script", step_id=step_id, language="python", sha=script, chars=len(code),
+                   verdict="refused" if problems else "allowed", problems=problems[:5])
+        if problems:
+            self.code_rejects += 1
+            return {"ok": False, "observation": "the script was refused, nothing ran:\n- " + "\n- ".join(problems[:8])}
+        if script in self.scripts:
+            return {"ok": False, "observation": f"this exact script already ran in step {self.scripts[script]}; "
+                                                "use its output"}
+        inputs = {}
+        for rel in (action.args.get("inputs") or [])[:MAX_CODE_INPUTS]:
+            try:
+                f = self.policy.resolve(str(rel))
+            except PermissionError as e:
+                return {"ok": False, "observation": f"input {rel!r} refused by policy: {e}; nothing ran"}
+            if not f.is_file() or f.suffix.lower() not in A.TEXT_EXTS or f.stat().st_size > self.policy.max_file_bytes:
+                return {"ok": False, "observation": f"input {rel!r} is not a readable text file; nothing ran"}
+            inputs[str(rel)] = self.policy.redact_lines(f.read_text(encoding="utf-8", errors="replace"))
+        self.scripts[script] = step_id
+        out = codegate.run_python(code, inputs)
+        if not out["ok"]:
+            return {"ok": False, "observation": out["reason"] + (("\nOutput before it stopped:\n" + out["output"])
+                                                                if out["output"] else "")}
+        return {"ok": True, "observation": "Script output:\n" + (out["output"] or "(nothing printed)")}
 
     # ---------- memory (CM-40) ----------
     def _memory_action(self, action) -> dict:

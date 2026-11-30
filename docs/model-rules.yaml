@@ -278,9 +278,14 @@ rules:
 
   - id: CM-44
     kind: rule
-    status: planned
+    status: enforced
     statement: A Python code action is a pure function that runs without asking - the ast gate allows listed node types, imports and names only (no underscore names, no format, no match class keywords, no file, OS or eval builtins); copuppet passes the inputs it read through Policy on stdin; python -I -S in a job object with an empty environment, a temp cwd, wall clock and output budget.
-    issue: 95
+    binds:
+      - copuppet.codegate:TIMEOUT_S = 30
+      - copuppet.codegate:MEMORY_MB = 512
+      - copuppet.codegate:OUTPUT_CHARS = 20000
+      - copuppet.driver:CODE_REJECTS = 2
+      - copuppet.driver:MAX_CODE_INPUTS = 20
   - id: CM-45
     kind: rule
     status: planned
@@ -298,9 +303,8 @@ rules:
     issue: 96
   - id: CM-48
     kind: rule
-    status: planned
+    status: enforced
     statement: Every script is recorded before it runs (language, hash, gate verdict, class); I2 holds for scripts and the duplicate guard keys on the script hash.
-    issue: 95
   # ---------------- hypotheses: tests of the model itself ----------------
   - id: H-1
     kind: hypothesis

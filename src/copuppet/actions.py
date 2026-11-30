@@ -23,6 +23,9 @@ CATALOG = {
     "ask_user": {"args": {"question": "str"}, "required": ["question"], "effect": "read"},
     # CM-40 (#48): offered only when the person's rules and memory are on; handled by the Driver, not run()
     "remember": {"args": {"text": "str"}, "required": ["text"], "effect": "read", "personal": True},
+    # Code actions (#95, CM-44): offered only when the person enabled the language for the run (--code python)
+    "run_python": {"args": {"code": "str", "inputs": "list"}, "required": ["code"], "effect": "read",
+                   "code": "python"},
     "recall": {"args": {"topic": "str"}, "required": ["topic"], "effect": "read", "personal": True},
     "finish": {"args": {"answer": "str"}, "required": ["answer"], "effect": "read"},
 }

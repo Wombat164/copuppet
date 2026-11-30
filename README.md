@@ -77,6 +77,10 @@ an edit needs the exact existing text, found exactly once; new files never overw
 under `~/.copuppet/backups` first. Only `.md` and `.txt` in the work folder; agent instruction files such as
 `AGENTS.md` carry a warning in the approval.
 
+With `--code python`, Copilot may also run short Python scripts that only compute over files it names (for
+example counting or comparing across many notes in one step); the script never touches files, commands or the
+network itself.
+
 What `drive` will not do: leave the work folder (links, junctions, alternate data streams, network and device
 paths are refused), read `.env` files, keys or credentials (they are not even listed), write code or scripts, or
 send secrets it finds in files (they are redacted before anything leaves the machine). Every step is recorded in
