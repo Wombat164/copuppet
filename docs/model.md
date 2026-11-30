@@ -561,9 +561,18 @@ budget for Copilot-written notes (I5), and the ledger chain being unkeyed (tampe
   text goes in a `PROJECT` fence after the person's preferences (it wins over them, never over copuppet's rules),
   redacted, inside the CM-29 budget; marker shapes are refused. Copilot cannot create or edit it (`edit-rules`).
   Trust records live in `~/.copuppet/project-trust.json`.
-- **CM-42** (planned, #66) Strict text tool calls: one block per call, schema-checked, one repair, own call ids
-  (the Hermes `<tool_call>` format and LiteLLM's prompt-injected functions are the prior art; both report parse
-  failures as the main cost).
+- **CM-42** (enforced, #66) Provider mode rung 2: `serve --allow-tool NAME` (repeatable; `read-only` = read, glob,
+  grep, list) offers only those tools, and `--print-config` enables only those in the opencode agent. A fresh chat
+  gets the full tool list with schemas and a nonce; a continued turn gets a short reminder with a new nonce. Copilot
+  calls tools with exactly one JSON block (`{"nonce", "tool_calls": [{"name", "arguments"}]}`), parsed strictly:
+  this turn's nonce, a named tool, arguments checked against the schema (required, types, no extra keys when the
+  schema says so), no redaction markers, at most eight calls. One repair prompt quotes the error; a second failure
+  is a clear non-retryable error and nothing runs. copuppet issues the call ids, returns OpenAI `tool_calls`
+  (streamed only when complete), and hashes its calls and the client's echo of them the same way (CM-19); tool
+  results go back fenced as DATA, and a result for an id copuppet did not issue starts a fresh chat. At start the
+  person is told plainly that the check covers the form of a call, not its intent (prior art: the Hermes
+  `<tool_call>` format and LiteLLM's prompt-injected functions, which both report parse failures as the main
+  cost; toolbridge's re-injection of definitions).
 - **CM-43** (planned, #6) Fixtures redacted at record time, strict replay, explicit re-record (VCR.py's model).
 - **H-9** (open, #79) Whether visible probes change Copilot's work turns; literal canaries overstating retention is
   H-1 (RULER and NoLiMa show literal needles overstate long-context ability).

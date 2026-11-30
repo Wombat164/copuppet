@@ -213,6 +213,10 @@ Other clients take the same command and arguments in their server configuration 
   willing to send there.
 
 ## Copilot inside opencode (experimental)
+
+Tools (rung 2): start with `--allow-tool read-only` (or name tools one by one, such as `--allow-tool edit`) and
+print the config with the same flags; Copilot can then ask opencode to run exactly those tools. copuppet checks the
+form of every call, not whether it is wise, so keep opencode's own permission prompts on.
 `copuppet serve` gives opencode a local model that is Copilot, driven through its own page as always. Text only for
 now: opencode chats and plans with Copilot; it does not let Copilot run tools.
 

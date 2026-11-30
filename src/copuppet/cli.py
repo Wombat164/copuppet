@@ -139,6 +139,9 @@ def main(argv=None) -> int:
                                  "(`copuppet setup --help`)")
     sv = sub.add_parser("serve", help="experimental: Copilot as a local model for opencode (text only)")
     sv.add_argument("--port", type=int, default=18470)
+    sv.add_argument("--allow-tool", action="append", metavar="NAME",
+                    help="let Copilot call this opencode tool (repeatable; read-only = read, glob, grep, list); "
+                         "nothing is offered unless named")
     sv.add_argument("--print-config", action="store_true", help="print the opencode provider and agent, then exit")
     sv.add_argument("--per-minute", type=int, default=6, help="turns sent to Copilot per minute (default 6)")
     sv.add_argument("--per-day", type=int, default=200, help="turns sent to Copilot per day (default 200)")

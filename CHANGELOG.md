@@ -2,6 +2,10 @@
 
 ## Unreleased (0.1.6)
 
+- `copuppet serve --allow-tool NAME` (repeatable; `read-only` for read, glob, grep, list): Copilot can ask opencode
+  to run those tools, and only those. Calls are checked strictly (this turn's code, a named tool, valid
+  arguments); one retry, then a clear error; tool results go back to Copilot as data. `--print-config` with the
+  same flags enables the same tools in the opencode agent. Tested live with real Copilot (#66).
 - Memory from drives: Copilot may propose up to three short facts with `remember`; at the end of the drive you
   see each one, with the files Copilot read, and only a yes adds it to your Always memory (never over MCP).
   Links, instructions and secrets are refused. Copilot can `recall` a topic you keep under `## On request` in
