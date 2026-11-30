@@ -8,6 +8,33 @@
   its budget is refused with the reason, never cut; secrets are redacted with a warning; on a Copilot that keeps
   chats, memory goes out only after your yes for the run. `/remember` refuses secrets and writes safely (#47).
 
+## 0.1.5 (2026-11-30)
+
+Copilot as a local model for opencode, and the design model is now checked by the tests.
+
+- Security and correctness fixes from a red team review, each with a test: serve asks about every system
+  message and again whenever the instructions' content changes; a request that waited during a Copilot challenge
+  is never sent; long conversations move to a fresh chat with the whole transcript instead of failing; message
+  text cannot imitate a turn boundary; the token file is private and rotated only after the port is bound.
+  Driver: an edit never writes through a planted link; a private key read page by page is always redacted; every
+  edit keeps its own backup; the same change spelled with another path runs once; writing an AGENTS.md-like file
+  carries the instruction-file warning.
+- `python -m copuppet serve` (experimental): Copilot as a text-only model for opencode on 127.0.0.1, behind a
+  token. `--print-config` prints the opencode provider and a `copuppet` agent with tools off. A continued
+  conversation sends only the new message to the same Copilot chat; an edited one starts a fresh chat. Titles are
+  answered locally. The first time your instruction files would go to Copilot, copuppet shows them and asks once.
+  Pacing (6 a minute, 200 a day) and a character budget; a challenge or a stopped session pauses serving until you
+  type `clear` at the console. It refuses to start when other users are signed in or the skin has no calibrated
+  limits (#65).
+- Large tool results keep their start and end, with a note on which lines were left out and how to read them
+  (before, everything after the cut-off was dropped) (#71).
+- A drive never makes the same change twice, also after a chat switch or a restart (#72).
+- Two malformed replies within six steps, or the same action twice in a row, move the work to a fresh chat (#70).
+- `docs/model-rules.yaml`: every rule and invariant of the design model has an id and a status; the tests claim the
+  rules they check, and CI fails when the code, the tests and the model disagree (#68, #69).
+- opencode 2.4.3 measured against a stub provider: compaction, usage, overflow and its extra requests
+  (`tools/opencode_probe.py`, docs/evidence) (#74).
+
 ## 0.1.4.1 (2026-11-29)
 
 From the first `copuppet setup` on Microsoft 365 Copilot Chat.

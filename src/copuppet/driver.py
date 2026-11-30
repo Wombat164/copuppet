@@ -123,6 +123,16 @@ class Driver:
                     f"<<<END RESULT {nonce}>>>\n\n")
         return head + contract
 
+    def _same_path(self, args: dict) -> dict:
+        """RD-3 (CM-14): one file has one key however its path is spelled (./x.md, X.MD, with backslashes)."""
+        if "path" not in args:
+            return args
+        try:
+            rel = self.policy.resolve(str(args["path"])).relative_to(self.policy.root).as_posix().casefold()
+        except (PermissionError, ValueError, OSError):
+            return args                                     # refused later by the action itself
+        return {**args, "path": rel}
+
     # ---------- loop ----------
     def _looping(self) -> str:
         h = [(n, a) for n, a, _ in self.history]
@@ -179,7 +189,7 @@ class Driver:
                 self.show("why", action.why)
             if led.executed(step_id):                              # I2
                 return self._end("stopped", n, f"step {step_id} was already executed")
-            change = effect_key(action.name, action.args) if action.effect != "read" else ""
+            change = effect_key(action.name, self._same_path(action.args)) if action.effect != "read" else ""
             if change and change in self.changes:                  # CM-14: never the same change twice
                 led.append("duplicate", step_id=step_id, action=action.name, of=self.changes[change])
                 self.history.append((action.name, json.dumps(action.args, sort_keys=True), False))

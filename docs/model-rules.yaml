@@ -218,6 +218,18 @@ rules:
     statement: remember adds one line under Always - a secret is refused with the reason; the write takes a lock, re-checks the file did not change, and replaces it atomically.
     binds:
       - copuppet.rules:LOCK_STALE = 30.0
+  - id: CM-36
+    kind: rule
+    status: enforced
+    statement: Provider mode renders every message of a transcript between markers that carry a fresh random tag per render, so text inside a message cannot forge a turn boundary (as file parts already were).
+  - id: CM-37
+    kind: rule
+    status: enforced
+    statement: Provider mode never rotates with a brief - a chat that is due for rotation, or that moved to an empty chat during a continued turn, is replaced by a fresh chat that gets the whole transcript (within CM-22); a reply from a chat that lost the transcript is never returned.
+  - id: CM-38
+    kind: rule
+    status: enforced
+    statement: Every change to a file keeps its own backup of the file as it was just before, created exclusively and never overwritten, so the first backup of a run holds the original; an edit never writes through a link (a random exclusive temp file, and no edit of a file with another hard link or a symlink).
 
   # ---------------- hypotheses: tests of the model itself ----------------
   - id: H-1

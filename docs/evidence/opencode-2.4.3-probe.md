@@ -24,6 +24,16 @@ title request is answered locally (the fake Copilot saw two turns for two messag
 new message (9 characters) into the same chat; the console listed the instruction file and environment block and
 asked before the first send.
 
+**E10 (copuppet serve, real Copilot, 2026-11-30).** The 0.1.5 code (main at 4bb50b2), the calibrated private
+skin (Microsoft Copilot, model label Auto, temporary chats), opencode 2.4.3 run from a scratch home folder and an
+empty work folder (so no personal instruction files), the printed config with the token inline, `--agent
+copuppet`, two `opencode run` turns in one session. Both answers came back from Copilot and were correct (the
+second, asked for in Dutch, was in Dutch). The ledger shows one temporary chat; the first prompt held opencode's
+instructions and the message (1,896 characters), the second only the new message (46 characters); both replies
+bound and complete; the title request never reached Copilot. The egress question listed the environment block
+(1,716 characters of opencode instructions); it was answered yes by the test wrapper, and that acknowledgement was
+removed afterwards so a real first run still asks.
+
 What this settles in the model (docs/model-rules.yaml): H-4 to H-7 verified; CM-20 to CM-22 refined; new rules
 CM-24 (compaction template), CM-25 (title requests), CM-26 (the client's system prompt is egress), CM-27 (the rung 1
 agent).

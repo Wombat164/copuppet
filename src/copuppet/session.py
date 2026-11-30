@@ -151,6 +151,13 @@ class Session:
         if ack not in r.text:
             raise SessionStop("the brief was not acknowledged with its token; the chat did not take the brief")
 
+    def wants_rotation(self) -> str:
+        """The reason this session would move to a fresh chat before its next turn, or "" (provider mode checks it
+        first, because there a fresh chat gets the whole transcript instead of a brief: CM-37)."""
+        if self.chat is None:
+            return ""
+        return self._rotate_next or self._trigger()
+
     def request_rotation(self, reason: str) -> None:
         """A caller's rot signal (CM-7): rotate before the next work turn, after the current step is recorded."""
         if not self._rotate_next:
