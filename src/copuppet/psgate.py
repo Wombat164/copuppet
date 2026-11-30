@@ -58,10 +58,10 @@ TYPES = {"int", "long", "double", "decimal", "string", "bool", "datetime", "time
          "pscustomobject", "math", "char", "regex", "system.int32", "system.string", "system.math"}
 
 FACTS = r"""
+function Get-CopuppetFacts([string]$path) {
 $ErrorActionPreference = 'Stop'
-$path = '__PATH__'
 if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
-  @{ unavailable = "PowerShell runs in $($ExecutionContext.SessionState.LanguageMode) mode on this PC" } | ConvertTo-Json -Compress; exit 0 }
+  @{ unavailable = "PowerShell runs in $($ExecutionContext.SessionState.LanguageMode) mode on this PC" } | ConvertTo-Json -Compress; return }
 $tokens = $null; $errors = $null
 $ast = [System.Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$errors)
 $L = 'System.Management.Automation.Language.'
@@ -97,6 +97,7 @@ $members = @(foreach ($m in $ast.FindAll({ param($n) $n -is [System.Management.A
 $types = @(foreach ($t in $ast.FindAll({ param($n) $n -is [System.Management.Automation.Language.TypeExpressionAst] -or $n -is [System.Management.Automation.Language.TypeConstraintAst] }, $true)) { $t.TypeName.FullName })
 @{ errors = @($errors | ForEach-Object { $_.Message }); nodes = @($nodes.Keys); commands = $cmds; variables = $vars;
    lefts = $lefts; members = $members; types = $types } | ConvertTo-Json -Depth 8 -Compress
+}
 """
 
 
@@ -123,16 +124,29 @@ def write_script(code: str, folder: str) -> tuple[Path, str]:
 
 
 def facts(path: Path) -> dict:
-    script = FACTS.replace("__PATH__", str(path).replace("'", "''"))
-    tmp = str(path.parent)
-    r = subprocess.run([str(POWERSHELL), "-NoProfile", "-NonInteractive", "-EncodedCommand", _encoded(script)],
-                       capture_output=True, timeout=60, env=_env(tmp), cwd=tmp)
-    out = r.stdout.decode("utf-8", "replace").strip()
-    try:
-        return json.loads(out.splitlines()[-1]) if out else {"unavailable": "the PowerShell parser gave no answer"}
-    except ValueError:
-        return {"unavailable": "the PowerShell parser gave no usable answer: "
-                               + (r.stderr.decode("utf-8", "replace").strip()[-200:] or out[-200:])}
+    return facts_many([path])[0]
+
+
+def facts_many(paths) -> list[dict]:
+    """The facts of several files from ONE PowerShell session (one start-up: about 0.5 s locally, far more on CI
+    runners). Each file is parsed on its own by the same function; one JSON line per file, in order."""
+    paths = [Path(x) for x in paths]
+    calls = "\n".join("Get-CopuppetFacts '" + str(x).replace("'", "''") + "'" for x in paths)
+    tmp = str(paths[0].parent)
+    r = subprocess.run([str(POWERSHELL), "-NoProfile", "-NonInteractive", "-EncodedCommand",
+                        _encoded(FACTS + "\n" + calls)], capture_output=True, timeout=60 + 5 * len(paths),
+                       env=_env(tmp), cwd=tmp)
+    lines = [ln for ln in r.stdout.decode("utf-8", "replace").splitlines() if ln.startswith("{")]
+    if len(lines) != len(paths):
+        why = r.stderr.decode("utf-8", "replace").strip()[-200:] or "no answer"
+        return [{"unavailable": f"the PowerShell parser gave no usable answer: {why}"}] * len(paths)
+    out = []
+    for ln in lines:
+        try:
+            out.append(json.loads(ln))
+        except ValueError:
+            out.append({"unavailable": "the PowerShell parser gave no usable answer"})
+    return out
 
 
 def check(code: str, facts_of, policy, groups=frozenset()) -> tuple[list[str], dict]:
