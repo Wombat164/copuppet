@@ -195,7 +195,9 @@ def test_observations_are_clipped_to_the_prompt_limit(root, tmp_path_factory):
     s = Session(FakeBackend([f] * 20), Ledger(tmp_path_factory.mktemp("l") / "l.jsonl"),
                 limits=Limits(check_every=99, max_prompt_chars=3000))
     res = Driver(s, Policy(root), goal="g").run()
-    assert res.status == "finished" and "clipped to" in f.prompts[1] and len(f.prompts[1]) <= 3000
+    p = f.prompts[1]
+    assert res.status == "finished" and len(p) <= 3000
+    assert "line 0 " in p and "line 399 " in p and "omitted" in p and "start_line" in p     # CM-16: head and tail
 
 
 def test_brief_explains_where_writes_go_only_when_writes_are_allowed(root, tmp_path_factory):

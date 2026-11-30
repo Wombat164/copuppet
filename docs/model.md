@@ -479,8 +479,8 @@ them (see Model as code). Statuses as of 2026-11-30.
   the next planted in the same prompt; a failure rotates and marks the work since the last pass as suspect.
 - **CM-6** (planned, #8) Quality budget: the threshold is the smaller of capacity and the largest chat size where
   the rot probe passes (H-1, H-2).
-- **CM-7** (planned, #70) Rot signals: two protocol rejects within six turns, or one repeated identical action,
-  rotate before the next step. Why: format drift and loops are the visible symptoms of a degraded chat.
+- **CM-7** (enforced) Rot signals: two protocol rejects within six steps of one chat, or the same action twice in
+  a row, rotate before the next step. Why: format drift and loops are the visible symptoms of a degraded chat.
 
 **The brief: what survives a rotation.**
 - **CM-8** (partial, #47) Instructions are re-sent from their source at every chat open and never pass through a
@@ -498,14 +498,14 @@ them (see Model as code). Statuses as of 2026-11-30.
 - **CM-13** (planned, #73) Copilot keeps its working state as it goes (set_plan with steps, decisions and next
   move, bounded). No end-of-chat summary is asked from the chat being replaced: that chat is the one degrading,
   and its summary would be untrusted text written at its worst moment.
-- **CM-14** (planned, #72) Duplicate guard: a create, write or edit identical in path and content hash to one
+- **CM-14** (enforced) Duplicate guard: a create, write or edit identical in path and content hash to one
   already executed in the run is refused, also after a rotation (gantry's idempotency rule).
 
 **Observations and files.**
 - **CM-15** (enforced) Redact before sizing or clipping, so a clip cannot split a secret.
-- **CM-16** (partial, #71) An oversized observation keeps head and tail (Codex truncates the middle; SWE-agent
+- **CM-16** (enforced) An oversized observation keeps head and tail (Codex truncates the middle; SWE-agent
   marks omitted output) with a marker naming the omitted lines and how to page, under a per-observation cap
-  (default 12,000 characters). Today it is clipped from the start only.
+  (default 12,000 characters).
 - **CM-17** (enforced) Every step prompt re-states the catalog and the answer format: stronger than toolbridge's
   re-injection after 3 messages or 1,000 tokens, and cheap because the catalog is small.
 - **CM-18** (enforced) Files go in numbered, acknowledged parts; a file larger than the room opens a fresh chat;

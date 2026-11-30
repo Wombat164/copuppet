@@ -105,9 +105,11 @@ rules:
     issue: 8
   - id: CM-7
     kind: rule
-    status: planned
-    statement: Two protocol-gate rejects within the last six turns, or one repeated identical action, rotate the chat before the next step.
-    issue: 70
+    status: enforced
+    statement: Two protocol-gate rejects within the last six steps of one chat, or the same action twice in a row, rotate the chat before the next step; the loop guards still stop the run if it recurs.
+    binds:
+      - copuppet.driver:ROT_REJECTS = 2
+      - copuppet.driver:ROT_WINDOW = 6
   - id: CM-8
     kind: rule
     status: partial
@@ -136,19 +138,18 @@ rules:
     issue: 73
   - id: CM-14
     kind: rule
-    status: planned
-    statement: A create, write or edit identical in path and content hash to one already executed in the run is refused as a duplicate, also after a rotation.
-    issue: 72
+    status: enforced
+    statement: A change (create, write or edit) identical in action, path and arguments to one already executed in the run's ledger is refused as a duplicate, also after a rotation; a restarted driver loads the changes from the ledger.
   - id: CM-15
     kind: rule
     status: enforced
     statement: Observations and files are redacted before they are sized or clipped, so clipping cannot split a secret.
   - id: CM-16
     kind: rule
-    status: partial
-    statement: An oversized observation keeps head and tail with a marker naming the omitted range and how to page, under a per-observation cap.
-    gap: Today the observation is clipped from the start only, at the prompt room.
-    issue: 71
+    status: enforced
+    statement: An oversized observation keeps head and tail with a marker naming the omitted lines and how to page, under a per-observation cap.
+    binds:
+      - copuppet.driver:OBSERVATION_CAP = 12000
   - id: CM-17
     kind: rule
     status: enforced

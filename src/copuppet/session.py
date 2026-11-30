@@ -139,6 +139,12 @@ class Session:
         if ack not in r.text:
             raise SessionStop("the brief was not acknowledged with its token; the chat did not take the brief")
 
+    def request_rotation(self, reason: str) -> None:
+        """A caller's rot signal (CM-7): rotate before the next work turn, after the current step is recorded."""
+        if not self._rotate_next:
+            self._rotate_next = reason
+            self.ledger.append("trigger", reason=reason, chat_id=self.chat.handle.chat_id if self.chat else None)
+
     def rotate(self, reason: str) -> None:
         self.rotations += 1
         if self.rotations > self.limits.max_rotations:
