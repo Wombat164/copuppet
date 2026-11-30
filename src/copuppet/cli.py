@@ -26,7 +26,9 @@ EXAMPLES = {
     "chat": [f"{PM}", f'{PM} chat --brief "You help with service management questions."'],
     "drive": [f'{PM} drive "Which notes mention the outage?" --root C:\\work\\notes',
               f'{PM} drive "Write a summary.md of the notes" --root C:\\work\\notes --allow-writes',
-              f'{PM} drive "Fix the typos in guide.md" --root C:\\work\\docs --allow-edits'],
+              f'{PM} drive "Fix the typos in guide.md" --root C:\\work\\docs --allow-edits',
+              f'{PM} drive --resume %USERPROFILE%\\.copuppet\\runs\\20261130-101500-drive.jsonl '
+              '--root C:\\work\\docs --allow-edits'],
     "mcp": [f"{PM} mcp --root C:\\work\\shared", "claude mcp add copuppet --scope user -- copuppet mcp --root DIR"],
     "calibrate": [f"{PM} calibrate", f"{PM} calibrate --budget 20"],
     "init-skin": [f"{PM} init-skin %USERPROFILE%\\.copuppet\\skins\\mine"],
@@ -91,7 +93,9 @@ def main(argv=None) -> int:
                            ("mcp", "serve copuppet as an MCP server over stdio")):
         d = sub.add_parser(name, help=helptext)
         if name == "drive":
-            d.add_argument("goal")
+            d.add_argument("goal", nargs="?", default="")
+            d.add_argument("--resume", metavar="LEDGER",
+                           help="continue a stopped drive from its ledger (~/.copuppet/runs/*-drive.jsonl)")
             d.add_argument("--root", required=True, help="the work folder Copilot may read")
             d.add_argument("--max-steps", type=int, default=25)
             d.add_argument("--json", action="store_true")
@@ -390,6 +394,10 @@ def drive_or_serve(a) -> int:
     if a.cmd == "mcp":
         from .mcp_server import serve
         return serve(cfg)
+    if bool(a.goal) == bool(a.resume):
+        print("copuppet: give a GOAL for a new drive, or --resume LEDGER to continue a stopped one "
+              "(a resumed drive keeps its goal)", file=sys.stderr)
+        return 2
     interactive = sys.stdin.isatty()
 
     def confirm(message: str) -> bool:
@@ -420,7 +428,7 @@ def drive_or_serve(a) -> int:
             confirm, ask = person(relay)
     res = None
     try:
-        res = runner.driver(a.goal, confirm=confirm, ask=ask, show=show).run()
+        res = runner.driver(a.goal, confirm=confirm, ask=ask, show=show, resume=a.resume).run()
     except (BackendError, PermissionError) as e:
         print(f"copuppet: {e}", file=sys.stderr)
         return 2

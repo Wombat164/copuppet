@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased (0.1.6)
+
+- `drive --resume LEDGER`: continue a stopped drive from its ledger, in a fresh chat with the goal, plan and steps
+  done; no recorded step runs again, a step started but never confirmed is shown as unknown and its change is not
+  repeated. The ledger now keeps each step's arguments as the brief shows them (clipped, redacted) and the plan
+  (#7).
+
 ## 0.1.4.1 (2026-11-29)
 
 From the first `copuppet setup` on Microsoft 365 Copilot Chat.

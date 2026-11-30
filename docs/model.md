@@ -500,6 +500,14 @@ them (see Model as code). Statuses as of 2026-11-30.
   and its summary would be untrusted text written at its worst moment.
 - **CM-14** (enforced) Duplicate guard: a create, write or edit identical in path and content hash to one
   already executed in the run is refused, also after a rotation (gantry's idempotency rule).
+- **CM-33** (enforced, #7) Resume: `drive --resume LEDGER` continues the drive recorded in that ledger, in a
+  fresh chat with the hand-over brief rebuilt from the ledger (goal, plan, step history). It refuses a chain that
+  does not verify, a ledger without a drive, a finished drive and another work folder. Step ids continue after the
+  highest recorded one, so nothing whose intent is recorded runs again (I2); a step with an intent and no result is
+  shown as `unknown` and its change blocks a repeat (CM-14 extended to intents).
+- **CM-34** (enforced, #7) What a resume needs is what the brief would show, and no more: the plan and each
+  step's arguments as sorted JSON clipped to 120 characters, redacted, in the intent and result entries, also
+  when `--keep-text` is off.
 
 **Observations and files.**
 - **CM-15** (enforced) Redact before sizing or clipping, so a clip cannot split a secret.

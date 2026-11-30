@@ -195,6 +195,14 @@ rules:
     kind: rule
     status: enforced
     statement: Provider mode rung 1 - the printed opencode config adds an agent copuppet (mode primary, model bound, tools all false), so no tools are offered and other agents keep theirs.
+  - id: CM-33
+    kind: rule
+    status: enforced
+    statement: A stopped drive resumes from its ledger in a fresh chat with the rebuilt hand-over brief; a broken chain, a non-drive ledger, a finished drive or another work folder is refused; step ids continue, so no recorded intent runs again, and an intent without a result is shown as unknown and blocks the same change.
+  - id: CM-34
+    kind: rule
+    status: enforced
+    statement: The ledger keeps for resume only what the brief would show - the plan and each step's arguments as sorted JSON clipped to 120 characters, redacted - also without keep-text.
 
   # ---------------- hypotheses: tests of the model itself ----------------
   - id: H-1

@@ -70,6 +70,11 @@ paths are refused), read `.env` files, keys or credentials (they are not even li
 send secrets it finds in files (they are redacted before anything leaves the machine). Every step is recorded in
 a hash-chained ledger under `~/.copuppet/runs`.
 
+A drive that stopped (step budget, format errors, a closed window, Ctrl+C) can go on where it was:
+`python -m copuppet drive --resume LEDGER --root DIR` with that drive's ledger. Copilot gets the goal, the plan and
+the steps already done in a fresh chat; no recorded step runs again, and a change that was started but not
+confirmed is never repeated blindly.
+
 ## From Python
 
 ```python
