@@ -2,10 +2,13 @@
 import os
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-ENV = {**os.environ, "PYTHONPATH": str(ROOT / "src"), "COPUPPET_SKIN": ""}
+FAKE_HOME = Path(tempfile.mkdtemp(prefix="copuppet-home-"))    # never the real ~/.copuppet (a set-up PC has a skin)
+ENV = {**os.environ, "PYTHONPATH": str(ROOT / "src"), "COPUPPET_SKIN": "", "USERPROFILE": str(FAKE_HOME),
+       "HOME": str(FAKE_HOME)}
 
 
 def run(*args):

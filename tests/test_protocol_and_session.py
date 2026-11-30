@@ -27,6 +27,7 @@ def block(nonce, action="read_file", args=None, step_id="s1"):
 
 
 # ---------- I1: the protocol gate ----------
+@pytest.mark.model("I1")
 def test_valid_action_parses():
     n = new_nonce()
     a = parse_action(reply([block(n)]), n, CATALOG)
@@ -50,6 +51,7 @@ def test_valid_action_parses():
     (lambda n: reply([block(n, args={"path": 3})]), "arg-type"),
     (lambda n: reply([block(n, step_id="")]), "step-id"),
 ])
+@pytest.mark.model("I1", "I11")
 def test_every_broken_rule_is_named(make, rule):
     n = new_nonce()
     with pytest.raises(ProtocolError) as e:
@@ -57,6 +59,7 @@ def test_every_broken_rule_is_named(make, rule):
     assert e.value.rule == rule
 
 
+@pytest.mark.model("I1")
 def test_python_issues_the_step_id():
     n = new_nonce()
     assert parse_action(reply([block(n, step_id="py-7")]), n, CATALOG, step_id="py-7").step_id == "py-7"
@@ -64,6 +67,7 @@ def test_python_issues_the_step_id():
         parse_action(reply([block(n, step_id="mine")]), n, CATALOG, step_id="py-7")
 
 
+@pytest.mark.model("CM-17")
 def test_contract_text_comes_from_the_catalog():
     validate_catalog(CATALOG)
     t = contract_text("abcd", CATALOG, step_id="py-1")
@@ -90,6 +94,7 @@ def copilot(store, forget=False):
     return f
 
 
+@pytest.mark.model("I3", "CM-5")
 def test_brief_plants_several_canaries_and_verifies_the_ack(tmp_path):
     led = Ledger(tmp_path / "s.jsonl")
     store = {}
@@ -106,6 +111,7 @@ def test_unacknowledged_brief_stops(tmp_path):
         Session(fb, Ledger(tmp_path / "s.jsonl")).turn("w")
 
 
+@pytest.mark.model("CM-5")
 def test_merged_recall_check_asks_oldest_and_plants_in_one_turn(tmp_path):
     store = {}
     fb = FakeBackend([copilot(store)] * 40)
@@ -116,6 +122,7 @@ def test_merged_recall_check_asks_oldest_and_plants_in_one_turn(tmp_path):
     assert s.rotations == 0 and len(fb.sent) == 3   # brief, work, merged check: one turn per check
 
 
+@pytest.mark.model("CM-5")
 def test_later_checks_ask_by_label_without_false_rotation(tmp_path):
     store = {}
     fb = FakeBackend([copilot(store)] * 60)
@@ -125,6 +132,7 @@ def test_later_checks_ask_by_label_without_false_rotation(tmp_path):
     assert s.rotations == 0 and len(s._asked) >= 5
 
 
+@pytest.mark.model("I4", "CM-5")
 def test_failed_recall_rotates_and_marks_the_reply_suspect(tmp_path):
     led = Ledger(tmp_path / "s.jsonl")
     fb = FakeBackend([copilot({}, forget=True)] * 30)
@@ -149,6 +157,7 @@ def test_unusable_reply_rotates_and_retries_once_then_stops(tmp_path):
         Session(fb2, Ledger(tmp_path / "t.jsonl"), limits=Limits(check_every=99, canaries_per_chat=1)).turn("w")
 
 
+@pytest.mark.model("I5")
 def test_oversized_brief_stops(tmp_path):
     fb = FakeBackend([copilot({})])
     s = Session(fb, Ledger(tmp_path / "s.jsonl"), limits=Limits(recall_chars=100), brief=lambda: "x" * 30)
@@ -156,12 +165,14 @@ def test_oversized_brief_stops(tmp_path):
         s.turn("w")
 
 
+@pytest.mark.model("I9")
 def test_empty_model_label_stops(tmp_path):
     fb = FakeBackend([copilot({})], model_label="")
     with pytest.raises(SessionStop, match="I9"):
         Session(fb, Ledger(tmp_path / "s.jsonl")).turn("w")
 
 
+@pytest.mark.model("I7")
 def test_backend_refusal_propagates(tmp_path):
     fb = FakeBackend([copilot({})] * 3)
     s = Session(fb, Ledger(tmp_path / "s.jsonl"), limits=Limits(check_every=99))
@@ -171,6 +182,7 @@ def test_backend_refusal_propagates(tmp_path):
         s.turn("w2")
 
 
+@pytest.mark.model("CM-1", "CM-3", "CM-8")
 def test_rotation_on_turn_cap_carries_the_brief(tmp_path):
     store = {}
     fb = FakeBackend([copilot(store)] * 60)
@@ -181,6 +193,7 @@ def test_rotation_on_turn_cap_carries_the_brief(tmp_path):
     assert fb.chats >= 2 and len([p for _, p in fb.sent if p.startswith("BRIEF")]) == fb.chats
 
 
+@pytest.mark.model("CM-1")
 def test_rotation_limit_stops(tmp_path):
     fb = FakeBackend([copilot({})] * 80)
     s = Session(fb, Ledger(tmp_path / "s.jsonl"), limits=Limits(max_turns=2, margin_turns=0, max_rotations=2,

@@ -1,0 +1,246 @@
+# The model as code. Every rule, invariant and hypothesis in docs/model.md has an entry here; the conformance gate
+# (tests/test_model_conformance.py) holds the build to it. Tests claim a rule with @pytest.mark.model("ID").
+#
+# kind:   invariant | rule | hypothesis
+# status: enforced  - at least one marked test, no open gap
+#         partial   - marked tests exist, plus a named gap and the issue that closes it
+#         planned   - decided, not built yet: needs the issue that builds it
+#         open      - undecided: needs the options and the issue where it is decided
+#         (hypotheses) open | verified | refuted - open needs an experiment and an issue; verified or refuted needs
+#         evidence with a date and a result
+# binds:  constants the code must hold, as module:attribute.path = value; the gate imports and compares them
+version: 1
+rules:
+  # ---------------- invariants (docs/model.md, Invariants) ----------------
+  - id: I1
+    kind: invariant
+    status: enforced
+    statement: Execute only when the reply is complete, bound, the nonce matches and there is exactly one code block.
+  - id: I2
+    kind: invariant
+    status: partial
+    statement: At most once per step, keyed on intent.
+    gap: Tested at ledger level only; no driver test that a repeated step_id is skipped.
+    issue: 69
+  - id: I3
+    kind: invariant
+    status: partial
+    statement: The prompt is logged before it is sent.
+    gap: The test checks ledger order, not that logging precedes the send.
+    issue: 69
+  - id: I4
+    kind: invariant
+    status: partial
+    statement: No canary token from an earlier chat, and no asked one, appears in a later prompt.
+    gap: Only the asked-token half is tested; no test that an earlier chat's canary never reaches a later chat.
+    issue: 69
+  - id: I5
+    kind: invariant
+    status: enforced
+    statement: The brief is at most 25% of the recall budget, enforced.
+  - id: I6
+    kind: invariant
+    status: enforced
+    statement: Paths stay inside the root.
+  - id: I7
+    kind: invariant
+    status: partial
+    statement: Temporary and signed in before each send.
+    gap: The signed-in precondition is untested.
+    issue: 69
+  - id: I8
+    kind: invariant
+    status: planned
+    statement: The reply is every new reply node after this turn's own user message, joined in page order.
+    issue: 69
+  - id: I9
+    kind: invariant
+    status: enforced
+    statement: The model label is non-empty and unchanged.
+  - id: I10
+    kind: invariant
+    status: planned
+    statement: Resubmit only with proof of no new user message.
+    issue: 69
+  - id: I11
+    kind: invariant
+    status: partial
+    statement: A reply is bound only as defined in Reply binding.
+    gap: Only the rejection of bound=False is tested, not the binding rule itself.
+    issue: 69
+  - id: I12
+    kind: invariant
+    status: partial
+    statement: A challenge marker stops the run; no display fallback, no retry.
+    gap: No test that nothing is resent and the display never switches after the marker.
+    issue: 69
+
+  # ---------------- context management (docs/model.md, Context management) ----------------
+  - id: CM-1
+    kind: rule
+    status: enforced
+    statement: The remote chat is never assumed shortenable; the only compaction is a rotation to a fresh temporary chat that starts from a brief.
+  - id: CM-2
+    kind: rule
+    status: enforced
+    statement: Rotate when the characters counted in a chat reach recall_chars times char_safety, or on a limit notice.
+    binds:
+      - copuppet.session:Limits.char_safety = 0.5
+  - id: CM-3
+    kind: rule
+    status: enforced
+    statement: Rotate when a chat's turns reach max_turns minus margin_turns.
+    binds:
+      - copuppet.session:Limits.max_turns = 30
+      - copuppet.session:Limits.margin_turns = 4
+  - id: CM-4
+    kind: rule
+    status: enforced
+    statement: Rotate when first-token latency for a turn kind exceeds latency_factor times its baseline latency_n times in a row.
+    binds:
+      - copuppet.session:Limits.latency_factor = 4.0
+      - copuppet.session:Limits.latency_n = 2
+      - copuppet.session:Limits.latency_baseline_turns = 3
+  - id: CM-5
+    kind: rule
+    status: enforced
+    statement: Memory checks - canaries_per_chat labelled codes planted at chat start, the oldest asked every check_every work turns with the next planted in the same prompt; a failure rotates and marks the work since the last passed check suspect.
+    binds:
+      - copuppet.session:Limits.canaries_per_chat = 3
+      - copuppet.session:Limits.check_every = 6
+  - id: CM-6
+    kind: rule
+    status: planned
+    statement: The rotation threshold is the smaller of the capacity budget and a measured quality budget (the largest chat size at which the rot probe passes).
+    issue: 8
+  - id: CM-7
+    kind: rule
+    status: planned
+    statement: Two protocol-gate rejects within the last six turns, or one repeated identical action, rotate the chat before the next step.
+    issue: 70
+  - id: CM-8
+    kind: rule
+    status: partial
+    statement: Instructions are re-sent from their source at every chat open and never pass through a summary (driver rules, the skin's brief, and the person's AGENTS.md rules).
+    gap: AGENTS.md rules are not built yet (#47).
+    issue: 47
+  - id: CM-9
+    kind: rule
+    status: planned
+    statement: The brief is built by Python in fixed sections - goal, rules, plan and decisions (Copilot-kept, fenced as data), done steps by id, last observation, files in play, open questions, next step.
+    issue: 73
+  - id: CM-11
+    kind: rule
+    status: planned
+    statement: The person's own messages survive a rotation verbatim, newest first, up to 20,000 characters; older ones are counted, not paraphrased.
+    issue: 73
+  - id: CM-12
+    kind: rule
+    status: planned
+    statement: The last observation the next step depends on is carried verbatim into the brief, within a cap.
+    issue: 73
+  - id: CM-13
+    kind: rule
+    status: planned
+    statement: Copilot keeps its working state as it goes (set_plan with steps, decisions and next move, bounded); no end-of-chat summary is asked from a rotting chat.
+    issue: 73
+  - id: CM-14
+    kind: rule
+    status: planned
+    statement: A create, write or edit identical in path and content hash to one already executed in the run is refused as a duplicate, also after a rotation.
+    issue: 72
+  - id: CM-15
+    kind: rule
+    status: enforced
+    statement: Observations and files are redacted before they are sized or clipped, so clipping cannot split a secret.
+  - id: CM-16
+    kind: rule
+    status: partial
+    statement: An oversized observation keeps head and tail with a marker naming the omitted range and how to page, under a per-observation cap.
+    gap: Today the observation is clipped from the start only, at the prompt room.
+    issue: 71
+  - id: CM-17
+    kind: rule
+    status: enforced
+    statement: Every step prompt re-states the tool catalog and the answer format (stronger than re-injection every N tokens).
+  - id: CM-18
+    kind: rule
+    status: enforced
+    statement: Files the person gives go in numbered, acknowledged parts; a file larger than the chat's room opens a fresh chat; files lost by a rotation are reported.
+  - id: CM-19
+    kind: rule
+    status: planned
+    statement: Provider mode - the client owns the transcript; copuppet maps it onto one chat by hash chain and sends only the new tail.
+    issue: 65
+  - id: CM-20
+    kind: rule
+    status: planned
+    statement: Provider mode - the printed opencode config declares limit.context so opencode compacts before the transcript outgrows a fresh chat (floor(min(max_prompt_chars, capacity budget) / 4 / 0.85) tokens).
+    issue: 65
+  - id: CM-21
+    kind: rule
+    status: planned
+    statement: Provider mode - every response reports usage estimated from the characters the remote chat holds (divided by 4), never zero.
+    issue: 65
+  - id: CM-22
+    kind: rule
+    status: planned
+    statement: Provider mode - a transcript too long for a fresh chat is answered with context_length_exceeded so the client compacts and retries.
+    issue: 65
+  - id: CM-23
+    kind: rule
+    status: open
+    statement: Provider mode - memory checks as hidden turns the client never sees (counted against pacing), or no memory checks and reliance on budgets and client compaction.
+    options: [hidden check turns, budgets only, hidden checks only past half the budget]
+    issue: 65
+
+  # ---------------- hypotheses: tests of the model itself ----------------
+  - id: H-1
+    kind: hypothesis
+    status: open
+    statement: Exact-code recall (our canaries) overstates quality - at chat sizes where codes are still recalled, a paraphrased fact with near-miss distractors already fails.
+    experiment: Rot curve at 25k, 50k, 100k, 200k characters, three runs each - code recall, paraphrased fact with two distractors, strict-format turn.
+    issue: 8
+  - id: H-2
+    kind: hypothesis
+    status: open
+    statement: Quality falls well below the capacity budget, so the quality budget is smaller than recall_chars times char_safety.
+    experiment: Same rot curve; compare the largest passing size with the capacity budget.
+    issue: 8
+  - id: H-3
+    kind: hypothesis
+    status: open
+    statement: Restating the task after long content improves answers over stating it only before.
+    experiment: A 60k-character feed with ten facts in the middle, question first versus question first and last, three runs.
+    issue: 8
+  - id: H-4
+    kind: hypothesis
+    status: open
+    statement: opencode estimates prompt size from the usage the provider reports, else about four characters per token.
+    experiment: Stub provider logging requests; vary reported usage and watch when opencode compacts.
+    issue: 74
+  - id: H-5
+    kind: hypothesis
+    status: open
+    statement: opencode 2.4.3 compacts when reported usage passes its reserve below limit.context.
+    experiment: Stub provider reporting rising usage against a small declared limit.
+    issue: 74
+  - id: H-6
+    kind: hypothesis
+    status: open
+    statement: opencode 2.4.3 compacts and retries on a context_length_exceeded error.
+    experiment: Stub provider returning that error once for a long transcript.
+    issue: 74
+  - id: H-7
+    kind: hypothesis
+    status: open
+    statement: Besides chat turns, opencode sends title and summary requests that copuppet must count against pacing.
+    experiment: Stub provider logging every request of one short opencode session.
+    issue: 74
+  - id: H-8
+    kind: hypothesis
+    status: verified
+    statement: Consumer Copilot accepts prompts near 128k characters and recalls at least 378k characters in one chat.
+    evidence:
+      date: 2026-11-29
+      result: Calibration method 2, three runs - prompts up to 127,960 characters accepted; recall at least 377,998 characters over 21 turns.
