@@ -265,9 +265,11 @@ rules:
     statement: A project instruction file is trusted by the hash of its absolute path and content (direnv's allow model); any change makes it untrusted until the person approves it again; without a person to ask (MCP, no terminal) it is untrusted; trusted text goes in only as fenced preferences and can never add actions, widen effects or relax a guard; Copilot cannot edit the AGENTS.md copuppet reads.
   - id: CM-42
     kind: rule
-    status: planned
-    statement: Text tool calls in provider mode (rung 2) are parsed strictly - one fenced block per call, arguments validated against the tool's schema, a partial or invalid call never executed, at most one repair prompt quoting the error; copuppet assigns the call ids, returns parallel results keyed by id in order, and when streaming emits a call only after its block closed.
-    issue: 66
+    status: enforced
+    statement: Text tool calls in provider mode (rung 2) are parsed strictly - one fenced block per call, arguments validated against the tool's schema, a partial or invalid call never executed, at most one repair prompt quoting the error; copuppet assigns the call ids, returns parallel results keyed by id in order, and when streaming emits a call only after its block closed. Only tools the person named at start are offered (and enabled in the printed config); tool results go back as fenced DATA; a result for a call id copuppet did not issue starts a fresh chat; arguments with redaction markers are refused. The gate proves form, not intent, and says so at start.
+    binds:
+      - copuppet.tools:MAX_CALLS = 8
+      - copuppet.tools:MAX_DESCRIPTION = 600
   - id: CM-43
     kind: rule
     status: planned

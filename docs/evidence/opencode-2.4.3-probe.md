@@ -40,6 +40,14 @@ and turn 2 ("which of those is the colour of the sky?", answered "blue" from the
 temporary chat: 2,208 characters, then only the new message (50 characters); both replies bound and complete.
 Copilot read the marker format without comment. The test acknowledgement was removed again.
 
+**E12 (rung 2 tool calls, real Copilot, 2026-11-30).** `serve --allow-tool read-only` (opencode 2.4.3 offered
+glob, grep and read), the same scratch setup, a README.md holding a test word. First wording of the contract: one
+run answered "I don't have access" in plain text, a second called `read` and answered correctly. After the contract
+said plainly that the coding tool runs each call and that Copilot should call a tool instead of claiming no access,
+three of three runs used the tools (read; a folder listing; grep) and answered correctly, each in two turns of one
+temporary chat (about 5,400 characters, then 580 to 730) with no repair prompt. Copilot's code block came back
+labelled JSON and was parsed from the rendered block.
+
 What this settles in the model (docs/model-rules.yaml): H-4 to H-7 verified; CM-20 to CM-22 refined; new rules
 CM-24 (compaction template), CM-25 (title requests), CM-26 (the client's system prompt is egress), CM-27 (the rung 1
 agent).
