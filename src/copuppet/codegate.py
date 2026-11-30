@@ -179,7 +179,7 @@ def _posix_limits():                                 # pragma: no cover - POSIX 
     resource.setrlimit(resource.RLIMIT_NPROC, (0, 0)) if hasattr(resource, "RLIMIT_NPROC") else None
 
 
-def _contain(proc):
+def _contain(proc, memory_mb: int = MEMORY_MB, cpu_s: float = TIMEOUT_S, processes: int = 1):
     """Windows: put the suspended process in a job object (kill on close, one process, memory and CPU-time caps),
     then resume it. If any step fails the process is killed: a code action never runs uncontained."""
     import ctypes
@@ -205,9 +205,9 @@ def _contain(proc):
     info = EXTENDED()
     # KILL_ON_JOB_CLOSE | ACTIVE_PROCESS | PROCESS_MEMORY | PROCESS_TIME
     info.Basic.LimitFlags = 0x2000 | 0x0008 | 0x0100 | 0x0002
-    info.Basic.ActiveProcessLimit = 1
-    info.Basic.PerProcessUserTimeLimit = TIMEOUT_S * 10_000_000
-    info.ProcessMemoryLimit = MEMORY_MB * 2 ** 20
+    info.Basic.ActiveProcessLimit = processes
+    info.Basic.PerProcessUserTimeLimit = int(cpu_s * 10_000_000)
+    info.ProcessMemoryLimit = memory_mb * 2 ** 20
     ok = (job and k32.SetInformationJobObject(wintypes.HANDLE(job), 9, ctypes.byref(info), ctypes.sizeof(info))
           and k32.AssignProcessToJobObject(wintypes.HANDLE(job), wintypes.HANDLE(int(proc._handle))))
     if not ok:

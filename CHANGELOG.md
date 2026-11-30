@@ -2,6 +2,11 @@
 
 ## Unreleased (0.1.6)
 
+- Code actions, PowerShell: `drive --code powershell` lets Copilot propose short read-only PowerShell scripts over
+  the work folder. PowerShell's own parser checks each script against strict rules (literal paths only, no
+  recursion, no environment variables, no .NET calls, no remote parameters...); you see a one-line summary and
+  approve each script; it runs contained, under your PC's execution policy (never bypassed). `--system-read
+  services|processes|eventlog|hotfixes|network` lets scripts read that part of this PC, local only (#97).
 - Code actions, Python edits: with `--code python --allow-edits`, Copilot can change several .md or .txt files in
   one script. The script only returns the new texts; you see every diff in one approval, and copuppet writes them
   (with backups) only after your yes. One invalid path, or a file changed meanwhile, and nothing is written (#96).

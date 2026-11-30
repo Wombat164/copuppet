@@ -26,6 +26,8 @@ CATALOG = {
     # Code actions (#95, CM-44): offered only when the person enabled the language for the run (--code python)
     "run_python": {"args": {"code": "str", "inputs": "list"}, "required": ["code"], "effect": "read",
                    "code": "python"},
+    # CM-45 (#97): PowerShell, run only after the person's OK on a one-line summary
+    "run_powershell": {"args": {"code": "str"}, "required": ["code"], "effect": "read", "code": "powershell"},
     # CM-47 (#96): the script sets FILES = {path: new text}; copuppet shows the diff and writes after a yes
     "edit_with_python": {"args": {"code": "str", "inputs": "list"}, "required": ["code"], "effect": "edit-text",
                          "code": "python"},

@@ -351,6 +351,23 @@ script cannot read, so printed text never poses as file contents. `edits.apply_f
 rendered diff in one approval, writes nothing if any file is invalid or the person declines, re-checks every
 original before writing anything, backs each one up (CM-38) and replaces it atomically. CM-47 enforced.
 
+**Built: PowerShell (#97).** `copuppet/psgate.py`; `drive --code powershell [--system-read GROUP]` offers
+`run_powershell(code)`. The script is written UTF-8 with BOM; the absolute `System32` powershell.exe parses that
+file (`ParseFile`, via `-EncodedCommand`, so copuppet needs no execution-policy exception) and reports node types,
+commands with statically bound parameters (`StaticParameterBinder`), variables, assignments, members and types;
+Python allows: plain ASCII; listed node types (no redirection, functions, loops other than foreach); literal
+cmdlet names, aliases resolved, from the read list or an enabled system group (services, processes, eventlog,
+hotfixes, network); path cmdlets first in their pipeline with literal `-LiteralPath` values without wildcards that
+`Policy.resolve` accepts; none of -Recurse, -Depth, -Path, -Stream, -ExpandProperty, -MemberName, -ComputerName,
+-CimSession, -Session, -Credential; only plain variables the script sets (plus `$_`, `$true`, `$false`, `$null`);
+assignments to plain variables; listed properties, methods, static calls and types. All 27 red-team and prior-art
+cases are refused (tests/test_code_powershell.py). The person sees a one-line summary (commands, paths, groups)
+and approves; MCP has no person, so nothing runs there. The approved file runs with `-File` (execution policy
+respected; a refusal says how the person can allow their own scripts, never Bypass) after a hash check of the
+parsed bytes, in a job object (one process, 1 GB, 60 s CPU, kill on close), an allowlisted environment without
+`PSExecutionPolicyPreference`, the work folder as cwd; an AMSI block or a policy refusal stops code actions for the
+run. CM-45 and CM-46 enforced.
+
 **Build order.** Python pure function (CM-44, #95), Python writes (CM-47, #96), PowerShell with approval (CM-45,
 CM-46, #97).
 
