@@ -202,3 +202,33 @@ def test_chat_commands_remember_memory_and_rules(tmp_path, personal):
 
 def test_compose_without_personal_is_the_protocol_alone():
     assert compose("P", None) == "P"
+
+
+# ---------- red team 2026-11-30 (RD-8, RD-10) ----------
+@pytest.mark.model("CM-29")
+def test_rd8_what_remember_accepts_load_also_accepts(tmp_path, personal):
+    personal.ensure()
+    personal.agents_path.write_text("- auth: kerberos-only for every server\n" * 30, encoding="utf-8")   # redaction grows it
+    for i in range(40):
+        try:
+            personal.remember(f"fact number {i} about the team", 20000)
+        except RulesError:
+            break
+    personal.load(20000)                                    # never refused after remember accepted
+
+
+@pytest.mark.model("CM-32")
+def test_rd10_a_copuppet_whose_lock_was_taken_over_does_not_remove_the_new_lock(tmp_path, personal):
+    import os
+
+    from copuppet.rules import _Lock
+    personal.ensure()
+    first = _Lock(personal.memory_path)
+    first.__enter__()
+    os.utime(first.lock, (0, 0))                           # first looks crashed
+    second = _Lock(personal.memory_path)
+    second.__enter__()                                     # takes the stale lock over
+    first.__exit__(None, None, None)                       # the first copuppet wakes up and leaves
+    assert first.lock.exists() and first.lock.read_text(encoding="utf-8") == second.token
+    second.__exit__(None, None, None)
+    assert not first.lock.exists()

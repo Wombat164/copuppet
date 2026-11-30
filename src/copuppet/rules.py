@@ -85,6 +85,12 @@ def budget(recall_chars: int) -> int:
     return max(FLOOR, int(SHARE * 0.25 * recall_chars))
 
 
+def opening_size(rules: str, memory: str) -> int:
+    """RD-8 (CM-29): the one size both load and remember check: the personal part of the opening exactly as it is
+    sent (redacted text, the default rule, the fences and the restatement)."""
+    return len(compose("", Loaded(rules=rules, memory=memory)))
+
+
 def sha(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
 
@@ -152,7 +158,7 @@ class Personal:
                                 "you did not allow it for this run")
             mem = ""
         out.memory = mem
-        size, cap = len(out.rules) + len(out.memory), budget(recall_chars)
+        size, cap = opening_size(out.rules, out.memory), budget(recall_chars)
         if size > cap:
             raise RulesError(f"your AGENTS.md and Always memory together are {size} characters, more than the "
                              f"{cap} copuppet allows in each chat's opening; nothing was cut; next: shorten "
@@ -176,7 +182,9 @@ class Personal:
         with _Lock(self.memory_path):
             before = self._read(self.memory_path)
             new = _add_always(before, line)
-            if len(strip_comments(self._read(self.agents_path))) + len(always_lines(new)) > budget(recall_chars):
+            size = opening_size(redact_text(strip_comments(self._read(self.agents_path))),
+                                redact_text(always_lines(new)))
+            if size > budget(recall_chars):
                 raise RulesError(f"not remembered: your rules and Always memory would exceed the "
                                  f"{budget(recall_chars)} characters each chat's opening allows; next: remove lines "
                                  f"from {self.memory_path}")
@@ -232,15 +240,20 @@ def _atomic_write(path: Path, text: str) -> None:
 
 
 class _Lock:
+    """RD-10 (CM-32): the lock file holds the owner's random token; only that owner removes it, so a copuppet whose
+    stale lock was taken over cannot delete the new owner's lock."""
+
     def __init__(self, path: Path):
         self.lock = path.with_name(path.name + ".lock")
+        self.token = hex_token(8)
 
     def __enter__(self):
         deadline = time.time() + 5
         while True:
             try:
                 fd = os.open(self.lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-                os.close(fd)
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    f.write(self.token)
                 return self
             except FileExistsError:
                 try:
@@ -255,6 +268,7 @@ class _Lock:
 
     def __exit__(self, *exc):
         try:
-            self.lock.unlink()
-        except FileNotFoundError:
+            if self.lock.read_text(encoding="utf-8") == self.token:
+                self.lock.unlink()
+        except (FileNotFoundError, OSError):
             pass
