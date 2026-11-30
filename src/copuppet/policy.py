@@ -51,6 +51,21 @@ SECRET_PATTERNS = [
 ]
 
 
+# AP-7: characters a person cannot see (controls, format characters such as zero-width and bidi marks and the
+# U+E0000 tag block used for "ASCII smuggling", unassigned and private-use code points, line and paragraph
+# separators) plus the default-ignorable ones Unicode gives a letter or mark category (Hangul fillers, the
+# combining grapheme joiner, variation selectors).
+_IGNORABLE = {0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x3164, 0xFFA0, *range(0x180B, 0x1810), *range(0xFE00, 0xFE10),
+              *range(0xE0100, 0xE01F0)}
+
+
+def hidden_char(ch: str) -> bool:
+    import unicodedata
+    if ch in "\n\t":
+        return False
+    return unicodedata.category(ch) in ("Cc", "Cf", "Co", "Cn", "Zl", "Zp") or ord(ch) in _IGNORABLE
+
+
 def redact_text(text: str) -> str:
     """The secret patterns applied to any text (used where no Policy exists, e.g. a file the person feeds)."""
     for name, pat in SECRET_PATTERNS:
@@ -100,6 +115,8 @@ class Policy:
         if any(p.startswith(".") and p not in (".", "..")
                for p in PureWindowsPath(str(rel).strip().replace("/", "\\")).parts):
             raise PolicyError("edit-dotdir", "editing dot-files or dot-folders is not allowed")
+        if any(hidden_char(c) for c in str(rel)):                                       # AP-7
+            raise PolicyError("edit-invisible", "the path contains characters a person cannot see")
         resolved = self.resolve(rel)
         if resolved.suffix.lower() not in EDIT_SUFFIXES:
             raise PolicyError("edit-suffix", f"only {', '.join(EDIT_SUFFIXES)} files can be created or edited")

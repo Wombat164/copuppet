@@ -142,3 +142,25 @@ def test_fk1_note_app_settings_and_caches_are_never_read(root, rel):
         A.run(act("read_file", path=rel), p, plan=[], confirm=None, ask=None)
     hits = A.run(act("search_text", query="abcdefghij"), p, plan=[], confirm=None, ask=None)
     assert "abcdefghij" not in hits["observation"]
+
+
+# ---------- red team 11 (AP-7): what a person approves is what they can see ----------
+@pytest.mark.model("I6")
+@pytest.mark.parametrize("ch", [0xE0041, 0x00AD, 0x2028, 0x2029, 0xFE0F, 0x180E, 0x3164, 0x115F, 0x034F, 0x2062,
+                                0x206A, 0x200B, 0x202E, 0xE000])
+def test_ap7_every_hidden_character_is_marked(ch):
+    assert edits.visible("a" + chr(ch) + "b") == f"a<U+{ch:04X}>b"
+
+
+@pytest.mark.model("I6")
+def test_ap7_whole_diffs_hidden_names_marked_and_refused(root):
+    (root / "long.md").write_bytes("".join(f"line {i}\n" for i in range(300)).encode("utf-8"))
+    p = Policy(root, effects=("read", "edit-text"))
+    seen = []
+    A.run(act("replace_in_file", path="long.md", search="line 0\n", replace="first\n" + "x\n" * 250), p, plan=[],
+          confirm=lambda m: seen.append(m) or False, ask=None)
+    assert seen and "more diff lines" not in seen[0] and seen[0].count("\n+x") == 250
+    with pytest.raises(PermissionError, match="edit-invisible"):
+        p.resolve_edit("not" + chr(0x200B) + "es.md")
+    msg = edits.apply_files(p, {"a" + chr(0xE0041) + ".md": "x"}, confirm=lambda m: True)
+    assert not msg["ok"] and "edit-invisible" in msg["observation"]
