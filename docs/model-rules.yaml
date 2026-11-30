@@ -257,9 +257,8 @@ rules:
     issue: 48
   - id: CM-41
     kind: rule
-    status: planned
-    statement: A project instruction file is trusted by the hash of its absolute path and content (direnv's allow model); any change makes it untrusted until the person approves it again; without a person to ask (MCP, no terminal) it is untrusted; trusted text goes in only as fenced preferences and can never add actions, widen effects or relax a guard.
-    issue: 49
+    status: enforced
+    statement: A project instruction file is trusted by the hash of its absolute path and content (direnv's allow model); any change makes it untrusted until the person approves it again; without a person to ask (MCP, no terminal) it is untrusted; trusted text goes in only as fenced preferences and can never add actions, widen effects or relax a guard; Copilot cannot edit the AGENTS.md copuppet reads.
   - id: CM-42
     kind: rule
     status: planned

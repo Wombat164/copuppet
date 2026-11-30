@@ -59,6 +59,9 @@ Your own rules and facts in every chat: `~/.copuppet/AGENTS.md` (how you want an
 opens your rules, `/remember TEXT` adds a fact, `/memory` shows them. Both go to Microsoft at the start of every
 chat (`chat` and `drive`; `ask` sends only your question), so keep secrets out: copuppet redacts any it finds and
 tells you. They are preferences: they never change what copuppet allows or how it checks Copilot's answers.
+A drive also offers the work folder's own `AGENTS.md` as project preferences: the first time (and after every
+change) copuppet shows you its full text and asks; over MCP it is never sent. Copilot cannot edit that file, and
+copuppet never runs commands it names.
 
 Let Copilot create or edit markdown and text files, each change approved by you:
 

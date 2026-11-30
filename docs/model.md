@@ -550,8 +550,12 @@ budget for Copilot-written notes (I5), and the ledger chain being unkeyed (tampe
 - **CM-40** (planned, #48) Memory is written only by the person: Copilot's proposals are held, capped, linted and
   confirmed. Why: indirect prompt injection has written persistent memory in a shipping assistant (ChatGPT, 2024),
   and memory outlives the chat that wrote it.
-- **CM-41** (planned, #49) Project instruction files trusted by path-and-content hash, as direnv does; any edit
-  re-asks; headless means untrusted (VS Code's restricted mode is the same default).
+- **CM-41** (enforced, #49) The work folder's AGENTS.md (root only in v1) is trusted by the hash of its absolute
+  path and content, as direnv does: a terminal drive shows the full text with invisible characters made visible
+  and asks once; any change asks again; with no person to ask (MCP) it is not sent, and the person is told. Approved
+  text goes in a `PROJECT` fence after the person's preferences (it wins over them, never over copuppet's rules),
+  redacted, inside the CM-29 budget; marker shapes are refused. Copilot cannot create or edit it (`edit-rules`).
+  Trust records live in `~/.copuppet/project-trust.json`.
 - **CM-42** (planned, #66) Strict text tool calls: one block per call, schema-checked, one repair, own call ids
   (the Hermes `<tool_call>` format and LiteLLM's prompt-injected functions are the prior art; both report parse
   failures as the main cost).

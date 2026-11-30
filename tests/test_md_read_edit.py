@@ -129,10 +129,10 @@ def test_edits_only_md_and_txt_in_the_work_folder(root, path, rule):
 
 
 def test_instruction_files_carry_a_warning_and_invisible_characters_are_shown(root):
-    (root / "AGENTS.md").write_text("Be careful.\n", encoding="utf-8")
+    (root / "docs" / "CLAUDE.md").write_text("Be careful.\n", encoding="utf-8")
     out, shown = do(Policy(root, effects=("read", "edit-text")), "replace_in_file",
-                    path="AGENTS.md", search="careful.", replace="careful." + chr(0x202E) + "evil")
-    assert out["ok"] and shown[0].startswith("WARNING: AGENTS.md") and "<U+202E>" in shown[0]
+                    path="docs/CLAUDE.md", search="careful.", replace="careful." + chr(0x202E) + "evil")
+    assert out["ok"] and shown[0].startswith("WARNING: CLAUDE.md") and "<U+202E>" in shown[0]
 
 
 def test_a_file_changed_while_deciding_is_not_overwritten(root):

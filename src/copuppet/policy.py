@@ -102,6 +102,9 @@ class Policy:
             raise PolicyError("edit-suffix", f"only {', '.join(EDIT_SUFFIXES)} files can be created or edited")
         if self.output in (resolved, *resolved.parents):
             raise PolicyError("edit-output", "the output folder is for write_file; edit files in the work folder")
+        if resolved.parent == self.root and resolved.name.lower() == "agents.md":       # CM-41
+            raise PolicyError("edit-rules", "copuppet reads this AGENTS.md as the project's rules; Copilot cannot "
+                                            "change its own future rules")
         return resolved
 
     def resolve(self, rel: str, *, for_write: bool = False) -> Path:
