@@ -2,6 +2,8 @@
 
 ## Unreleased (0.1.6)
 
+- A long plan no longer stops a drive when it moves to a fresh chat: the notes Copilot wrote (plan and recent
+  steps) shrink to fit the opening, oldest steps first, and every plan step stays (#87).
 - `copilot_drive` over MCP reports progress after every step (step, action, outcome, Copilot's reason) and honours
   a cancel from the client: the drive stops before its next prompt or action and records `cancelled` (#10).
 - `drive --resume LEDGER`: continue a stopped drive from its ledger, in a fresh chat with the goal, plan and steps

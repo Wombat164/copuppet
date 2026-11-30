@@ -543,7 +543,10 @@ Open from the review (tracked as issues): resume and personal-rules findings on 
 budget for Copilot-written notes (I5), and the ledger chain being unkeyed (tamper-evident against accidents only).
 
 **Prior art 2026-11-30 for 0.1.6 (planned rules; sources in the private red team record).**
-- **CM-39** (planned, #87) Brief budget per part, so Copilot-written notes never push the brief past I5.
+- **CM-39** (enforced, #87) Brief budget per part: copuppet's own text, room for the person's rules and memory
+  at their CM-29 maximum, and Copilot's notes in what is left. The notes shrink to fit, measured after redaction:
+  the oldest steps go first, then every plan step is shortened evenly (to no less than 40 characters, all steps
+  kept), and only then are the notes left out, with a line saying so. A `brief-fit` ledger entry records it.
 - **CM-40** (planned, #48) Memory is written only by the person: Copilot's proposals are held, capped, linted and
   confirmed. Why: indirect prompt injection has written persistent memory in a shipping assistant (ChatGPT, 2024),
   and memory outlives the chat that wrote it.
