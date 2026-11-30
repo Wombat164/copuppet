@@ -19,7 +19,7 @@ from pathlib import Path
 from .policy import INSTRUCTION_FILES
 
 BACKUPS = Path.home() / ".copuppet" / "backups"
-_INVISIBLE = re.compile("[" + "".join(chr(c) for c in (*range(0, 9), *range(11, 32), 127)) +
+_INVISIBLE = re.compile("[" + "".join(chr(c) for c in (*range(9), *range(11, 32), 127)) +
                         "".join(chr(c) for c in range(0x80, 0xA0)) +
                         "".join(chr(c) for c in (0x061C, 0x200B, 0x200C, 0x200D, 0x200E, 0x200F, 0x2060, 0xFEFF,
                                                  *range(0x202A, 0x202F), *range(0x2066, 0x206A))) + "]")

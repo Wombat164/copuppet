@@ -19,9 +19,12 @@ from .edge_common import (
     ZERO_WIDTH,
     ProfileBusy,
     acquire_lock,
+    bind_verdict,
     classify_notices,
     first_visible,
+    join_blocks,
     mark_clean_exit,
+    may_resubmit,
     normalise,
     release_lock,
     visible_notices,
@@ -543,8 +546,8 @@ class EdgeBackend:
             if started is not None:
                 break
             # I10: resubmit only with proof that nothing was sent (no new user message, no new reply)
-            sent_evidence = (self.page.locator(user_sel).count() > 0) if user_sel else True
-            if attempt == 1 and not sent_evidence and self.page.locator(fresh_sel).count() == 0:
+            users_new = self.page.locator(user_sel).count() if user_sel else None
+            if may_resubmit(attempt, users_new, self.page.locator(fresh_sel).count()):
                 self.notes.append("nothing was sent (no new user message); re-entered and resubmitted once")
                 self._wait_editor_stable()
                 accepted, _ = self._enter_text(prompt)
@@ -584,32 +587,19 @@ class EdgeBackend:
         b = self._bind(kept)
         # I8 (revised after M365 rendered one answer as two nodes): the reply is every new reply node after THIS
         # turn's own message; bound when anchored, nothing new before the anchor, no second new user message
-        bound = b["fresh"] >= 1 and b["before_anchor"] == 0 and b["anchored"] and b.get("users_new", 1) <= 1
-        if b["copies"]:
-            self.notes.append(f"{b['copies']} earlier reply node(s) re-rendered as identical copies")
-        if b["virtualised"]:
-            self.notes.append(f"{b['virtualised']} old reply node(s) left the page (virtualised)")
-        if not b["anchored"]:
-            self.notes.append("this turn's user message was not found; the reply cannot be anchored (I11)")
-        if b["before_anchor"]:
-            self.notes.append(f"{b['before_anchor']} unexplained new node(s) before this turn's message (I11)")
-        if b["fresh"] == 0:
-            self.notes.append("no new reply after this turn's message (I8)")
-        elif b["fresh"] > 1:
-            self.notes.append(f"the answer came as {b['fresh']} reply blocks; joined in page order")
-        if b.get("users_new", 1) > 1:
-            self.notes.append(f"{b['users_new']} new user messages appeared; the reply cannot be bound (I11)")
+        bound, bind_notes = bind_verdict(b)
+        self.notes += bind_notes
         if not busy_seen:
             self.notes.append("the busy marker was never seen")
         new_nodes = self.page.locator(f"{self.sel['reply']}[data-copuppet-fresh]")
-        texts, code = [], []
+        parts, code = [], []
         for i in range(new_nodes.count()):                # every block of this turn's answer, in page order
             node = new_nodes.nth(i)
             part = ZERO_WIDTH.sub("", node.inner_text()).strip()
-            if part and part not in texts:                # an exact duplicate block is shown once
-                texts.append(part)
+            if part and part not in parts:                # code of an exact duplicate block is read once
                 code += self._stable_code_blocks(node, part)
-        text = "\n\n".join(texts)
+            parts.append(part)
+        text = join_blocks(parts)                          # I8: page order, empty dropped, duplicates once
         if not complete:
             self.notes.append(f"stopped waiting after {timeout:g}s; the reply may be partial")
         self.log(("reply complete" if complete else "reply incomplete") + ("" if bound else ", UNBOUND") +

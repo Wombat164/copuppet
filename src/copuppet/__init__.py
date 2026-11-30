@@ -9,4 +9,4 @@ def __getattr__(name):                                  # lazy: importing copupp
     raise AttributeError(name)
 
 
-__all__ = ["Copilot", "Chat", "Answer", "DriveResult", "CopilotError", "ask", "__version__"]
+__all__ = ["Answer", "Chat", "Copilot", "CopilotError", "DriveResult", "__version__", "ask"]

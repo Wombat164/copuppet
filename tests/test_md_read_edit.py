@@ -2,6 +2,7 @@
 import re
 
 import pytest
+from test_driver import planner
 
 from copuppet import edits
 from copuppet.actions import CATALOG, run
@@ -12,8 +13,6 @@ from copuppet.ledger import Ledger
 from copuppet.policy import Policy, PolicyError
 from copuppet.protocol import Action
 from copuppet.session import Limits, Session, SessionStop
-
-from test_driver import planner
 
 
 def acker(seen):

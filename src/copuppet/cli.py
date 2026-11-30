@@ -18,7 +18,6 @@ from .backend import BackendError
 from .backends import make
 from .skin import SkinError, load
 
-
 PM = "python -m copuppet"
 EXAMPLES = {
     "check": [f"{PM} check", f"{PM} check --skin C:\\path\\to\\skin"],
@@ -196,6 +195,7 @@ def ask(skin, a) -> int:
     """One question on the safe path (#26): ledger, redaction, binding; an unusable reply exits 2 with the reason
     and prints no text (P6); --file sends files first (#42)."""
     import json
+
     from .runner import RunConfig, Runner
     try:
         files = [read_text_file(f) for f in a.file]

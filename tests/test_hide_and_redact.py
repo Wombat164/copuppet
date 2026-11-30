@@ -1,12 +1,11 @@
 """#45 and #31: copuppet's own folder is hidden from Copilot; the session brief (and goal) is redacted."""
 import pytest
+from test_md_read_edit import acker
 
 from copuppet.fake import FakeBackend
 from copuppet.ledger import Ledger
 from copuppet.policy import Policy, PolicyError
 from copuppet.session import Limits, Session
-
-from test_md_read_edit import acker
 
 
 def test_dot_copuppet_is_denied_and_unlisted(tmp_path):

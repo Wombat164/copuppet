@@ -144,3 +144,43 @@ def classify_notices(notices: list, seen: set, ignore=(), extra=None) -> tuple[l
             notes.append(f"page notice ({n.get('role')}{', testid ' + n['testid'] if n.get('testid') else ''}): "
                          f"{text[:120]}")
     return markers, notes
+
+
+# ---------- reply binding decisions (I8, I10, I11), pure so they are tested without a browser ----------
+def bind_verdict(b: dict) -> tuple[bool, list[str]]:
+    """From the page's binding counts (EdgeBackend._bind): bound or not, and the notes that explain it.
+    I8: the reply is every new reply node after this turn's own user message. I11: bound only when that message is
+    found, nothing new sits before it, and no second new user message appeared."""
+    users_new = b.get("users_new", 1)
+    bound = b["fresh"] >= 1 and b["before_anchor"] == 0 and b["anchored"] and users_new <= 1
+    notes = []
+    if b.get("copies"):
+        notes.append(f"{b['copies']} earlier reply node(s) re-rendered as identical copies")
+    if b.get("virtualised"):
+        notes.append(f"{b['virtualised']} old reply node(s) left the page (virtualised)")
+    if not b["anchored"]:
+        notes.append("this turn's user message was not found; the reply cannot be anchored (I11)")
+    if b["before_anchor"]:
+        notes.append(f"{b['before_anchor']} unexplained new node(s) before this turn's message (I11)")
+    if b["fresh"] == 0:
+        notes.append("no new reply after this turn's message (I8)")
+    elif b["fresh"] > 1:
+        notes.append(f"the answer came as {b['fresh']} reply blocks; joined in page order")
+    if users_new > 1:
+        notes.append(f"{users_new} new user messages appeared; the reply cannot be bound (I11)")
+    return bound, notes
+
+
+def join_blocks(parts: list[str]) -> str:
+    """I8: the answer's blocks in page order; empty blocks dropped, an exact duplicate block shown once."""
+    texts: list[str] = []
+    for part in parts:
+        if part and part not in texts:
+            texts.append(part)
+    return "\n\n".join(texts)
+
+
+def may_resubmit(attempt: int, new_user_messages: int | None, new_replies: int) -> bool:
+    """I10: resubmit once, only with proof that nothing was sent: no new user message (None means user messages
+    cannot be seen, which is no proof) and no new reply."""
+    return attempt == 1 and new_user_messages == 0 and new_replies == 0

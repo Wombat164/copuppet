@@ -1,12 +1,11 @@
 """#26 ask on the safe path (ledger, redaction, P6); #25 the Python facade."""
 import pytest
+from test_md_read_edit import acker
 
 import copuppet
 from copuppet import runner as runner_mod
 from copuppet.backend import Reply
 from copuppet.fake import FakeBackend
-
-from test_md_read_edit import acker
 
 
 @pytest.fixture

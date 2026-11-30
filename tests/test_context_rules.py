@@ -1,5 +1,7 @@
 """Context management rules (docs/model.md, Context management; docs/model-rules.yaml) on the fake backend."""
 import pytest
+from test_driver import planner
+from test_protocol_and_session import copilot
 
 from copuppet.backend import BackendError, Reply
 from copuppet.driver import Driver
@@ -7,8 +9,6 @@ from copuppet.fake import FakeBackend
 from copuppet.ledger import Ledger
 from copuppet.policy import Policy
 from copuppet.session import Limits, Session
-from test_driver import planner
-from test_protocol_and_session import copilot
 
 
 def _session(tmp_path, **limits):

@@ -18,22 +18,16 @@ rules:
     statement: Execute only when the reply is complete, bound, the nonce matches and there is exactly one code block.
   - id: I2
     kind: invariant
-    status: partial
+    status: enforced
     statement: At most once per step, keyed on intent.
-    gap: Tested at ledger level only; no driver test that a repeated step_id is skipped.
-    issue: 69
   - id: I3
     kind: invariant
-    status: partial
+    status: enforced
     statement: The prompt is logged before it is sent.
-    gap: The test checks ledger order, not that logging precedes the send.
-    issue: 69
   - id: I4
     kind: invariant
-    status: partial
+    status: enforced
     statement: No canary token from an earlier chat, and no asked one, appears in a later prompt.
-    gap: Only the asked-token half is tested; no test that an earlier chat's canary never reaches a later chat.
-    issue: 69
   - id: I5
     kind: invariant
     status: enforced
@@ -44,38 +38,34 @@ rules:
     statement: Paths stay inside the root.
   - id: I7
     kind: invariant
-    status: partial
+    status: enforced
     statement: Temporary and signed in before each send.
-    gap: The signed-in precondition is untested.
-    issue: 69
   - id: I8
     kind: invariant
-    status: planned
+    status: partial
     statement: The reply is every new reply node after this turn's own user message, joined in page order.
-    issue: 69
+    gap: The decisions (bind_verdict, join_blocks) are tested; the page script that counts the nodes is verified live only (Microsoft 365, 2026-11-29), not in CI.
+    issue: 76
   - id: I9
     kind: invariant
     status: enforced
     statement: The model label is non-empty and unchanged.
   - id: I10
     kind: invariant
-    status: planned
+    status: partial
     statement: Resubmit only with proof of no new user message.
-    issue: 69
+    gap: The decision (may_resubmit) is tested; the counting on the page is verified live only.
+    issue: 76
   - id: I11
     kind: invariant
     status: partial
     statement: A reply is bound only as defined in Reply binding.
-    gap: Only the rejection of bound=False is tested, not the binding rule itself.
-    issue: 69
+    gap: The decision (bind_verdict) is tested; the page script that counts the nodes is verified live only.
+    issue: 76
   - id: I12
     kind: invariant
-    status: partial
+    status: enforced
     statement: A challenge marker stops the run; no display fallback, no retry.
-    gap: No test that nothing is resent and the display never switches after the marker.
-    issue: 69
-
-  # ---------------- context management (docs/model.md, Context management) ----------------
   - id: CM-1
     kind: rule
     status: enforced
