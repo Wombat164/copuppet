@@ -120,13 +120,20 @@ PRELUDE = ("import json as _j, sys as _s\n"
            "del _j, _s\n")
 
 
-def run_python(code: str, inputs: dict, *, timeout: float = TIMEOUT_S) -> dict:
-    """Run a script that passed check_python. Returns {"ok", "output", "reason"}. The prelude (not gated, not
-    reachable by the script: its names start with '_') puts the inputs in INPUTS."""
+def run_python(code: str, inputs: dict, *, timeout: float = TIMEOUT_S, collect_files: bool = False) -> dict:
+    """Run a script that passed check_python. Returns {"ok", "output", "reason", "files"}. The prelude (not gated,
+    not reachable by the script: its names start with '_') puts the inputs in INPUTS. With collect_files (CM-47),
+    an epilogue prints the script's FILES after a random marker the script cannot read (it has no access to its
+    own source), so printed text can never pose as file contents."""
+    import secrets
+    tag = secrets.token_hex(8)
+    epilogue = ("\nimport json as _j3\n"
+                f"print('\\n<<<COPUPPET FILES {tag}>>>')\n"
+                "print(_j3.dumps(globals().get('FILES')))\n") if collect_files else ""
     with tempfile.TemporaryDirectory(prefix="copuppet-code-") as tmp:
         script = os.path.join(tmp, "action.py")
         with open(script, "w", encoding="utf-8") as f:
-            f.write(PRELUDE + code + "\n")
+            f.write(PRELUDE + code + "\n" + epilogue)
         env = {"SYSTEMROOT": os.environ.get("SYSTEMROOT", "")} if os.name == "nt" else {}
         flags = 0x00000004 if os.name == "nt" else 0                       # CREATE_SUSPENDED until in the job
         try:
@@ -146,13 +153,23 @@ def run_python(code: str, inputs: dict, *, timeout: float = TIMEOUT_S) -> dict:
             if job:
                 _close(job)
         text = out.decode("utf-8", "replace")
+        files = None
+        if collect_files and proc.returncode == 0:
+            marker = f"<<<COPUPPET FILES {tag}>>>"
+            if marker in text:
+                text, _, rest = text.rpartition(marker)
+                text = text.rstrip("\r\n")
+                try:
+                    files = json.loads(rest.strip() or "null")
+                except ValueError:
+                    files = None
         if proc.returncode != 0:
             last = err.decode("utf-8", "replace").strip().splitlines()[-1:] or ["no error text"]
             return {"ok": False, "output": text[:OUTPUT_CHARS],
                     "reason": f"the script failed (exit {proc.returncode}): {last[0][:300]}"}
         if len(text) > OUTPUT_CHARS:
             text = text[:OUTPUT_CHARS] + f"\n[... output clipped at {OUTPUT_CHARS} characters]"
-        return {"ok": True, "output": text, "reason": ""}
+        return {"ok": True, "output": text, "reason": "", "files": files}
 
 
 def _posix_limits():                                 # pragma: no cover - POSIX only

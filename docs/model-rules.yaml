@@ -298,9 +298,10 @@ rules:
     issue: 97
   - id: CM-47
     kind: rule
-    status: planned
+    status: enforced
     statement: Writes from code actions come back as data from Python (a map of file path to new text) and go through the edit path - resolve_edit, the never-list, .md/.txt only, a rendered diff, the person's approval, a hash check and one backup per file; no script touches the disk.
-    issue: 96
+    binds:
+      - copuppet.edits:MAX_FILES = 20
   - id: CM-48
     kind: rule
     status: enforced

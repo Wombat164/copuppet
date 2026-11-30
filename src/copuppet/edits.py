@@ -129,3 +129,91 @@ def replace_in_file(policy, rel: str, search: str, replace: str, confirm) -> dic
         raise
     return {"ok": True, "observation": f"edited {name} (sha256 {sha(before)} -> {sha(after)}; backup kept: "
                                        f"{backup.parent.name}/{backup.name})"}
+
+
+MAX_FILES = 20                     # CM-47: files one code action may return
+
+
+def _write(target: Path, text: str) -> None:
+    """RD-1 (I6): a fresh temporary file with a random name, created exclusively, next to the target."""
+    fd, tmp = tempfile.mkstemp(prefix="." + target.name + ".", suffix=".copuppet-tmp", dir=target.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
+            fh.write(text)
+        os.replace(tmp, target)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
+def apply_files(policy, files, confirm) -> dict:
+    """CM-47 (#96): file contents a code action returned as data. Every path goes through resolve_edit (work
+    folder, .md/.txt, no dot paths, not the AGENTS.md copuppet reads); the person sees the counts and every
+    rendered diff in ONE approval; nothing is written unless all files are valid and the person says yes; each
+    original is checked unchanged since it was read, backed up, and replaced atomically. No script touches disk."""
+    policy.allow_effect("edit-text")
+    if not isinstance(files, dict) or not files:
+        return {"ok": False, "observation": "FILES must be a non-empty dict of path -> new text; nothing was written"}
+    if len(files) > MAX_FILES:
+        return {"ok": False, "observation": f"at most {MAX_FILES} files per script; nothing was written"}
+    plan, problems = [], []
+    for rel, text in files.items():
+        if not isinstance(rel, str) or not isinstance(text, str):
+            problems.append(f"{rel!r}: path and text must be strings")
+            continue
+        if len(text) > MAX_EDIT_CHARS:
+            problems.append(f"{rel}: longer than {MAX_EDIT_CHARS} characters")
+            continue
+        try:
+            target = policy.resolve_edit(rel)
+        except PermissionError as e:
+            problems.append(f"{rel}: {e}")
+            continue
+        raw = target.read_bytes() if target.exists() else None
+        if raw is not None:
+            if not target.is_file() or target.is_symlink() or os.stat(target).st_nlink > 1:
+                problems.append(f"{rel}: not a plain file copuppet may edit")
+                continue
+            try:
+                before = raw.decode("utf-8")
+            except UnicodeDecodeError:
+                problems.append(f"{rel}: not UTF-8 text")
+                continue
+        else:
+            before = ""
+        if raw is not None and before == text:
+            continue                                            # unchanged: not shown, not written
+        plan.append((rel, target, raw, before, text))
+    if problems:
+        return {"ok": False, "observation": "nothing was written:\n- " + "\n- ".join(problems[:10])}
+    if not plan:
+        return {"ok": True, "observation": "the script changed no file"}
+    names = {target: target.relative_to(policy.root).as_posix() for _, target, _, _, _ in plan}
+    created = sum(1 for p_ in plan if p_[2] is None)
+    msg = [f"A Python script from Copilot asks to change {len(plan)} file(s): {created} new, "
+           f"{len(plan) - created} edited."]
+    for rel, target, raw, before, text in plan:
+        msg.append(_warning(target) + ("CREATE " if raw is None else "EDIT ") + names[target]
+                   + f" (sha256 {sha(before)} -> {sha(text)}):\n" + render_diff(names[target], before, text))
+    if not confirm("\n\n".join(msg)):
+        return {"ok": False, "observation": "the person declined these changes; nothing was written"}
+    done = []
+    for rel, target, raw, before, text in plan:                 # re-check everything before writing anything
+        now = target.read_bytes() if target.exists() else None
+        if now != raw:
+            return {"ok": False, "observation": f"{rel} changed while the person was deciding; nothing was "
+                                                "written; read it again and retry"}
+    for rel, target, raw, before, text in plan:
+        if raw is None:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with target.open("x", encoding="utf-8", newline="") as fh:     # never overwrite, even if created meanwhile
+                fh.write(text)
+            done.append(f"created {names[target]}")
+        else:
+            backup = _backup(policy, target)
+            _write(target, text)
+            done.append(f"edited {names[target]} (backup {backup.parent.name}/{backup.name})")
+    return {"ok": True, "observation": "; ".join(done)}
