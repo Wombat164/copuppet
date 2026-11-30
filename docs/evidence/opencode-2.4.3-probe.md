@@ -1,0 +1,23 @@
+# opencode 2.4.3 against a stub provider (2026-11-30, #74)
+
+Apparatus: `tools/opencode_probe.py`, a stub OpenAI-compatible server on 127.0.0.1 that logs every request and
+answers with short fixed text (no Copilot). Client: `opencode-cli.exe run --standalone --archived` (opencode
+v2.4.3, Windows), provider `@ai-sdk/openai-compatible`, model limit `context` set per experiment, `output` 4000.
+Each experiment used a fresh session id.
+
+| # | Setup | Observed |
+|---|---|---|
+| E1 | one message, defaults | two requests: a **title request** (own system prompt "You name conversations...", 1.9k characters, no tools, no max_tokens) and the turn (**33k-character system prompt**, 12 tools, max_tokens 4000, stream with include_usage). Headers carry `x-session-id` and `x-opencode-session` (same value) and `User-Agent: opencode/latest/2.4.3/cli`. |
+| E1b | same, system prompt sources logged | the turn's system prompt holds opencode's own prompt, **the person's global instruction files** ("Instructions from: ..."), **a list of the person's skills** (also read from `~/.claude/skills`) and an environment block with local paths. |
+| E2 | usage reported as 90,000 against context 100,000 | before turn 2 opencode sends a **compaction request** (one more user message: "You MUST summarize the conversation above into a structured summary...", with a fixed template: Objective, Requirements, Decisions, Work State with Completed/Active/Blocked, Next Move, Relevant Files, Important Context). A reply without the template gets one re-ask ("did not fill in the required summary template"), then the turn fails: "Compaction summary did not match the required template". |
+| E2c | compaction answered with the template | accepted; the next request is a **rewritten transcript**: system plus one user message starting `<conversation-checkpoint>` (33.9k characters). A later compaction sends a second prompt: "Update the existing checkpoint ... into one consolidated summary". The session id is the same throughout, title request included. |
+| E3 | the stub answers 400 `context_length_exceeded` above 40,000 characters | opencode **compacts (summary request without tools) and retries once** with the checkpoint transcript; when that is still too long the error goes to the person; no loop. |
+| E4 | usage reported as zero; a 108k-character file attached; context 30,000 | opencode **compacts from its own estimate** before the file is ever sent in full (the summary transcript held 38k characters); then the checkpoint transcript, then the follow-up. |
+| E5 | model `tool_call: false` | no effect: 12 tools still offered. |
+| E6 | top-level `tools` map, the 12 core tools false | system prompt falls to 9.9k (the skill list goes with the skill tool), but 15 other built-in tools appear (automation, image and video generation, opencode session and worktree tools). |
+| E7 | top-level `tools: {"*": false}` | **no tools**; system prompt 9.7k (opencode's prompt, the global instruction files, the environment block). |
+| E8 | an agent `copuppet` (mode primary, model bound, `tools: {"*": false}`), run with `--agent copuppet` | no tools, 9.7k system prompt; other agents and providers keep their tools. |
+
+What this settles in the model (docs/model-rules.yaml): H-4 to H-7 verified; CM-20 to CM-22 refined; new rules
+CM-24 (compaction template), CM-25 (title requests), CM-26 (the client's system prompt is egress), CM-27 (the rung 1
+agent).

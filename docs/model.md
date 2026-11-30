@@ -527,6 +527,23 @@ prefix no longer matches, copuppet starts a fresh chat from the compacted transc
 - **CM-23** (open, #65) Memory checks in provider mode: hidden check turns the client never sees (counted against
   pacing), budgets only, or hidden checks only past half the budget.
 
+**Verified against opencode 2.4.3 (stub provider, 2026-11-30, docs/evidence/opencode-2.4.3-probe.md).** One
+session sends a title request (own system prompt, no tools) and then turns with a 33k-character system prompt that
+carries the person's global instruction files, a skill list and local paths, and 12 tools. Compaction comes from the
+reported usage or opencode's own estimate; it is one more user message with a fixed template, re-asked once and
+then failed when the template is missing; afterwards the transcript restarts as a `<conversation-checkpoint>`
+message. `context_length_exceeded` makes it compact and retry once. `x-session-id` is the same for every request
+of a session, title included, so it groups but does not identify a conversation. `tool_call: false` does not
+remove tools; `tools: {"*": false}` on a dedicated agent does.
+- **CM-24** (planned, #65) Compaction requests pass through; the reply is checked for every template heading and
+  re-asked once in the same chat, else a clear error.
+- **CM-25** (planned, #65) Title requests are answered locally from the first words of the first message: no
+  Copilot turn, and the first message is not sent twice.
+- **CM-26** (open, #65) The client's system prompt is egress with every fresh chat: show its sources and size at
+  the first request and require a one-time acknowledgement, show and continue, or refuse instruction files unless
+  allowed by name.
+- **CM-27** (planned, #65) Rung 1 config: an agent `copuppet` (primary, model bound, `tools: {"*": false}`).
+
 **Hypotheses (the model's own tests).** H-1 to H-3 (rot curve, #8), H-4 to H-7 (opencode stub probe, #74) and H-8
 (calibration, verified 2026-11-29) are in the register with their experiments; a hypothesis changes status only with
 dated evidence.
