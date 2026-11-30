@@ -2,6 +2,11 @@
 
 ## Unreleased (0.1.6)
 
+- Code actions, Python: `drive --code python` lets Copilot run one short script instead of many steps. The script
+  only computes: copuppet reads the files Copilot names (through the usual checks, secrets redacted) and hands
+  them over; the script cannot open files, run commands or reach the network, and runs in its own contained
+  process with time, memory and output limits. Refused scripts say why; two refusals switch it off for the run
+  (#95).
 - `copuppet serve --allow-tool NAME` (repeatable; `read-only` for read, glob, grep, list): Copilot can ask opencode
   to run those tools, and only those. Calls are checked strictly (this turn's code, a named tool, valid
   arguments); one retry, then a clear error; tool results go back to Copilot as data. `--print-config` with the

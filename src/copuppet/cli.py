@@ -103,6 +103,9 @@ def main(argv=None) -> int:
             d.add_argument("--root", help="work folder for copilot_drive (without it, drive is unavailable)")
         d.add_argument("--allow-kept-chats", action="store_true",
                        help="accept a Copilot without temporary chats (chats stay in your history)")
+        d.add_argument("--code", action="append", choices=("python",), default=[],
+                       help="let Copilot run short Python scripts that only compute over files it names (no file, "
+                            "command or network access)")
         d.add_argument("--allow-edits", action="store_true",
                        help="let Copilot create or change .md/.txt files in ROOT, each change approved by you")
         d.add_argument("--allow-writes", action="store_true",
@@ -391,7 +394,7 @@ def drive_or_serve(a) -> int:
         print("copuppet: --person relay is for development runs with --backend relay only", file=sys.stderr)
         return 2
     cfg = RunConfig(skin=a.skin, backend=a.backend, display=a.display, verbose=a.verbose, root=a.root,
-                    allow_writes=a.allow_writes, allow_edits=a.allow_edits, keep_text=a.keep_text,
+                    allow_writes=a.allow_writes, allow_edits=a.allow_edits, code=tuple(a.code), keep_text=a.keep_text,
                     allow_kept_chats=a.allow_kept_chats,
                     max_steps=getattr(a, "max_steps", 25), max_chat_turns=a.max_chat_turns)
     if a.cmd == "mcp":

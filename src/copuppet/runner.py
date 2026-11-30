@@ -28,6 +28,7 @@ class RunConfig:
     verbose: bool = False
     root: str | None = None              # work folder for driver mode; None means drive is unavailable
     allow_writes: bool = False
+    code: tuple = ()                     # code action languages for drives (#95: python)
     allow_edits: bool = False            # create and edit .md/.txt in the work folder, each change approved (#43)
     keep_text: bool = False              # ledger keeps prompt/reply text (off: hashes and sizes only)
     max_steps: int = 25
@@ -185,7 +186,7 @@ class Runner:
                     personal=self.personal)
         return Driver(s, policy, goal=goal, max_steps=self.cfg.max_steps, max_seconds=self.cfg.max_seconds,
                       confirm=confirm, ask=ask, show=show, resume=bool(resume), progress=progress,
-                      cancelled=cancelled, person=person_ask)
+                      cancelled=cancelled, person=person_ask, code=self.cfg.code)
 
     def close(self) -> None:
         if self._backend is not None:

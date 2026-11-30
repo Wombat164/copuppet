@@ -337,6 +337,13 @@ oracle (CA-13).
 - **CM-48** Every script is recorded before it runs (language, hash, gate verdict, class); I2 holds (a recorded
   script never runs again); the duplicate guard keys on the script hash.
 
+**Built: Python (#95).** `copuppet/codegate.py`; `drive --code python` offers `run_python(code, inputs)`. The gate
+refuses the red team's and the prior art's escapes (a 40-case corpus in tests/test_code_python.py); inputs are read
+through `Policy` (denied files refused, secrets redacted) and passed as `INPUTS`; the process is started suspended,
+put in a job object (kill on close, one process, 512 MB, 30 s CPU) and resumed, with an empty environment, a temp
+folder as cwd, a 30 s wall clock and 20,000 characters of output; the same script never runs twice in a run; two
+refused scripts switch code actions off for the run. CM-44 and CM-48 enforced.
+
 **Build order.** Python pure function (CM-44, #95), Python writes (CM-47, #96), PowerShell with approval (CM-45,
 CM-46, #97).
 
