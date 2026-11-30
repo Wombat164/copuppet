@@ -2,6 +2,9 @@
 
 ## Unreleased (0.1.6)
 
+- Project rules: a drive sends the work folder's own `AGENTS.md` to Copilot as project preferences once you
+  approve it in the terminal (the full text is shown, hidden characters made visible). Approval holds until the
+  file changes; over MCP it is never sent. Copilot cannot edit that file (#49).
 - A long plan no longer stops a drive when it moves to a fresh chat: the notes Copilot wrote (plan and recent
   steps) shrink to fit the opening, oldest steps first, and every plan step stays (#87).
 - `copilot_drive` over MCP reports progress after every step (step, action, outcome, Copilot's reason) and honours

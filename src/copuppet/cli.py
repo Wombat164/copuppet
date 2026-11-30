@@ -428,7 +428,8 @@ def drive_or_serve(a) -> int:
             confirm, ask = person(relay)
     res = None
     try:
-        res = runner.driver(a.goal, confirm=confirm, ask=ask, show=show, resume=a.resume).run()
+        res = runner.driver(a.goal, confirm=confirm, ask=ask, show=show, resume=a.resume,
+                            project_ask=confirm if interactive else None).run()
     except (BackendError, PermissionError) as e:
         print(f"copuppet: {e}", file=sys.stderr)
         return 2
