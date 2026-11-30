@@ -315,6 +315,46 @@ the session brief was sent unredacted. Both are fixed regardless of the decision
     stops when unsure; no click actions in a generated skin) plus public seed hints for consumer Copilot, never
     trusted without the probe and the person's confirmation. C4 is amended only to allow published hints.
 
+## Provider mode (draft, 2026-11-30): copuppet as an OpenAI-compatible endpoint for opencode
+Goal: opencode (and other OpenAI-compatible clients) uses Copilot through copuppet as its model. This reverses the
+driver-mode split: **the client executes tools** (shell, edits) under its own permissions; copuppet's job is to be
+a trustworthy local endpoint whose model is Copilot through its UI (C3), within C1, C2 and C5.
+
+**Prior art** (GitHub pass and READMEs, 2026-11-30):
+
+| Project | What it does | Learned |
+|---|---|---|
+| sums001/Windows-Copilot-API (Python, MIT) | copilot.com as a local OpenAI server; Playwright only for sign-in, then copilot.com's internal SignalR protocol | API shape (`/v1`, `conversation_id` threads, a session pool, rate limits); its transport is ruled out by C3 |
+| ericc-ch/copilot-api (TS, MIT) | GitHub Copilot as OpenAI and Anthropic API | server shape, streaming; warns that automated use can trigger abuse detection; rate limit and wait options |
+| Oct4Pie/toolbridge (TS, MIT) | tool calling for models without it, by prompt (XML), with a tolerant parser | re-inject the tool definitions in long conversations; parse streamed fragments; pass-through switch |
+| BinaryBeastMaster/chat-relay (AGPL) | Cline/RooCode to web chat UIs via an OpenAI server and a browser extension over WebSocket | the relay split (server, browser side); ideas only (license) |
+| syntaxsurge/chatgpt_web_automator (MIT) | one browser for many clients behind a lock; no streaming | the queue; a counter-example for internal endpoints |
+| opencode docs and the owner's config | custom provider: `npm: @ai-sdk/openai-compatible`, `options.baseURL: http://127.0.0.1:PORT/v1`; per-model capabilities, tools can be off | a tools-off model is a safe first rung; streaming is expected (`chunkTimeout`) |
+
+**Design draft.**
+- `copuppet serve`: `POST /v1/chat/completions` (streaming and non-streaming), `GET /v1/models`; standard-library
+  HTTP server, one worker owning the browser (calls queue), started by the person, never a service (C2).
+- **Local trust**: bind 127.0.0.1 only; a random bearer token created on first run in `~/.copuppet` and required
+  on every request; requests with a browser `Origin` or a non-local `Host` are refused (DNS rebinding, a web page
+  calling the port); the printed opencode snippet reads the token from an environment variable.
+- **Stateless to stateful**: a conversation is keyed by the hash of its system prompt and first user message; a
+  request whose messages extend the stored transcript sends only the new tail into the same session; anything else
+  starts a fresh session with the history fed as data (Session.feed).
+- **Two rungs for tools**: (1) tools off: Copilot answers as text, opencode only chats and plans; (2) tools
+  emulated: the request's tool schemas become a strict contract (nonce, exactly one JSON block, known names and
+  arguments, parsed by the protocol gate), returned as OpenAI `tool_calls`; `tool` results go back as fenced DATA;
+  tool definitions are re-sent after every chat switch (toolbridge's lesson).
+- **Honest replies**: an unusable reply (incomplete, unbound) returns an HTTP error with the reason, never partial
+  text (P6); a challenge or throttle notice returns 429 and stops (I12); streaming emits the complete, bound reply
+  as chunks only after it is complete.
+- **Size**: opencode's system prompt and tool schemas are large; the first chat gets them in parts within
+  `max_prompt_chars`; a request that cannot fit is refused with the reason.
+- **Pacing**: human-scale gaps between turns and a per-minute cap, because an agent loop sends many turns.
+
+**Open decisions** (for the red team and the decide loop): the tools rung to ship first; whether serve may run with
+writes or shell tools at all on a managed PC; token storage and rotation; conversation keying; pacing caps; where
+provider mode sits relative to C3 and the coding profile; packaging (part of copuppet, or an extra).
+
 ## Invariants (each a test on the fake backend)
 I1 execute only when complete, bound, nonce match, exactly one code block. I2 at most once per step, keyed on intent.
 I3 prompt logged before send. I4 no canary token from an earlier chat or an asked one in a later prompt. I5 brief
