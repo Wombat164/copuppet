@@ -532,6 +532,20 @@ found ten and twelve issues; each fixed one has a test that fails without the fi
 Open from the review (tracked as issues): resume and personal-rules findings on the unmerged branches, a brief
 budget for Copilot-written notes (I5), and the ledger chain being unkeyed (tamper-evident against accidents only).
 
+**Prior art 2026-11-30 for 0.1.6 (planned rules; sources in the private red team record).**
+- **CM-39** (planned, #87) Brief budget per part, so Copilot-written notes never push the brief past I5.
+- **CM-40** (planned, #48) Memory is written only by the person: Copilot's proposals are held, capped, linted and
+  confirmed. Why: indirect prompt injection has written persistent memory in a shipping assistant (ChatGPT, 2024),
+  and memory outlives the chat that wrote it.
+- **CM-41** (planned, #49) Project instruction files trusted by path-and-content hash, as direnv does; any edit
+  re-asks; headless means untrusted (VS Code's restricted mode is the same default).
+- **CM-42** (planned, #66) Strict text tool calls: one block per call, schema-checked, one repair, own call ids
+  (the Hermes `<tool_call>` format and LiteLLM's prompt-injected functions are the prior art; both report parse
+  failures as the main cost).
+- **CM-43** (planned, #6) Fixtures redacted at record time, strict replay, explicit re-record (VCR.py's model).
+- **H-9** (open, #79) Whether visible probes change Copilot's work turns; literal canaries overstating retention is
+  H-1 (RULER and NoLiMa show literal needles overstate long-context ability).
+
 **Observations and files.**
 - **CM-15** (enforced) Redact before sizing or clipping, so a clip cannot split a secret.
 - **CM-16** (enforced) An oversized observation keeps head and tail (Codex truncates the middle; SWE-agent

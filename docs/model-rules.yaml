@@ -230,6 +230,31 @@ rules:
     kind: rule
     status: enforced
     statement: Every change to a file keeps its own backup of the file as it was just before, created exclusively and never overwritten, so the first backup of a run holds the original; an edit never writes through a link (a random exclusive temp file, and no edit of a file with another hard link or a symlink).
+  - id: CM-39
+    kind: rule
+    status: planned
+    statement: The hand-over brief has a budget per part - protocol fixed, personal rules and memory at most their CM-29 share, Copilot-written notes (plan and step history) the rest; notes shrink to fit, oldest history first, the plan whole; Copilot-written text never stops a run through I5.
+    issue: 87
+  - id: CM-40
+    kind: rule
+    status: planned
+    statement: Memory is written only by the person - Copilot's remember is a proposal, held to the end of the run, at most three, linted (no URLs, no always/never/ignore imperatives, no marker or token shapes, no action JSON, clean under redaction), shown with the files read in that run and the step that proposed it, default answer No; nothing read in a run can write memory directly.
+    issue: 48
+  - id: CM-41
+    kind: rule
+    status: planned
+    statement: A project instruction file is trusted by the hash of its absolute path and content (direnv's allow model); any change makes it untrusted until the person approves it again; without a person to ask (MCP, no terminal) it is untrusted; trusted text goes in only as fenced preferences and can never add actions, widen effects or relax a guard.
+    issue: 49
+  - id: CM-42
+    kind: rule
+    status: planned
+    statement: Text tool calls in provider mode (rung 2) are parsed strictly - one fenced block per call, arguments validated against the tool's schema, a partial or invalid call never executed, at most one repair prompt quoting the error; copuppet assigns the call ids, returns parallel results keyed by id in order, and when streaming emits a call only after its block closed.
+    issue: 66
+  - id: CM-43
+    kind: rule
+    status: planned
+    statement: Replay fixtures are redacted when recorded (a test asserts no token, cookie, e-mail or key shape survives), replay is strict (an unmatched step fails), re-recording is an explicit mode, and a drift check diffs parsed output against the golden file.
+    issue: 6
 
   # ---------------- hypotheses: tests of the model itself ----------------
   - id: H-1
@@ -285,3 +310,9 @@ rules:
     evidence:
       date: 2026-11-29
       result: Calibration method 2, three runs - prompts up to 127,960 characters accepted; recall at least 377,998 characters over 21 turns.
+  - id: H-9
+    kind: hypothesis
+    status: open
+    statement: Visible memory probes change the conversation - a chat that carries canary plants and checks answers work turns measurably differently (format adherence, length) from the same chat without them.
+    experiment: A/B on one recorded work session replayed twice against Copilot, with and without canaries; compare strict-format pass rate and reply length per turn; three runs each.
+    issue: 79
