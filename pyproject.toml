@@ -25,3 +25,6 @@ packages = ["src/copuppet"]
 
 [tool.ruff]
 line-length = 120
+
+[tool.pytest.ini_options]
+markers = ["model(*ids): the model rules (docs/model-rules.yaml) this test enforces"]

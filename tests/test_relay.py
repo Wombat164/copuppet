@@ -146,6 +146,7 @@ def test_cli_next_answer_utf8_meta_and_end(tmp_path):
     assert done.returncode == 3 and b"END" in done.stdout
 
 
+@pytest.mark.model("I11")
 def test_unbound_and_marker_answers_reach_the_session(tmp_path):
     # turn 2 (first work turn) comes back unbound twice in a row: P6 rotates once, then stops
     steps = [("finish", {"answer": "x"})] * 4
@@ -153,6 +154,7 @@ def test_unbound_and_marker_answers_reach_the_session(tmp_path):
     assert res.status == "stopped" and "unusable" in res.reason
 
 
+@pytest.mark.model("I12")
 def test_a_challenge_marker_stops_the_run(tmp_path):
     res, _, _ = drive(tmp_path, [("finish", {"answer": "x"})] * 3, meta={2: {"markers": ["challenge_marker"]}})
     assert res.status == "stopped" and "challenge" in res.reason

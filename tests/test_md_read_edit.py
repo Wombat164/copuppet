@@ -31,6 +31,7 @@ def session(tmp_path, seen, **limits):
 
 
 # ---------- #42 feeding files ----------
+@pytest.mark.model("CM-18", "CM-15")
 def test_a_file_is_sent_in_acknowledged_parts_and_redacted(tmp_path):
     seen = []
     s = session(tmp_path, seen, max_prompt_chars=2600)
@@ -48,6 +49,7 @@ def test_a_file_too_large_for_one_chat_is_refused(tmp_path):
         s.feed("big.md", "x\n" * 10_000)
 
 
+@pytest.mark.model("CM-18")
 def test_a_fresh_chat_when_there_is_no_room_and_lost_files_are_reported(tmp_path):
     s = session(tmp_path, [], recall_chars=20_000, max_prompt_chars=8000)
     s.feed("a.md", "a" * 5000 + "\n")

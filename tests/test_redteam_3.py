@@ -43,6 +43,7 @@ def test_paged_private_key_is_redacted(root):
 
 
 # 2 trailing dots and spaces (Win32 strips them)
+@pytest.mark.model("I6")
 @pytest.mark.parametrize("path", ["a.py.", "j.bat.", "l.cmd . ", "m.py./x.md", "con .txt", "CONOUT$"])
 def test_trailing_dot_space_and_device_names(root, path):
     with pytest.raises(PolicyError):
@@ -70,6 +71,7 @@ def test_more_secret_forms_are_redacted(root, text):
 
 
 # 5 redaction before clipping and wrapping: the end marker survives, the prompt stays within the limit
+@pytest.mark.model("CM-15")
 def test_redaction_does_not_break_the_data_block_or_the_limit(root):
     (root / "pw.txt").write_text("\n".join("pwd=123456" for _ in range(449)) + "\ntoken:", encoding="utf-8")
     f = planner([("read_file", {"path": "pw.txt", "max_lines": 500}), ("finish", {"answer": "x"})])

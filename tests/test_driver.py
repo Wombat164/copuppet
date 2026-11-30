@@ -30,12 +30,14 @@ def root(tmp_path):
     ("notes/CON.txt", "path-device"), ("PROGRA~1", "path-shortname"), (".env", "path-denied"),
     ("", "path"),
 ])
+@pytest.mark.model("I6")
 def test_policy_rejects(root, path, rule):
     with pytest.raises(PolicyError) as e:
         Policy(root).resolve(path)
     assert e.value.rule == rule
 
 
+@pytest.mark.model("I6")
 def test_policy_rejects_junctions(root, tmp_path_factory):
     outside = tmp_path_factory.mktemp("outside")
     link = root / "jx"
@@ -117,6 +119,7 @@ def test_reads_and_finishes(root, tmp_path_factory):
     assert kinds.count("intent") == kinds.count("result") == 4 and led.verify()
 
 
+@pytest.mark.model("I6")
 def test_denied_and_escaping_paths_are_refused_as_observations(root, tmp_path_factory):
     res, f, _, _ = drive(root, [("read_file", {"path": ".env"}), ("read_file", {"path": "../x"}),
                                ("finish", {"answer": "none"})], tmp=tmp_path_factory.mktemp("l"))
@@ -131,6 +134,7 @@ def test_list_dir_hides_denied_entries(root, tmp_path_factory):
     assert "notes/" in f.prompts[1] and ".env" not in f.prompts[1]
 
 
+@pytest.mark.model("CM-15")
 def test_secrets_in_files_are_redacted_before_sending(root, tmp_path_factory):
     _, f, led, _ = drive(root, [("read_file", {"path": "keys.txt"}), ("finish", {"answer": "x"})],
                          tmp=tmp_path_factory.mktemp("l"))
@@ -184,6 +188,7 @@ def test_brief_on_rotation_carries_plan_and_history(root, tmp_path_factory):
     assert "Plan you stored earlier" in briefs[-1] and "- look" in briefs[-1] and "set_plan(" in briefs[-1]
 
 
+@pytest.mark.model("CM-16")
 def test_observations_are_clipped_to_the_prompt_limit(root, tmp_path_factory):
     (root / "notes" / "big.md").write_text("\n".join(f"line {i} " + "w" * 60 for i in range(400)), encoding="utf-8")
     f = planner([("read_file", {"path": "notes/big.md", "max_lines": 400}), ("finish", {"answer": "x"})])

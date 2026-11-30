@@ -381,7 +381,175 @@ timeout; conversation keys from the opening alone collide and break on compactio
     **C3 amended**: Copilot is still driven only through its UI; that UI may be exposed as a local API to clients the
     person starts.
 
-## Invariants (each a test on the fake backend)
+## Context management (2026-11-30): prior art and what copuppet builds
+
+How copuppet adds context to calls, tracks context rot, decides when to start a fresh context, and handles tools,
+compared with the harnesses and agents that solved these first. Sources are the projects' own code and docs
+(read 2026-11-30); "not confirmed" marks what the sources did not show.
+
+### 1. Three layers of context, and who controls each
+1. **The client's context** (opencode in provider mode; Python's own state in driver mode and the chat). The client
+   decides what each request contains. opencode re-sends its whole conversation with every request and compacts it
+   itself.
+2. **copuppet's session**: the mapping from the client's conversation onto one Copilot chat, its counted characters
+   and turns, its memory codes, its rotation triggers, its hand-over brief.
+3. **The remote Copilot chat**: everything ever typed into one Copilot conversation stays in it. It cannot be
+   shortened, pruned or summarised in place (gantry learned the same: local compaction shortens future prompts,
+   never the remote conversation). The only compaction copuppet has is a **rotation**: a fresh temporary chat that
+   starts from a hand-over brief.
+
+Consequence for every design rule below: copuppet compacts by rotation, at a point it chooses, and the brief is the
+whole of what survives.
+
+### 2. Prior art, side by side
+
+| | Trigger | Mechanism | Kept verbatim | Re-added after compaction | Tool outputs |
+|---|---|---|---|---|---|
+| **opencode** (`packages/core/src/session/compaction.ts`) | free room below 15% of the model's `limit` (at least 16k tokens); configurable `compaction.buffer`; a background summary starts ~60k tokens early | LLM summary in a fixed template: Objective, Requirements, Decisions, Work State, Next Move, Relevant Files, Important Context; a `compaction` agent model may write it | the recent tail (`compaction.keep.tokens`, docs example 15000) | instructions, AGENTS.md and setup are left out of the summary and sent fresh with the next request | clipped to 2,000 characters (start and end) in the summary transcript; then dropped; a too-long request is retried at 0.85, 0.7, 0.5, 0.35 of its size |
+| **Claude Code** (docs: context window, costs, prompt caching) | near the window limit (`/autocompact` sets it); optional idle compaction | a structured summary replaces the history, sharing the system prompt and tools for the cache | not stated | CLAUDE.md, rules, auto memory, the 5 most recent files (large ones as paths), skills (capped), `compact` hooks | tool definitions persist in the system layer; old tool results are cleared (mechanism not confirmed) |
+| **Codex CLI** (`codex-rs/core/src/compact.rs`) | 90% of the context window (`auto_compact_token_limit`) | "CONTEXT CHECKPOINT COMPACTION. Create a handoff summary for another LLM"; a token-budget mode that starts a fresh window without summarising | real user messages up to 20,000 tokens | the initial context (instructions, environment) rebuilt before the last user message | middle truncation per model policy (one default 10,000 bytes) |
+| **aider** (`aider/history.py`, `base_coder.py`) | done history above `max_chat_history_tokens` = min(max(input/16, 1024), 8192) | background summary by the cheap weak model, falling back to the main model; recursion depth 3 | the newest messages up to about half the budget | the repo map (tree-sitter tags ranked by PageRank toward files in the chat, 1,024 tokens, x8 without files) | edits are plain-text blocks (SEARCH/REPLACE and other formats), not native tool calls |
+| **SWE-agent** (`history_processors.py`, `tools.py`) | every step | no summary: observations older than the last N become "(n lines omitted)"; a polling option protects the prompt cache | the last N observations; tags can keep or drop one | not applicable | clipped at 100,000 characters with "<response clipped>"; the edit tool lints and refuses an edit that adds syntax errors |
+| **OpenHands** (`openhands/memory/condenser/impl`, 0.30.0 and SDK) | more than `max_size` events (100, SDK 240), optionally a token count | LLM summary into one condensation event (tracks user context, state, tests, changes, dependencies, intent), or **observation masking** (older than the last 5 become `<MASKED>`), or head plus recent events | the first 1-2 events and a recent tail | the summary folds in the previous summary | masked or summarised |
+| **gantry** (README) | the conversation length limit of M365 Copilot (undisclosed, dynamic) or a rate limit | rate limit: backoff in place; length limit: summarise progress, switch to a new session and resend | not stated | the summary as hand-over | idempotency: a non-idempotent action identical to the last successful one is skipped after a resend |
+| **toolbridge** (`src/translation/tools/promptUtils.ts`) | 3 messages or 1,000 estimated tokens since the last system message (defaults) | re-insert the tool definitions into the conversation | not applicable | tool definitions | XML tool calls parsed tolerantly, also from streamed fragments |
+
+### 3. What context rot means here
+- **Chroma, Context Rot (July 2025, trychroma.com/research/context-rot)**: 18 models; performance grows unreliable
+  as input grows, well before the context limit, even on simple tasks. Needles less similar to the question degrade
+  faster; distractors hurt, four more than one; a shuffled haystack did better than a coherent one; LongMemEval
+  (about 113k tokens full versus about 300 focused): every model scored higher on the focused form. Advice: filter
+  context, distrust needle-in-a-haystack scores alone, measure on your own task at your real lengths with realistic
+  distractors.
+- **Lost in the Middle (Liu et al., arXiv 2307.03172)**: accuracy is highest when the relevant text is at the start
+  or end of the input and drops in the middle. Chroma saw no notable position effect: the two disagree, so position
+  is a hypothesis to measure (H-3), not a rule.
+- **gantry** (the closest prior art, M365 Copilot through its web UI): the remote limit is undisclosed and changes;
+  its defence is continuous local compaction, conservative thresholds that switch sessions before the limit
+  (compact at 35k estimated tokens, roll over at 55k, budget 80k, at most 80 steps per conversation, at least 20
+  before a rollover, a 240k-character fallback, the last 8 steps kept), limit detection as a fallback, and a
+  checkpoint hand-over (summary, modified files, validation results). Each ended session records turns, estimated
+  tokens, characters and the end reason for calibration. copuppet's numbers sit in the same range: rotation at
+  about 189k characters (about 47k tokens at four characters per token), 26 turns.
+- **toolbridge** re-injects tool instructions when the conversation since the last system message passes 3 messages
+  or 1,000 estimated tokens (characters / 4), unless a recent message already carries the reminder; it never starts
+  a new chat.
+
+What this means for copuppet:
+1. **Our memory codes are the easiest needle there is**: a unique token asked by its exact label, no distractors.
+   Passing them proves the chat still holds text, not that Copilot still reasons well over it (H-1). They stay as a
+   floor; the quality budget (CM-6) comes from a probe that uses paraphrase, distractors and a strict-format turn.
+2. **Rot starts below capacity** (H-2): the capacity budget (`recall_chars * char_safety`) is a ceiling, not a target.
+3. **Less is better**: every observation, file part and brief line costs quality, not just room. Sizing rules
+   (CM-16, I5, CM-9) are quality rules.
+4. **Signals beyond recall**: protocol rejects, repeated actions (loops) and latency rise as a chat degrades; they
+   rotate before a recall check would fail (CM-4, CM-7).
+
+### 4. copuppet today (code, 0.1.4.1)
+- **Units**: characters, measured. Calibration (method 2, three runs): prompts up to 127,960 characters accepted,
+  recall at least 377,998 characters over 21 turns; adopted as `max_prompt_chars` 115,164 and `recall_chars` 377,998.
+- **Rotation triggers** (`Session._trigger`): a limit notice; turns at `max_turns - margin_turns` (30 - 4 = 26,
+  uncalibrated); counted characters at `recall_chars * char_safety` (0.5, so about 189,000 characters once
+  calibrated); first-token latency per turn kind against its baseline (factor 4, twice in a row); a failed or twice
+  refused memory check; an unusable reply (retry once in a fresh chat, then stop).
+- **Rot detection**: three labelled memory codes planted at chat start, the oldest asked every 6 work turns, the
+  next planted in the same prompt; a failure marks the work since the last passed check as suspect.
+- **Hand-over brief**: driver rules, the goal, the plan Copilot stored, the last 5 steps as one-line notes (fenced
+  as data, redacted, charged), the edit and write rules; the chat's own brief text; within 25% of the recall budget
+  (I5).
+- **Tool outputs** (driver observations): redacted, then clipped from the start to fit `max_prompt_chars`; Copilot
+  pages further with `start_line`.
+- **Files the person gives** (`feed`): numbered parts, acknowledged, refused when larger than 80% of the chat's
+  budget; a rotation reports lost files.
+
+### 5. Design rules (what we build)
+Every rule has an id, a status and its tests in `docs/model-rules.yaml`; the conformance gate holds the build to
+them (see Model as code). Statuses as of 2026-11-30.
+
+**Triggers: when a chat is replaced.**
+- **CM-1** (enforced) The remote chat is never assumed shortenable; compaction is a rotation to a fresh temporary
+  chat seeded by a brief. Why: everything typed stays in the Copilot conversation (gantry's finding as well).
+- **CM-2** (enforced) Capacity: rotate at `recall_chars * char_safety` counted characters (0.5, about 189,000 once
+  calibrated) or on a limit notice. Why: opencode and Codex compact at 85 to 90% of a known window; ours is
+  measured, not published, so the margin is wider.
+- **CM-3** (enforced) Turns: rotate at `max_turns - margin_turns` (26). gantry caps at 80 steps; ours is lower until
+  the rot curve says otherwise.
+- **CM-4** (enforced) Latency: first-token time above four times the per-kind baseline, twice in a row.
+- **CM-5** (enforced) Memory checks: three labelled codes at chat start, the oldest asked every 6 work turns with
+  the next planted in the same prompt; a failure rotates and marks the work since the last pass as suspect.
+- **CM-6** (planned, #8) Quality budget: the threshold is the smaller of capacity and the largest chat size where
+  the rot probe passes (H-1, H-2).
+- **CM-7** (planned, #70) Rot signals: two protocol rejects within six turns, or one repeated identical action,
+  rotate before the next step. Why: format drift and loops are the visible symptoms of a degraded chat.
+
+**The brief: what survives a rotation.**
+- **CM-8** (partial, #47) Instructions are re-sent from their source at every chat open and never pass through a
+  summary. Why: opencode's summary prompt leaves out instructions and AGENTS.md because the next agent receives
+  current versions separately; Claude Code re-reads CLAUDE.md and memory from disk; Codex rebuilds the initial
+  context.
+- **CM-9** (planned, #73) Fixed sections, built by Python from state: goal, rules, plan and decisions (Copilot-kept,
+  fenced as data), done steps by id, last observation, files in play, open questions, next step. Why: opencode,
+  Codex and OpenHands all use a fixed template; ours is deterministic, so it cannot drift or invent.
+- I5 (enforced) caps the brief at 25% of the recall budget.
+- **CM-11** (planned, #73) The person's own messages survive verbatim, newest first, up to 20,000 characters (Codex
+  keeps real user messages up to 20,000 tokens); older ones are counted, never paraphrased.
+- **CM-12** (planned, #73) The last observation the next step depends on is carried verbatim, within a cap (the
+  recent tail of opencode, aider and OpenHands).
+- **CM-13** (planned, #73) Copilot keeps its working state as it goes (set_plan with steps, decisions and next
+  move, bounded). No end-of-chat summary is asked from the chat being replaced: that chat is the one degrading,
+  and its summary would be untrusted text written at its worst moment.
+- **CM-14** (planned, #72) Duplicate guard: a create, write or edit identical in path and content hash to one
+  already executed in the run is refused, also after a rotation (gantry's idempotency rule).
+
+**Observations and files.**
+- **CM-15** (enforced) Redact before sizing or clipping, so a clip cannot split a secret.
+- **CM-16** (partial, #71) An oversized observation keeps head and tail (Codex truncates the middle; SWE-agent
+  marks omitted output) with a marker naming the omitted lines and how to page, under a per-observation cap
+  (default 12,000 characters). Today it is clipped from the start only.
+- **CM-17** (enforced) Every step prompt re-states the catalog and the answer format: stronger than toolbridge's
+  re-injection after 3 messages or 1,000 tokens, and cheap because the catalog is small.
+- **CM-18** (enforced) Files go in numbered, acknowledged parts; a file larger than the room opens a fresh chat;
+  files a rotation lost are reported.
+
+**Provider mode (opencode owns the transcript).** opencode compacts its own history when free room falls below 15%
+of the model's declared `limit` (at least 16k tokens), with a summary template, the recent tail verbatim and
+instructions re-sent. So in provider mode there are two compactions: opencode's (it rewrites the transcript, the
+prefix no longer matches, copuppet starts a fresh chat from the compacted transcript) and copuppet's own rotation
+(it re-sends the current transcript into a fresh chat).
+- **CM-19** (planned, #65) copuppet maps the transcript onto one chat by hash chain and sends only the new tail.
+- **CM-20** (planned, #65) The printed opencode config declares `limit.context` so opencode compacts before the
+  transcript outgrows a fresh chat: floor(min(max_prompt_chars, capacity budget) / 4 / 0.85) tokens, about 33,800
+  with today's calibration. Why: a copuppet rotation must re-send the whole transcript in one prompt.
+- **CM-21** (planned, #65) Every response reports usage estimated from what the remote chat holds (characters / 4),
+  never zero: otherwise opencode never sees the chat fill up (H-4, H-5).
+- **CM-22** (planned, #65) A transcript too long for a fresh chat gets `context_length_exceeded`, so opencode
+  compacts and retries (H-6).
+- **CM-23** (open, #65) Memory checks in provider mode: hidden check turns the client never sees (counted against
+  pacing), budgets only, or hidden checks only past half the budget.
+
+**Hypotheses (the model's own tests).** H-1 to H-3 (rot curve, #8), H-4 to H-7 (opencode stub probe, #74) and H-8
+(calibration, verified 2026-11-29) are in the register with their experiments; a hypothesis changes status only with
+dated evidence.
+
+## Model as code (2026-11-30)
+The model is only useful if the build is held to it and the model itself is tested.
+- **Register**: `docs/model-rules.yaml` lists every invariant (I1-I12), rule (CM-n) and hypothesis (H-n) with a
+  status: enforced, partial (named gap plus issue), planned (issue), open (options plus issue); hypotheses open
+  (experiment plus issue), verified or refuted (dated evidence). Constants the code must hold are bound
+  (`binds`), for example `copuppet.session:Limits.char_safety = 0.5`.
+- **Claims**: a test claims a rule with `@pytest.mark.model("ID")`.
+- **Gate** (`tests/test_model_conformance.py`, runs in CI with every test): fails when an enforced rule has no
+  claiming test, a partial one lacks its gap or issue, a planned one is claimed by a test (flip its status), a
+  marker names an unknown rule, a bound constant differs from the code, a hypothesis lacks its experiment or
+  evidence, or this document and the register name different ids.
+- **Changing the model**: a rule change lands with its register entry and tests in the same PR; a constant change
+  fails the gate until the model changes too. A PR that closes a rule's issue flips its status.
+- **Testing the model**: hypotheses carry their experiments (rot curve #8, opencode stub probe #74); their evidence
+  feeds back into rules (CM-6 from H-1 and H-2, CM-20 to CM-22 from H-4 to H-6).
+- **First mapping (2026-11-30)** found untested invariants: I8 and I10 have no test; I2, I3, I4, I7, I11 and I12
+  are partial (#69). I7's signed-in half was added with the gate.
+
+## Invariants (each claimed by tests; status in docs/model-rules.yaml)
 I1 execute only when complete, bound, nonce match, exactly one code block. I2 at most once per step, keyed on intent.
 I3 prompt logged before send. I4 no canary token from an earlier chat or an asked one in a later prompt. I5 brief
 <= 25% of the recall budget, enforced. I6 paths inside the root. I7 temporary and signed in before each send.

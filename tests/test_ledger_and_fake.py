@@ -35,6 +35,7 @@ def test_prompt_text_kept_only_when_allowed(tmp_path):
     assert "text" not in a["data"] and a["data"]["chars"] == 11 and b["data"]["text"] == "secret plan"
 
 
+@pytest.mark.model("I2")
 def test_executed_supports_at_most_once(tmp_path):
     led = Ledger(tmp_path / "x.jsonl")
     assert not led.executed("s1")
@@ -44,6 +45,7 @@ def test_executed_supports_at_most_once(tmp_path):
     assert led.executed("s1")
 
 
+@pytest.mark.model("I7", "I9")
 def test_fake_backend_enforces_the_same_preconditions():
     fb = FakeBackend(["one", "```json\n{\"a\": 1}\n```"])
     chat = fb.new_chat()
@@ -58,6 +60,7 @@ def test_fake_backend_enforces_the_same_preconditions():
         fb.new_chat()
 
 
+@pytest.mark.model("I2")
 def test_intent_counts_as_executed_after_a_crash(tmp_path):
     led = Ledger(tmp_path / "c.jsonl")
     led.append("intent", step_id="s9")                 # crash before the result

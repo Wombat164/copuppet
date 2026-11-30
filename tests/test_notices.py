@@ -1,7 +1,10 @@
 """#3: page notices become notes once each; throttle or challenge wording becomes a challenge marker."""
+import pytest
+
 from copuppet.backends.edge_common import THROTTLE, classify_notices
 
 
+@pytest.mark.model("I12")
 def test_a_throttle_notice_is_a_challenge_marker_and_a_note():
     seen = set()
     markers, notes = classify_notices([{"role": "alert", "testid": "banner", "text": "Too many requests. Try again later."}], seen)
