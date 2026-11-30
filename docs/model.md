@@ -197,7 +197,7 @@ Goal: a light, slower coding harness (in the spirit of Claude Code or opencode) 
 edits and runs, under the same rule as everything else: capable by policy, secure by default; every capability is
 switched on by the person, never by Copilot.
 
-**Tiers.** 0 read and 1 write text exist. Proposed: **2 edit code** in a git working tree, every change one commit
+**Tiers.** (Tier 3 is replaced by Code actions, 2026-11-30, below.) 0 read and 1 write text exist. Proposed: **2 edit code** in a git working tree, every change one commit
 on a task branch, approved by the person; **3 run** named commands the person declares in a run profile.
 
 **Prior art adopted.** aider (Apache-2.0): edits as exact SEARCH/REPLACE blocks rather than unified diffs, because
@@ -265,6 +265,80 @@ reads; no-network needs admin or a brittle AppContainer.
    boundary, stated plainly to the person when tier 3 is switched on.
 10. **Package installs** only from a hash-pinned lockfile kept outside the work folder (`pip --require-hashes`, no
     index override); no other install command may be declared.
+
+## Code actions (2026-11-30): PowerShell and Python as the executors
+Goal: Copilot writes one PowerShell or Python script where it would otherwise spend many typed actions. It
+replaces tier 3 of the coding profile ("commands the person declares"): the gate reads what a script does instead
+of trusting a list of declared commands. Typed actions stay as the floor. Provider mode is unchanged (opencode
+executes there, opted in with `--allow-tool`).
+
+**Why.** Code as the action language beats JSON tool calls (CodeAct, Wang et al. 2024: up to 20% higher success
+across 17 models); smolagents defaults to it; Anthropic's "code execution with MCP" (2025) reports a 98.7% token
+cut in one example. copuppet's scarce resource is Copilot turns (seconds each, 6 a minute, 200 a day). On managed
+Windows PCs, IT work is PowerShell.
+
+**Prior art on the limits.** Parsers are triage, not a boundary: Microsoft says execution policy "isn't a
+security boundary" (only System Lockdown and Constrained Language Mode under App Control are); Python AST sandboxes
+keep failing (pysandbox "broken by design", RestrictedPython's format-string escape, asteval, smolagents'
+LocalPythonExecutor CVE-2025-5120 and CVE-2025-9959). Real sandboxes need admin or a VM (Codex on Windows:
+write-restricted tokens, dedicated users and firewall rules, set up elevated; Windows Sandbox is a VM). Job objects
+limit resources, not files or network. Allowlist by node type, never denylist (Claude Code's PowerShell tool); JEA:
+external executables cannot be constrained by their arguments. People approve code they do not read.
+
+**Measured locally.** PowerShell's parser from Python costs about 0.45 s per script (5.1) and reports command
+names (aliases unresolved), dynamic invocation, member calls and type literals; it is a .NET static call, so under
+Constrained Language Mode the gate cannot run.
+
+**Red team 9 (2026-11-30, all confirmed with harmless markers unless noted; details in the private record).**
+PowerShell: paths bound through the pipeline or the current folder are never seen by a literal-path rule (CA-1);
+wildcards pass `Policy.resolve` (CA-2); `${C:\path}` reads and writes files with no command (CA-3);
+`ForEach-Object Delete` and property assignment change files without a member call (CA-4); `-Recurse` follows
+junctions out of the root (CA-5); the parser and the run read the file in different encodings (CA-6). Python: the
+drafted gate passed four escapes (pathlib, module-valued attributes such as `json.codecs`, `str.format` on a
+literal, `match` class patterns reaching `__subclasses__`) (CA-7). Redaction is beaten by trivial encodings (CA-9);
+writes outside the root never reach a copy's diff (CA-10); `-ComputerName` and UNC paths reach the network (CA-11,
+plausible); an AMSI hit raises a SOC incident against the person (CA-12, plausible); a retry turns the gate into an
+oracle (CA-13).
+
+**Decisions (decide loop, 2026-11-30).**
+1. **PowerShell runs only with the person's OK, every time** (CM-45). The gate rejects what it can; the person sees a
+   one-line summary (cmdlets, literal paths, system groups) and approves.
+2. **Python is a pure function and runs without asking** (CM-44). Copilot names the inputs; copuppet reads them
+   through `Policy` and passes them on stdin as JSON; the script computes and prints. No file, OS or network access.
+3. **Writes in v1 come from Python as data** (CM-47): the script returns `{"files": {path: text}}`; copuppet checks
+   every path (`resolve_edit`, the never-list, `.md`/`.txt`), renders the diff, the person approves, and copuppet
+   writes with one backup per file (CM-38). No script touches the disk; PowerShell write class does not ship.
+4. **Read scope**: the work folder, plus named system groups the person enables per run (for example services,
+   processes, event logs), local only (CM-46). Data from those groups goes to Microsoft in the chat, which the person
+   is told when enabling them.
+
+**Rules.**
+- **CM-44** Python gate: `ast` only, never executed by the gate; allowlisted node types; imports only from json,
+  csv, re, statistics, math, collections, itertools, functools, datetime, textwrap, difflib, and only their
+  allowlisted names (no module-valued attributes); no name or attribute starting with `_`; no `format`/`format_map`
+  at all; no `match` class patterns with keywords; no open, eval, exec, compile, `__import__`, getattr, setattr,
+  delattr, vars, globals, locals, input, breakpoint, help. Runs as `python -I -S` in a job object (kill on close,
+  one process, memory, CPU time, wall clock), an empty environment, a temp folder as cwd; input on stdin, output
+  capped, redacted and clipped (CM-16); a small output budget per run.
+- **CM-45** PowerShell gate: the script is written as UTF-8 with BOM, parsed with `ParseFile` by the same
+  `powershell.exe` that runs it; parse errors and non-ASCII outside string constants reject; node types from an
+  allowlist; command names literal, alias-resolved, on the allowlist; parameters resolved with the static binder;
+  paths only as literal `-LiteralPath` values without wildcards that `Policy.resolve` accepts; no pipeline input into
+  path-taking cmdlets and no path-taking cmdlet without an explicit path; no `-Recurse`; no drive- or scope-qualified
+  variables (`$_`, `$true`, `$false`, `$null` and plain user variables only); assignment only to plain variables;
+  `ForEach-Object` only with a script block; no `-ExpandProperty`; no `-ComputerName`, `-CimSession`, `-Session`,
+  `-Credential`; no member calls or type literals outside a small allowlist; never `-ExecutionPolicy Bypass`. Two
+  rejections in a run stop code actions for that run (no oracle). An AMSI or policy block ends the run without
+  retry; the person is told that scripts may be logged (script block logging).
+- **CM-46** System read groups are named, opt-in per run, local only, and listed in the ledger; without them a
+  script sees nothing outside the work folder.
+- **CM-47** Writes come back as data from Python and go through the edit path: checked, diffed, approved,
+  backed up, hash-checked against the original.
+- **CM-48** Every script is recorded before it runs (language, hash, gate verdict, class); I2 holds (a recorded
+  script never runs again); the duplicate guard keys on the script hash.
+
+**Build order.** Python pure function (CM-44, #95), Python writes (CM-47, #96), PowerShell with approval (CM-45,
+CM-46, #97).
 
 ## Rules and memory (red team 7 and decisions, 2026-11-29; AGENTS.md adopted)
 Personal rules and memory that every Copilot chat starts with, within C1-C5, following the AGENTS.md open format
