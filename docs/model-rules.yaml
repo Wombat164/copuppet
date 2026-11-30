@@ -112,10 +112,8 @@ rules:
       - copuppet.driver:ROT_WINDOW = 6
   - id: CM-8
     kind: rule
-    status: partial
+    status: enforced
     statement: Instructions are re-sent from their source at every chat open and never pass through a summary (driver rules, the skin's brief, and the person's AGENTS.md rules).
-    gap: AGENTS.md rules are not built yet (#47).
-    issue: 47
   - id: CM-9
     kind: rule
     status: planned
@@ -195,6 +193,31 @@ rules:
     kind: rule
     status: enforced
     statement: Provider mode rung 1 - the printed opencode config adds an agent copuppet (mode primary, model bound, tools all false), so no tools are offered and other agents keep theirs.
+  - id: CM-28
+    kind: rule
+    status: enforced
+    statement: Personal rules and memory in the opening brief have a fixed order - copuppet's protocol, the person's AGENTS.md as nonce-fenced wording preferences, Always memory as nonce-fenced DATA facts, the protocol restated; a hostile rules file changes nothing Python enforces.
+  - id: CM-29
+    kind: rule
+    status: enforced
+    statement: The person's rules and Always memory together get a share of the I5 brief budget with a floor; over it, the chat does not open (and remember refuses) with the reason; nothing is cut silently.
+    binds:
+      - copuppet.rules:SHARE = 0.4
+      - copuppet.rules:FLOOR = 2000
+  - id: CM-30
+    kind: rule
+    status: enforced
+    statement: A secret in a rules or memory file is sent redacted and the person is told; copuppet's marker shapes in a file are refused, so a file cannot close a fence.
+  - id: CM-31
+    kind: rule
+    status: enforced
+    statement: On a Copilot without temporary chats, Always memory is sent only after the person's yes for that run; otherwise it is withheld and the person is told.
+  - id: CM-32
+    kind: rule
+    status: enforced
+    statement: remember adds one line under Always - a secret is refused with the reason; the write takes a lock, re-checks the file did not change, and replaces it atomically.
+    binds:
+      - copuppet.rules:LOCK_STALE = 30.0
 
   # ---------------- hypotheses: tests of the model itself ----------------
   - id: H-1
