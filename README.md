@@ -54,6 +54,12 @@ python -m copuppet                 # in the chat: /file notes.md, then ask your 
 The file goes in numbered parts under the measured prompt size, with secrets redacted; a file larger than one
 chat can hold is refused with a pointer to `drive`, where Copilot reads files page by page itself.
 
+Your own rules and facts in every chat: `~/.copuppet/AGENTS.md` (how you want answers, in the
+[AGENTS.md](https://agents.md) format) and the `## Always` lines of `~/.copuppet/MEMORY.md`. In the chat, `/rules`
+opens your rules, `/remember TEXT` adds a fact, `/memory` shows them. Both go to Microsoft at the start of every
+chat (`chat` and `drive`; `ask` sends only your question), so keep secrets out: copuppet redacts any it finds and
+tells you. They are preferences: they never change what copuppet allows or how it checks Copilot's answers.
+
 Let Copilot create or edit markdown and text files, each change approved by you:
 
 ```
@@ -69,6 +75,11 @@ What `drive` will not do: leave the work folder (links, junctions, alternate dat
 paths are refused), read `.env` files, keys or credentials (they are not even listed), write code or scripts, or
 send secrets it finds in files (they are redacted before anything leaves the machine). Every step is recorded in
 a hash-chained ledger under `~/.copuppet/runs`.
+
+A drive that stopped (step budget, format errors, a closed window, Ctrl+C) can go on where it was:
+`python -m copuppet drive --resume LEDGER --root DIR` with that drive's ledger. Copilot gets the goal, the plan and
+the steps already done in a fresh chat; no recorded step runs again, and a change that was started but not
+confirmed is never repeated blindly.
 
 ## From Python
 

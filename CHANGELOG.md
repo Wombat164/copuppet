@@ -4,11 +4,27 @@
 
 - `copilot_drive` over MCP reports progress after every step (step, action, outcome, Copilot's reason) and honours
   a cancel from the client: the drive stops before its next prompt or action and records `cancelled` (#10).
+- `drive --resume LEDGER`: continue a stopped drive from its ledger, in a fresh chat with the goal, plan and steps
+  done; no recorded step runs again, a step started but never confirmed is shown as unknown and its change is not
+  repeated. The ledger now keeps each step's arguments as the brief shows them (clipped, redacted) and the plan
+  (#7).
+- Your personal rules (`~/.copuppet/AGENTS.md`) and Always memory (`~/.copuppet/MEMORY.md`) go to Copilot at the
+  start of every chat and drive, read fresh each time. Chat commands `/rules`, `/remember TEXT`, `/memory`. Rules
+  are wording preferences inside a marked block, after copuppet's own rules and restated after them; a file over
+  its budget is refused with the reason, never cut; secrets are redacted with a warning; on a Copilot that keeps
+  chats, memory goes out only after your yes for the run. `/remember` refuses secrets and writes safely (#47).
 
 ## 0.1.5 (2026-11-30)
 
 Copilot as a local model for opencode, and the design model is now checked by the tests.
 
+- Security and correctness fixes from a red team review, each with a test: serve asks about every system
+  message and again whenever the instructions' content changes; a request that waited during a Copilot challenge
+  is never sent; long conversations move to a fresh chat with the whole transcript instead of failing; message
+  text cannot imitate a turn boundary; the token file is private and rotated only after the port is bound.
+  Driver: an edit never writes through a planted link; a private key read page by page is always redacted; every
+  edit keeps its own backup; the same change spelled with another path runs once; writing an AGENTS.md-like file
+  carries the instruction-file warning.
 - `python -m copuppet serve` (experimental): Copilot as a text-only model for opencode on 127.0.0.1, behind a
   token. `--print-config` prints the opencode provider and a `copuppet` agent with tools off. A continued
   conversation sends only the new message to the same Copilot chat; an edited one starts a fresh chat. Titles are

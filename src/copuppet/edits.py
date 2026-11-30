@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import difflib
 import hashlib
+import os
 import re
 import shutil
+import tempfile
 import time
 from pathlib import Path
 
@@ -51,11 +53,17 @@ def _warning(path: Path) -> str:
 
 
 def _backup(policy, path: Path) -> Path:
+    """RD-4 (CM-38): every change keeps its own backup of the file as it was just before; none is overwritten, so
+    the first one of a run holds the original."""
     stamp = getattr(policy, "_backup_stamp", None) or time.strftime("%Y%m%d-%H%M%S")
     policy._backup_stamp = stamp
-    dest = BACKUPS / stamp / path.relative_to(policy.root)
+    n = getattr(policy, "_backup_n", 0) + 1
+    policy._backup_n = n
+    rel = path.relative_to(policy.root)
+    dest = BACKUPS / stamp / f"{n:03d}" / rel
     dest.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(path, dest)
+    with path.open("rb") as src, dest.open("xb") as out:                # never overwrite a backup
+        shutil.copyfileobj(src, out)
     return dest
 
 
@@ -104,9 +112,20 @@ def replace_in_file(policy, rel: str, search: str, replace: str, confirm) -> dic
         return {"ok": False, "observation": "the person declined this edit"}
     if target.read_bytes() != raw:                                    # changed while the person was deciding
         return {"ok": False, "observation": f"{rel} changed meanwhile; read it again and retry"}
+    if target.is_symlink() or os.stat(target).st_nlink > 1:            # RD-1: never write through a link
+        return {"ok": False, "observation": f"{rel} is linked to another file; copuppet does not edit it"}
     backup = _backup(policy, target)
-    tmp = target.with_name(target.name + ".copuppet-tmp")
-    tmp.write_text(after, encoding="utf-8", newline="")
-    tmp.replace(target)
+    # RD-1 (I6): a fresh temporary file with a random name, created exclusively, next to the target
+    fd, tmp = tempfile.mkstemp(prefix="." + target.name + ".", suffix=".copuppet-tmp", dir=target.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
+            fh.write(after)
+        os.replace(tmp, target)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
     return {"ok": True, "observation": f"edited {name} (sha256 {sha(before)} -> {sha(after)}; backup kept: "
                                        f"{backup.parent.name}/{backup.name})"}

@@ -62,7 +62,8 @@ class SessionStop(BackendError):
 
 class Session:
     def __init__(self, backend, ledger, *, limits: Limits | None = None, brief=None, rule_probe=None, adopt=None,
-                 oneshot: bool = False, temporary: bool = True):
+                 oneshot: bool = False, temporary: bool = True, personal=None):
+        self.personal = personal              # #47: the person's AGENTS.md and Always memory (rules.Personal)
         self.temporary = temporary            # False only when the skin has no temporary chat and the run allows it
         self.oneshot = oneshot                # one question, no brief: no canary planting turn (#26)
         self.adopt = adopt                    # (model_label, display) -> {measure: value}; calibrated Limits (P2)
@@ -120,7 +121,18 @@ class Session:
         if not self.oneshot:                            # drawn before the brief: the seeded token order (and so every
             planted = [self._new_canary() for _ in range(max(self.limits.canaries_per_chat, 1))]   # recorded replay)
             ack = f"ACK-{tokens.hex_token(3).upper()}"                                             # stays the same
-        opening = redact_text(self.brief())            # #45/#31: the brief (goal, notes, rules) is redacted
+        opening = self.brief()
+        if self.personal is not None:                   # CM-8: re-read from the files at every chat open
+            from .rules import RulesError, compose
+            try:
+                loaded = self.personal.load(self.limits.recall_chars, temporary=self.temporary)
+            except RulesError as e:
+                raise SessionStop(str(e)) from e
+            self.ledger.append("personal", agents=loaded.hashes["agents"], memory=loaded.hashes["memory"],
+                               rules_chars=len(loaded.rules), memory_chars=len(loaded.memory),
+                               withheld=loaded.memory_withheld, warnings=len(loaded.warnings))
+            opening = compose(opening, loaded)
+        opening = redact_text(opening)                  # #45/#31: the brief (goal, notes, rules) is redacted
         if self.oneshot and not opening:
             return                                      # a single question: nothing to remember, nothing to check
         if not planted:
@@ -138,6 +150,13 @@ class Session:
         r = self._send(text, kind="brief", allowed={c["token"] for c in planted})
         if ack not in r.text:
             raise SessionStop("the brief was not acknowledged with its token; the chat did not take the brief")
+
+    def wants_rotation(self) -> str:
+        """The reason this session would move to a fresh chat before its next turn, or "" (provider mode checks it
+        first, because there a fresh chat gets the whole transcript instead of a brief: CM-37)."""
+        if self.chat is None:
+            return ""
+        return self._rotate_next or self._trigger()
 
     def request_rotation(self, reason: str) -> None:
         """A caller's rot signal (CM-7): rotate before the next work turn, after the current step is recorded."""

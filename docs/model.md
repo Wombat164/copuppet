@@ -316,6 +316,19 @@ the session brief was sent unredacted. Both are fixed regardless of the decision
     stops when unsure; no click actions in a generated skin) plus public seed hints for consumer Copilot, never
     trusted without the probe and the person's confirmation. C4 is amended only to allow published hints.
 
+**Built (0.1.6, #47).** `copuppet/rules.py`; the rules below are in docs/model-rules.yaml and claimed by
+tests/test_rules.py. CM-8 is now enforced for the person's rules: both files are read fresh at every chat open.
+- **CM-28** Fixed order: protocol, preferences (fenced), Always memory (fenced DATA), protocol restated; the
+  hostile-rules invariant test runs on the fake backend.
+- **CM-29** Budget: 40% of the I5 brief budget, at least 2,000 characters; over it the chat does not open and
+  `/remember` refuses, with the reason; nothing is cut.
+- **CM-30** A secret in a file goes out redacted with a visible warning; marker shapes (`<<<`, `>>>`, tokens) are
+  refused, so a file cannot close a fence.
+- **CM-31** Kept-chat surfaces: Always memory only after a yes for the run (chat asks once; other entry points
+  withhold it and say so).
+- **CM-32** `/remember`: one line under `## Always`; secrets refused; lock file, hash re-check, atomic replace.
+Not yet: project AGENTS.md (#49), proposals and `recall` (#48); `ask` stays a single question without a brief.
+
 ## Provider mode (2026-11-30): copuppet as an OpenAI-compatible endpoint for opencode
 Goal: opencode (and other OpenAI-compatible clients) uses Copilot through copuppet as its model. This reverses the
 driver-mode split: **the client executes tools** (shell, edits) under its own permissions; copuppet's job is to be
@@ -500,6 +513,48 @@ them (see Model as code). Statuses as of 2026-11-30.
   and its summary would be untrusted text written at its worst moment.
 - **CM-14** (enforced) Duplicate guard: a create, write or edit identical in path and content hash to one
   already executed in the run is refused, also after a rotation (gantry's idempotency rule).
+- **CM-33** (enforced, #7) Resume: `drive --resume LEDGER` continues the drive recorded in that ledger, in a
+  fresh chat with the hand-over brief rebuilt from the ledger (goal, plan, step history). It refuses a chain that
+  does not verify, a ledger without a drive, a finished drive and another work folder. Step ids continue after the
+  highest recorded one, so nothing whose intent is recorded runs again (I2); a step with an intent and no result is
+  shown as `unknown` and its change blocks a repeat (CM-14 extended to intents). After the red team (RD-5, RD-6): only an
+  intact `*-drive.jsonl` in the runs folder is opened, nothing is repaired before the checks, a ledger without a
+  recorded work folder is refused, ledger text is checked like Copilot input, and the person confirms the goal.
+- **CM-34** (enforced, #7) What a resume needs is what the brief would show, and no more: the plan and each
+  step's arguments as sorted JSON clipped to 120 characters, redacted, in the intent and result entries, also
+  when `--keep-text` is off.
+
+**Red team 2026-11-30 (summary; details in the private repository).** Two reviews of serve and of the driver
+found ten and twelve issues; each fixed one has a test that fails without the fix
+(tests/test_serve.py `test_rt*`, tests/test_redteam_2026_11_30.py). Rules they added or sharpened:
+- **CM-26** sharpened: the egress question covers every system message, and an OK covers that exact text (only
+  the `<env>` block may change); instructions with no recognisable file names are asked about too.
+- **CM-36** (enforced) Provider transcripts use per-render random markers around every message.
+- **CM-37** (enforced) Provider mode never rotates with a brief: a fresh chat gets the whole transcript, and a
+  reply from a chat that lost it is discarded and asked again.
+- **CM-38** (enforced) One backup per change, never overwritten; edits never write through a link.
+- **CM-15** sharpened: a file is redacted whole before it is paged or searched, line count kept.
+- **CM-14** sharpened: the duplicate guard keys on the resolved, case-folded path.
+- **I12** sharpened: the latch is checked again on the worker, after a request waited, and before a re-ask.
+- serve: pacing is taken before the budget is charged; a dropped chat is never reused by a turn still running;
+  streams keep the real HTTP status until Copilot work starts (60 s at most); the token file is private (POSIX
+  0600) and is rotated only after the port is bound.
+Open from the review (tracked as issues): resume and personal-rules findings on the unmerged branches, a brief
+budget for Copilot-written notes (I5), and the ledger chain being unkeyed (tamper-evident against accidents only).
+
+**Prior art 2026-11-30 for 0.1.6 (planned rules; sources in the private red team record).**
+- **CM-39** (planned, #87) Brief budget per part, so Copilot-written notes never push the brief past I5.
+- **CM-40** (planned, #48) Memory is written only by the person: Copilot's proposals are held, capped, linted and
+  confirmed. Why: indirect prompt injection has written persistent memory in a shipping assistant (ChatGPT, 2024),
+  and memory outlives the chat that wrote it.
+- **CM-41** (planned, #49) Project instruction files trusted by path-and-content hash, as direnv does; any edit
+  re-asks; headless means untrusted (VS Code's restricted mode is the same default).
+- **CM-42** (planned, #66) Strict text tool calls: one block per call, schema-checked, one repair, own call ids
+  (the Hermes `<tool_call>` format and LiteLLM's prompt-injected functions are the prior art; both report parse
+  failures as the main cost).
+- **CM-43** (planned, #6) Fixtures redacted at record time, strict replay, explicit re-record (VCR.py's model).
+- **H-9** (open, #79) Whether visible probes change Copilot's work turns; literal canaries overstating retention is
+  H-1 (RULER and NoLiMa show literal needles overstate long-context ability).
 
 - **CM-35** (enforced, #10) MCP progress and cancel: one progress notification per executed step (step id,
   action, ok or refused, Copilot's reason clipped and labelled); a client cancel (`notifications/cancelled`) sets a
