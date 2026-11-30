@@ -153,6 +153,10 @@ class Driver:
                          "use the network; modules: json, csv, re, statistics, math, collections, itertools, "
                          "functools, datetime, textwrap, difflib (names starting with _ , format, type, getattr, "
                          "eval and open are refused). Prefer one script over many read or search steps.")
+        if "edit_with_python" in self.catalog:    # CM-47
+            parts.append("edit_with_python(code, inputs) works the same way but the script sets FILES = {path: new "
+                         "full text} for .md or .txt files in the work folder; copuppet shows the person the diff "
+                         "and writes only after their yes. Use it for changes across several files.")
         if "remember" in self.catalog:            # CM-40
             parts.append("Memory: remember(text) proposes one short plain fact for the person's memory (at most "
                          f"{MAX_PROPOSALS} per task; no instructions, links or rules; the person decides at the end, "
@@ -382,8 +386,8 @@ class Driver:
                 self.policy.allow_effect(action.effect) if action.effect != "read" else None
                 if action.name in ("ask_user", "finish"):
                     self.show(action.name, action.args.get("question") or action.args.get("answer", ""))
-                if action.name == "run_python":
-                    result = self._run_python(action, step_id)
+                if action.name in ("run_python", "edit_with_python"):
+                    result = self._run_python(action, step_id, write=action.name == "edit_with_python")
                 elif action.name in ("remember", "recall"):
                     result = self._memory_action(action)
                 else:
@@ -412,7 +416,7 @@ class Driver:
         return self._end("budget", start + self.max_steps - 1, f"step budget {self.max_steps} reached")
 
     # ---------- code actions (CM-44, CM-48) ----------
-    def _run_python(self, action, step_id: str) -> dict:
+    def _run_python(self, action, step_id: str, write: bool = False) -> dict:
         from . import codegate
         led = self.session.ledger
         if self.code_rejects >= CODE_REJECTS:
@@ -439,11 +443,19 @@ class Driver:
                 return {"ok": False, "observation": f"input {rel!r} is not a readable text file; nothing ran"}
             inputs[str(rel)] = self.policy.redact_lines(f.read_text(encoding="utf-8", errors="replace"))
         self.scripts[script] = step_id
-        out = codegate.run_python(code, inputs)
+        out = codegate.run_python(code, inputs, collect_files=write)
         if not out["ok"]:
             return {"ok": False, "observation": out["reason"] + (("\nOutput before it stopped:\n" + out["output"])
                                                                 if out["output"] else "")}
-        return {"ok": True, "observation": "Script output:\n" + (out["output"] or "(nothing printed)")}
+        printed = "Script output:\n" + (out["output"] or "(nothing printed)")
+        if not write:
+            return {"ok": True, "observation": printed}
+        if out.get("files") is None:
+            return {"ok": False, "observation": printed + "\nThe script did not set FILES = {path: new text}; "
+                                                          "nothing was written"}
+        from .edits import apply_files
+        applied = apply_files(self.policy, out["files"], self.confirm)          # CM-47: the person approves the diff
+        return {"ok": applied["ok"], "observation": printed + "\n" + applied["observation"]}
 
     # ---------- memory (CM-40) ----------
     def _memory_action(self, action) -> dict:

@@ -344,6 +344,13 @@ put in a job object (kill on close, one process, 512 MB, 30 s CPU) and resumed, 
 folder as cwd, a 30 s wall clock and 20,000 characters of output; the same script never runs twice in a run; two
 refused scripts switch code actions off for the run. CM-44 and CM-48 enforced.
 
+**Built: Python writes (#96).** `edit_with_python(code, inputs)` (offered with `--code python` and `--allow-edits`):
+the script sets `FILES = {path: new text}`; an epilogue copuppet appends prints it after a random marker the
+script cannot read, so printed text never poses as file contents. `edits.apply_files` checks every path through
+`resolve_edit` (work folder, `.md`/`.txt`, no dot paths, not the root AGENTS.md), shows the counts and every
+rendered diff in one approval, writes nothing if any file is invalid or the person declines, re-checks every
+original before writing anything, backs each one up (CM-38) and replaces it atomically. CM-47 enforced.
+
 **Build order.** Python pure function (CM-44, #95), Python writes (CM-47, #96), PowerShell with approval (CM-45,
 CM-46, #97).
 

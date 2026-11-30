@@ -2,6 +2,9 @@
 
 ## Unreleased (0.1.6)
 
+- Code actions, Python edits: with `--code python --allow-edits`, Copilot can change several .md or .txt files in
+  one script. The script only returns the new texts; you see every diff in one approval, and copuppet writes them
+  (with backups) only after your yes. One invalid path, or a file changed meanwhile, and nothing is written (#96).
 - Code actions, Python: `drive --code python` lets Copilot run one short script instead of many steps. The script
   only computes: copuppet reads the files Copilot names (through the usual checks, secrets redacted) and hands
   them over; the script cannot open files, run commands or reach the network, and runs in its own contained
