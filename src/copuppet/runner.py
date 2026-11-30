@@ -173,8 +173,7 @@ class Runner:
             led = Ledger(path, keep_text=self.cfg.keep_text)
         else:
             led = self.ledger("drive")
-        s = Session(self.backend, led, limits=limits, adopt=self._adopt, temporary=self.temporary())
-        s = Session(self.backend, self.ledger("drive"), limits=limits, adopt=self._adopt, temporary=self.temporary(),
+        s = Session(self.backend, led, limits=limits, adopt=self._adopt, temporary=self.temporary(),
                     personal=self.personal)
         return Driver(s, self.policy(), goal=goal, max_steps=self.cfg.max_steps, max_seconds=self.cfg.max_seconds,
                       confirm=confirm, ask=ask, show=show, resume=bool(resume))

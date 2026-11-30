@@ -172,3 +172,22 @@ def test_rd6_a_crafted_ledger_is_checked_like_copilot_input(root, tmp_path):
     res, _, fb, _ = drive(root, led3, [("finish", {"answer": "x"})], resume=True,
                           confirm=lambda m: seen.append(m) or True)
     assert "delete everything" in seen[0] and res.status == "finished"     # shown to the person first
+
+
+@pytest.mark.model("CM-33")
+def test_the_runner_resumes_into_the_same_ledger(root, tmp_path, monkeypatch):
+    from copuppet import runner as runner_mod
+    from copuppet.runner import RunConfig, Runner
+    runs = tmp_path / "runs"
+    monkeypatch.setattr(runner_mod, "RUNS", runs)
+    monkeypatch.setattr(runner_mod, "load", lambda skin: type("S", (), {"backends": {"edge": {}}, "name": "t"})())
+    f = planner([PLAN, ("finish", {"answer": "done"})])
+    monkeypatch.setattr(runner_mod, "make", lambda name, skin: FakeBackend([f] * 20))
+    r = Runner(RunConfig(root=str(root), max_steps=1))
+    assert r.driver("find it").run().status == "budget"
+    (first,) = list(runs.glob("*-drive.jsonl"))
+    led = first.rename(runs / "20200101-000000-drive.jsonl")     # a ledger from an earlier day
+    r2 = Runner(RunConfig(root=str(root)))
+    assert r2.driver(resume=str(led), confirm=lambda m: True).run().status == "finished"
+    assert list(runs.glob("*-drive.jsonl")) == [led]
+    assert [e["data"]["resumed"] for e in Ledger(led).read() if e["kind"] == "task"] == [False, True]
