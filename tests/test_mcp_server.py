@@ -84,3 +84,62 @@ def test_writes_need_the_server_flag_and_an_approved_elicitation(env, monkeypatc
     _, out = call(server, "copilot_drive", {"goal": "write"}, elicit=elicit, mode=mode)
     assert out["status"] == "finished"
     assert (env / "work" / "_copuppet_out" / "r.md").exists() == written
+
+
+# ---------- #10: progress per step, and a cancel that ends the drive on the record ----------
+@pytest.mark.model("CM-35")
+def test_drive_reports_progress_per_step(env, monkeypatch):
+    f = planner([("set_plan", {"steps": ["read"]}), ("read_file", {"path": "a.md"}), ("finish", {"answer": "42"})])
+    server, _ = serve(env, [f] * 20, monkeypatch, root=str(env / "work"))
+    seen = []
+
+    async def go():
+        async def on_progress(progress, total, message):
+            seen.append((progress, total, message))
+        async with mcp.Client(server) as c:
+            return await c.call_tool("copilot_drive", {"goal": "g"}, progress_callback=on_progress)
+    asyncio.run(go())
+    assert [p for p, _, _ in seen] == [1, 2, 3] and seen[0][1] == 25
+    assert seen[1][2].startswith("s2 read_file: ok") and "Copilot: because" in seen[1][2]
+
+
+@pytest.mark.model("CM-35")
+def test_a_cancelled_drive_stops_before_the_next_action_and_records_it(tmp_path):
+    from copuppet.driver import Driver
+    from copuppet.ledger import Ledger
+    from copuppet.policy import Policy
+    from copuppet.session import Limits, Session
+    (tmp_path / "w").mkdir()
+    (tmp_path / "w" / "a.md").write_text("x\n", encoding="utf-8")
+    f = planner([("read_file", {"path": "a.md"}), ("read_file", {"path": "a.md", "start_line": 2}),
+                 ("finish", {"answer": "y"})])
+    led = Ledger(tmp_path / "l.jsonl")
+    done = []
+    d = Driver(Session(FakeBackend([f] * 20), led, limits=Limits(check_every=99)), Policy(tmp_path / "w"), goal="g",
+               progress=lambda n, total, text: done.append(n), cancelled=lambda: bool(done))
+    res = d.run()
+    kinds = [e["kind"] for e in led.read()]
+    assert (res.status, res.steps, done) == ("cancelled", 1, [1])
+    assert kinds.count("intent") == 1 and kinds[-1] == "task-end" and led.read()[-1]["data"]["status"] == "cancelled"
+
+
+@pytest.mark.model("CM-35")
+def test_a_client_cancel_over_mcp_ends_the_drive_on_the_record(env, monkeypatch):
+    import time
+    f = planner([("read_file", {"path": "a.md", "start_line": i}) for i in range(1, 40)])
+
+    def slow(prompt, n):
+        time.sleep(0.2)
+        return f(prompt, n)
+    monkeypatch.setattr(runner_mod, "make", lambda name, skin: FakeBackend([slow] * 200))
+    server, runner, worker = build(RunConfig(root=str(env / "work")))
+
+    async def go():
+        async with mcp.Client(server) as c:
+            with pytest.raises((asyncio.TimeoutError, TimeoutError)):
+                await asyncio.wait_for(c.call_tool("copilot_drive", {"goal": "g"}), 1.0)
+    asyncio.run(go())
+    worker.shutdown(wait=True)                      # the drive ends at its next step boundary
+    (led,) = list((env / "runs").glob("*-drive.jsonl"))
+    last = json.loads(led.read_text(encoding="utf-8").splitlines()[-1])
+    assert last["kind"] == "task-end" and last["data"]["status"] == "cancelled"

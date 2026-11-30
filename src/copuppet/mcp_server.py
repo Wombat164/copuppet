@@ -18,6 +18,7 @@ Safety (docs/model.md, P4):
 """
 
 import asyncio
+import threading
 import concurrent.futures
 import dataclasses
 
@@ -77,7 +78,8 @@ def build(cfg: RunConfig):
 
     @server.tool(description="Driver mode: Copilot plans, copuppet executes fixed actions on the server's work folder "
                              "(list, read, search; writes only if the server allows them, each confirmed). Returns "
-                             "the status, Copilot's final answer and the plan.")
+                             "the status, Copilot's final answer and the plan. Reports progress per step; a cancel "
+                             "ends the drive at the next step and is recorded.")
     async def copilot_drive(goal: str, ctx: Context) -> dict:
         loop = asyncio.get_running_loop()
         shown = []
@@ -90,21 +92,47 @@ def build(cfg: RunConfig):
                     shown.append({"kind": "elicitation-failed", "copilot_output": f"{type(e).__name__}: {e}"[:300]})
                     return False
                 return r.action == "accept" and bool(r.data and r.data.approve)
-            try:
-                return asyncio.run_coroutine_threadsafe(ask_client(), loop).result(timeout=600)
-            except Exception:                                      # timeout or cancel: declined
+            if cancel.is_set():
                 return False
+            f = asyncio.run_coroutine_threadsafe(ask_client(), loop)
+            for _ in range(600):                                   # a cancel ends the wait within a second
+                try:
+                    return f.result(timeout=1)
+                except concurrent.futures.TimeoutError:
+                    if cancel.is_set():
+                        f.cancel()
+                        return False
+                except Exception:                                  # the request was cancelled: declined
+                    return False
+            f.cancel()
+            return False                                           # no answer in ten minutes: declined
 
         def show(kind: str, text: str):
             shown.append({"kind": kind, "copilot_output": text[:500]})
 
+        cancel = threading.Event()
+
+        def progress(done: int, total: int, text: str):
+            # #10: MCP progress per step; best effort, never blocks the drive (the text is Copilot output)
+            try:
+                asyncio.run_coroutine_threadsafe(ctx.report_progress(done, total, text[:300]), loop)
+            except RuntimeError:
+                pass
+
         def go():
-            res = runner.driver(goal, confirm=confirm, show=show).run()
+            res = runner.driver(goal, confirm=confirm, show=show, progress=progress, cancelled=cancel.is_set).run()
             out = dataclasses.asdict(res)
             out["copilot_output"] = out.pop("answer")[:4000]
             out["shown"] = shown[-20:]
             return out
-        return await on_worker(lambda: guarded(go))
+        fut = loop.run_in_executor(worker, lambda: guarded(go))
+        try:
+            return await asyncio.shield(fut)
+        except asyncio.CancelledError:
+            # CM-35: the client cancelled; the drive stops at its next step boundary and records why. The worker
+            # stays busy until then, so the next call queues behind it instead of sharing the browser.
+            cancel.set()
+            raise
 
     return server, runner, worker
 

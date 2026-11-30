@@ -2,6 +2,8 @@
 
 ## Unreleased (0.1.6)
 
+- `copilot_drive` over MCP reports progress after every step (step, action, outcome, Copilot's reason) and honours
+  a cancel from the client: the drive stops before its next prompt or action and records `cancelled` (#10).
 - `drive --resume LEDGER`: continue a stopped drive from its ledger, in a fresh chat with the goal, plan and steps
   done; no recorded step runs again, a step started but never confirmed is shown as unknown and its change is not
   repeated. The ledger now keeps each step's arguments as the brief shows them (clipped, redacted) and the plan

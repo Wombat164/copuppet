@@ -556,6 +556,12 @@ budget for Copilot-written notes (I5), and the ledger chain being unkeyed (tampe
 - **H-9** (open, #79) Whether visible probes change Copilot's work turns; literal canaries overstating retention is
   H-1 (RULER and NoLiMa show literal needles overstate long-context ability).
 
+- **CM-35** (enforced, #10) MCP progress and cancel: one progress notification per executed step (step id,
+  action, ok or refused, Copilot's reason clipped and labelled); a client cancel (`notifications/cancelled`) sets a
+  flag the drive checks before each prompt and before each action, so a step either runs whole or not at all, and
+  the ledger ends with `task-end` status `cancelled`. A pending write approval is declined at once. The worker
+  stays busy until the drive has stopped, so the next call never shares the browser with it.
+
 **Observations and files.**
 - **CM-15** (enforced) Redact before sizing or clipping, so a clip cannot split a secret.
 - **CM-16** (enforced) An oversized observation keeps head and tail (Codex truncates the middle; SWE-agent
