@@ -547,8 +547,13 @@ budget for Copilot-written notes (I5), and the ledger chain being unkeyed (tampe
   at their CM-29 maximum, and Copilot's notes in what is left. The notes shrink to fit, measured after redaction:
   the oldest steps go first, then every plan step is shortened evenly (to no less than 40 characters, all steps
   kept), and only then are the notes left out, with a line saying so. A `brief-fit` ledger entry records it.
-- **CM-40** (planned, #48) Memory is written only by the person: Copilot's proposals are held, capped, linted and
-  confirmed. Why: indirect prompt injection has written persistent memory in a shipping assistant (ChatGPT, 2024),
+- **CM-40** (enforced, #48) Memory is written only by the person: Copilot's `remember(text)` is a proposal,
+  linted (no links or domain names, no always/never/ignore/must imperatives, no marker or action JSON shapes, nothing
+  redaction would change, at most 200 characters), at most three per task, and settled at the end of the run: each is
+  shown to the person with the files Copilot read, default No, and only a yes writes it (through `/remember`'s
+  lock and budget). Without a person at a terminal (MCP) nothing is stored. `recall(topic)` reads a `### topic`
+  under `## On request` by name only, with the person's OK on first use per run, at most five times, clipped to
+  2,000 characters and redacted; topic names are never listed. Why: indirect prompt injection has written persistent memory in a shipping assistant (ChatGPT, 2024),
   and memory outlives the chat that wrote it.
 - **CM-41** (enforced, #49) The work folder's AGENTS.md (root only in v1) is trusted by the hash of its absolute
   path and content, as direnv does: a terminal drive shows the full text with invisible characters made visible

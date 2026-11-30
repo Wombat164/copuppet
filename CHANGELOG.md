@@ -2,6 +2,10 @@
 
 ## Unreleased (0.1.6)
 
+- Memory from drives: Copilot may propose up to three short facts with `remember`; at the end of the drive you
+  see each one, with the files Copilot read, and only a yes adds it to your Always memory (never over MCP).
+  Links, instructions and secrets are refused. Copilot can `recall` a topic you keep under `## On request` in
+  MEMORY.md (`### topic`), after your OK (#48).
 - Project rules: a drive sends the work folder's own `AGENTS.md` to Copilot as project preferences once you
   approve it in the terminal (the full text is shown, hidden characters made visible). Approval holds until the
   file changes; over MCP it is never sent. Copilot cannot edit that file (#49).

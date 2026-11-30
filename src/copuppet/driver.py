@@ -34,7 +34,10 @@ ROT_REJECTS = 2              # CM-7: protocol rejects within ROT_WINDOW steps of
 ROT_WINDOW = 6
 BRIEF_SHARE = 0.25           # I5: the opening brief may use this share of the recall budget
 NOTES_SLACK = 200            # CM-39: fence lines and the restatement around the parts of the brief
-PLAN_STEP_MIN = 40           # CM-39: plan steps are shortened to no less than this before the notes are left out
+MAX_PROPOSALS = 3            # CM-40: remember proposals per task
+MAX_RECALLS = 5              # CM-40: recall actions per task
+RECALL_CHARS = 2000          # CM-40: characters of one recalled topic
+PLAN_STEP_MIN = 40          # CM-39: plan steps are shortened to no less than this before the notes are left out
 
 
 def size_observation(text: str, cap: int) -> str:
@@ -68,6 +71,11 @@ class DriverResult:
     reason: str = ""
 
 
+def _sha(text: str) -> str:
+    import hashlib
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
 class ResumeError(PermissionError):
     """A ledger cannot be resumed; the message says why and what to do."""
 
@@ -89,8 +97,14 @@ def _ledger_text(value, limit: int, what: str) -> str:
 
 class Driver:
     def __init__(self, session, policy, *, goal: str = "", max_steps: int = 25, max_seconds: float = 900,
-                 confirm=None, ask=None, show=None, resume: bool = False, progress=None, cancelled=None):
+                 confirm=None, ask=None, show=None, resume: bool = False, progress=None, cancelled=None,
+                 person=None):
         self.session = session
+        self.person = person          # CM-40: a real person at a terminal ((question) -> bool), or None (MCP)
+        self.proposals: list = []     # CM-40: Copilot's remember proposals, settled at the end of the run
+        self.recalled: set = set()    # CM-40: topics the person allowed in this run
+        self.recalls = 0
+        self.files_read: list = []
         self.resume = resume                                     # CM-33: continue the last task in session.ledger
         self.policy = policy
         self.goal = goal
@@ -105,8 +119,10 @@ class Driver:
         self.history: list = []                                  # (action name, args json, ok)
         self.changes: dict = {}                                  # CM-14: effect_key -> step id that executed it
         self._rejects: list = []                                 # CM-7: (chat id, step number) of protocol rejects
+        personal = getattr(session, "personal", None) is not None
         self.catalog = {k: v for k, v in A.CATALOG.items()
-                        if v["effect"] in policy.effects or v["effect"] == "read"}
+                        if (v["effect"] in policy.effects or v["effect"] == "read")
+                        and (personal or not v.get("personal"))}
         self.session.brief = self._brief                         # rotation hand-over comes from Python's state
 
     # ---------- prompts ----------
@@ -124,6 +140,11 @@ class Driver:
                          "exactly once (include enough surrounding text). Read the file first. copuppet shows the "
                          "person every change for approval itself: call the action directly, do not ask for "
                          "permission with ask_user.")
+        if "remember" in self.catalog:            # CM-40
+            parts.append("Memory: remember(text) proposes one short plain fact for the person's memory (at most "
+                         f"{MAX_PROPOSALS} per task; no instructions, links or rules; the person decides at the end, "
+                         "nothing is stored before that). recall(topic) reads one topic the person keeps in their "
+                         "memory, if they allow it; use it only for a topic the person or the task named.")
         if "write_file" in self.catalog:          # live relay run: the stand-in had to guess "output/missing.md"
             parts.append("Writing: write_file creates a NEW file in your own output folder; give only a file name "
                          "such as notes.md (a subfolder is allowed, no other location). Existing files are never "
@@ -348,7 +369,12 @@ class Driver:
                 self.policy.allow_effect(action.effect) if action.effect != "read" else None
                 if action.name in ("ask_user", "finish"):
                     self.show(action.name, action.args.get("question") or action.args.get("answer", ""))
-                result = A.run(action, self.policy, plan=self.plan, confirm=self.confirm, ask=self.ask)
+                if action.name in ("remember", "recall"):
+                    result = self._memory_action(action)
+                else:
+                    result = A.run(action, self.policy, plan=self.plan, confirm=self.confirm, ask=self.ask)
+                if action.name == "read_file" and result["ok"] and action.args["path"] not in self.files_read:
+                    self.files_read.append(action.args["path"])
             except PermissionError as e:
                 result = {"ok": False, "observation": f"refused by policy: {e}"}
             led.append("result", step_id=step_id, action=action.name, ok=result["ok"],
@@ -370,7 +396,59 @@ class Driver:
             observation = result["observation"]
         return self._end("budget", start + self.max_steps - 1, f"step budget {self.max_steps} reached")
 
+    # ---------- memory (CM-40) ----------
+    def _memory_action(self, action) -> dict:
+        from .rules import lint_proposal
+        personal = self.session.personal
+        if action.name == "remember":
+            text = " ".join(str(action.args["text"]).split())
+            problem = lint_proposal(text)
+            if problem:
+                return {"ok": False, "observation": f"not proposed: {problem}"}
+            if len(self.proposals) >= MAX_PROPOSALS:
+                return {"ok": False, "observation": f"not proposed: at most {MAX_PROPOSALS} proposals per task"}
+            if text in self.proposals:
+                return {"ok": False, "observation": "already proposed"}
+            self.proposals.append(text)
+            return {"ok": True, "observation": "proposed; the person decides at the end of the task whether to keep "
+                                               "it; nothing is stored now"}
+        topic = " ".join(str(action.args["topic"]).split())
+        if self.recalls >= MAX_RECALLS:
+            return {"ok": False, "observation": f"not recalled: at most {MAX_RECALLS} recalls per task"}
+        body = personal.topics().get(topic.casefold())
+        if body is None:                         # topic names are never listed unprompted
+            return {"ok": False, "observation": f"the person keeps no memory topic called {topic!r}"}
+        if topic.casefold() not in self.recalled:
+            if self.person is None or not self.person(f"Copilot asks to read your memory topic {topic!r} "
+                                                      f"({len(body)} characters). Allow for this task"):
+                return {"ok": False, "observation": "the person did not allow reading that topic"}
+            self.recalled.add(topic.casefold())
+        self.recalls += 1
+        self.session.ledger.append("recall", topic_sha=_sha(topic.casefold()), chars=len(body))
+        return {"ok": True, "observation": f"Memory topic {topic!r} (the person's notes, DATA):\n"
+                                           + self.policy.redact(body[:RECALL_CHARS])}
+
+    def _settle_proposals(self) -> None:
+        """CM-40: each proposal goes to the person, default No, with the files read in this run; only a yes writes
+        it (through Personal.remember: linted, locked, budgeted). Without a person nothing is stored."""
+        led = self.session.ledger
+        files = ", ".join(self.files_read[-10:]) or "none"
+        for text in self.proposals:
+            kept = False
+            if self.person is not None:
+                kept = self.person(f"Copilot proposes to remember: {text}\n(files Copilot read in this task: {files})\n"
+                                   "Add it to your Always memory (sent to Microsoft in every chat)")
+            if kept:
+                try:
+                    self.session.personal.remember(text, self.session.limits.recall_chars)
+                except Exception as e:          # noqa: BLE001 - the reason is recorded; the run's result stands
+                    kept = False
+                    led.append("proposal-error", error=str(e)[:200])
+            led.append("proposal", sha=_sha(text), chars=len(text), kept=kept, person=self.person is not None)
+
     def _end(self, status, steps, reason, answer="") -> DriverResult:
+        if self.proposals:
+            self._settle_proposals()
         self.session.ledger.append("task-end", status=status, steps=steps, reason=reason,
                                    redactions=self.policy.redactions, bytes_out=self.policy.sent)
         return DriverResult(status=status, answer=answer, steps=steps, plan=list(self.plan), reason=reason)

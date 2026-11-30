@@ -163,15 +163,15 @@ class Runner:
         return Policy(Path(self.cfg.root), effects=effects)
 
     def driver(self, goal: str = "", *, confirm=None, ask=None, show=None, resume: str | None = None,
-               progress=None, cancelled=None, project_ask=None) -> Driver:
+               progress=None, cancelled=None, person_ask=None) -> Driver:
         """A new drive, or with resume=LEDGER the stopped drive recorded there (#7, CM-33): the ledger is
-        continued, the goal comes from it, and nothing whose intent is recorded runs again (I2). project_ask is
-        how the person approves the work folder's AGENTS.md (CM-41); None (MCP, no terminal) never sends it."""
+        continued, the goal comes from it, and nothing whose intent is recorded runs again (I2). person_ask is
+        a real person at a terminal: approves the project AGENTS.md (CM-41), memory proposals and recalls (CM-40); None (MCP, no terminal) means none of these happen."""
         self._session = None                  # the drive opens its own chats
         policy = self.policy()
         if self.personal is not None:
             from .rules import ProjectRules
-            self.personal.project = ProjectRules(policy.root, ask=project_ask)
+            self.personal.project = ProjectRules(policy.root, ask=person_ask)
         limits = Limits(max_turns=self.cfg.max_chat_turns, margin_turns=0) if self.cfg.max_chat_turns else Limits()
         if resume:
             path = Path(resume).expanduser()
@@ -185,7 +185,7 @@ class Runner:
                     personal=self.personal)
         return Driver(s, policy, goal=goal, max_steps=self.cfg.max_steps, max_seconds=self.cfg.max_seconds,
                       confirm=confirm, ask=ask, show=show, resume=bool(resume), progress=progress,
-                      cancelled=cancelled)
+                      cancelled=cancelled, person=person_ask)
 
     def close(self) -> None:
         if self._backend is not None:
