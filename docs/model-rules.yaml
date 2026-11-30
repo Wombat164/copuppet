@@ -358,6 +358,78 @@ rules:
     status: planned
     statement: App lifecycle - closed when the authenticated stream drops for over 90 s, pending cards declined on close and after a sleep gap, the run ended on the record, one app per user with a PID lock, doctor reports Edge policies, AppLocker and the fallback that applies.
     issue: 113
+  - id: CM-59
+    kind: rule
+    status: planned
+    seam: backend
+    statement: A backend conformance suite over a backend factory, run by the fake, relay and replay backends and by the Edge backend against recorded DOM fixtures; I7 to I12 are its obligations.
+    issue: 116
+  - id: CM-60
+    kind: rule
+    status: planned
+    seam: agent, model
+    statement: Two internal ports, ModelService and AgentRun; OpenAI /v1, MCP, ACP, the terminal and the app are wire adapters over them and hold no policy.
+    issue: 117
+  - id: CM-61
+    kind: rule
+    status: planned
+    seam: agent
+    statement: Structured approvals (kind, run, step, capability, paths, rendered content, sha256, expiry) with adapter guarantee flags required per approval kind; only an allow for this id and hash executes after a re-check; approvals expire with run, cancel, close and sleep gaps.
+    issue: 117
+  - id: CM-62
+    kind: rule
+    status: planned
+    seam: provider
+    statement: The /v1 profile is a field table pinned to a dated OpenAI spec snapshot (unknown fields ignored and logged); every refusal uses OpenAI's error shape; /v1/responses is 404; stream and usage shapes as specified.
+    issue: 118
+  - id: CM-63
+    kind: rule
+    status: planned
+    seam: provider
+    statement: Caps and the latch are final (403); 429 or 503 only when nothing was sent, with Retry-After and retry-after-ms; worst-case latency stated and an over-limit queue wait refused.
+    issue: 118
+  - id: CM-64
+    kind: rule
+    status: planned
+    seam: provider
+    statement: Title requests answered locally only on exact recorded templates; a copilot-local model id answers title-shaped input and refuses the rest (400); the latch applies; hits logged.
+    issue: 118
+  - id: CM-65
+    kind: rule
+    status: planned
+    seam: provider
+    statement: Pinned reference clients (opencode, Chatbox); fixtures from synthetic profiles with a scrub gate; replay against a fake Copilot; openai-python in CI; AI SDK retries recorded once as data; drift opens an issue; the Obsidian recipe sets Enable CORS on and agent mode off; known text tool-call protocols in system prompts refused.
+    issue: 118
+  - id: CM-66
+    kind: rule
+    status: planned
+    seam: knowledge
+    statement: A read port over the folder adapter; etags computed by copuppet; writes stay on the edit path and refuse on any change; cloud placeholders not read without the person's OK; writes read back; sync-conflict siblings reported; other stores stay MCP tools.
+    issue: 119
+  - id: CM-67
+    kind: rule
+    status: planned
+    seam: agent
+    statement: The ACP adapter is non-attesting - copuppet-owned confirmation or a configured client for writes and scripts; allow_once and reject_once only, random option ids bound to the hash, 700 ms floor; mcpServers ignored, no embedded context, cwd under configured roots, no capability modes; loadSession off until the ledger is keyed; random tool call ids; cancel latch under the write lock.
+    issue: 120
+  - id: CM-68
+    kind: rule
+    status: planned
+    seam: provider, agent
+    statement: Markdown images and links with query strings in replies are neutralised unless the person opted in; a skin precondition stops the run when Copilot's web grounding is on.
+    issue: 121
+  - id: CM-69
+    kind: rule
+    status: planned
+    seam: core
+    statement: Per-chat taint labels - private and untrusted sources are not mixed in one chat without a fresh chat or the person's OK; the ledger records the labels.
+    issue: 121
+  - id: CM-70
+    kind: rule
+    status: planned
+    seam: core
+    statement: The ledger record schema is versioned with one validator used by runs verify and replay.
+    issue: 122
   # ---------------- hypotheses: tests of the model itself ----------------
   - id: H-1
     kind: hypothesis

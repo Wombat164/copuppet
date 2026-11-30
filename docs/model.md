@@ -371,6 +371,105 @@ run. CM-45 and CM-46 enforced.
 **Build order.** Python pure function (CM-44, #95), Python writes (CM-47, #96), PowerShell with approval (CM-45,
 CM-46, #97).
 
+## Seams (2026-11-30): roles, ports, contracts and what crosses them
+Position: copuppet is a model adapter (Copilot through its UI) plus guardrails for managed PCs. Everything outside
+the core crosses a seam, and each seam has rules in the register (tagged `seam:`), claimed by tests like every
+other rule. Obsidian is one instance of the knowledge seam and, through its plugins, one client of the model role;
+nothing couples those.
+
+    Copilot web UI --[seam 0: backend + skin]--> core (Session, Driver, Policy, Ledger, gates)
+    core --[model role: ModelService]--> wire adapters: OpenAI /v1 (serve), MCP copilot_ask
+    core --[agent role: AgentRun]------> wire adapters: terminal, the app, MCP copilot_drive, ACP (later)
+    core --[knowledge: read port]------> Markdown folder + convention profile;  other stores stay MCP tools (CM-53)
+
+**Prior art (2026-11-30; sources in the private record).**
+- Provider: OpenAI recommends the Responses API for new projects but keeps Chat Completions supported, and every
+  observed client uses it. Errors use `{error:{message,type,param,code}}`; openai-python retries 408, 409, 429 and
+  5xx and honours `x-should-retry` and `retry-after-ms`; the AI SDK retries up to 2 times on retryable errors and
+  caps Retry-After at 60 s. No OpenAI-compatibility conformance suite is published. Titles: opencode
+  (`small_model`) and Open WebUI (task model) can route them to another model; there is no standard marker.
+- Agent: the Agent Client Protocol (JSON-RPC over stdio; `session/prompt`, `session/update`,
+  `session/request_permission` with allow_once/allow_always/reject_once/reject_always, `session/cancel`; whole-text
+  diffs; Python SDK `agent-client-protocol`) is spoken by Zed, JetBrains, Neovim, Emacs and Obsidian plugins (Copilot
+  for Obsidian's agent mode bundles ACP adapters; confirmed in its code). The client renders permissions and may
+  auto-allow. OpenAI Agents SDK, LangGraph and the Claude Agent SDK all pause a run for approval and resume it;
+  LangGraph warns to re-read external state after a pause. AG-UI and A2A are out of scope.
+- Seams: ports and adapters with one shared conformance suite per port (Django backends, SQLAlchemy dialects,
+  fsspec, ADBC), capability negotiation (MCP, LSP), local-first and file-over-app (the folder is the source of
+  truth), CommonMark-style numbered fixture corpora, consumer-driven contracts (Pact) and recorded traffic, STRIDE
+  per trust boundary, OWASP LLM Top 10 2025, Willison's lethal trifecta, CaMeL.
+
+**Measured (2026-11-30, evidence in the private record).** Copilot for Obsidian 4.1.0 passes its own Test without
+the Enable-CORS switch but its chat fails (renderer Origin); with the switch on it works, sends no Origin and costs
+three requests per message (two title requests). Chatbox 1.24.7 works as installed (Electron strips the Origin) and
+sends one title request per conversation. Jan 0.8.8 could not be automated (Tauri overrides WebView2 arguments).
+
+**Red teams 12 (security) and 13 (architecture), 2026-11-30.** Architecture: the volatile seam was missing (the
+Copilot backend and skin); the split is by role (model, agent), not by protocol; a lowest-common-denominator person
+port either loses guarantees or overpromises; the draft reversed recorded decisions (Origin opt-in, MCP writes,
+switches, knowledge writes); the knowledge port leaked folder assumptions an MCP store cannot meet; recorded client
+traffic carries personal data; too much process for one maintainer. Security: ACP approvals are only as
+trustworthy as the client (auto-allow, plugins in the same renderer, the client renders the diff); ACP session
+inputs (`mcpServers`, `cwd`, embedded resources, modes) bypass existing rules; SX-3 the egress key ignored `<env>`
+blocks (confirmed, fixed in #115); the trifecta break was not structural (regex redaction, reply links and images,
+Copilot's web grounding); capability-gated skips let unsafe adapters pass; a retryable status after a send
+duplicates turns; OneDrive placeholders and DriveFS break the reparse and hard-link guards; the title shortcut is a
+client-controlled prefix.
+
+**Decisions (decide loop, 2026-11-30).**
+1. Reference clients: opencode and Chatbox, pinned (current and previous); Copilot for Obsidian is a recipe
+   (Enable CORS on, agent mode off). All recordings from synthetic profiles. (Both red teams.)
+2. Caps and the latch keep a final status (403); a retryable status only when nothing was sent. (Both.)
+3. ACP after the app, as a non-attesting channel with a capability ceiling. (Both.)
+4. A changed file refuses the write; no conflict files. (Both.)
+5. Seam rules live in the register with a `seam:` tag; safety tests are never skippable. (Both.)
+6. Title requests: exact recorded templates answered locally, plus a `copilot-local` model id that refuses
+   anything not title-shaped. (Person's choice.)
+7. The trifecta break is structural now: reply links and images neutralised, a web-grounding check, and per-chat
+   taint labels. (Person's choice.)
+
+**Rules (planned; issues #116 to #122).**
+- **CM-59** (seam 0) A backend conformance suite, parameterised by a backend factory, run by the fake, relay and
+  replay backends; the Edge backend passes it against recorded DOM fixtures; I7 to I12 are its obligations.
+- **CM-60** (agent, model) Two internal ports: ModelService (ask, turn, complete) and AgentRun (start, progress,
+  approvals, cancel, resume). OpenAI `/v1`, MCP, ACP, the terminal and the app are wire adapters over them and hold
+  no policy.
+- **CM-61** (agent) Approvals are structured (kind, run, step, capability, paths, rendered content, sha256, expiry)
+  and replace `confirm(str)`. Adapters declare guarantees (exact rendering, hidden-character marking, dwell,
+  trusted input, can approve); each approval kind requires some; an adapter without them refuses the action with
+  the reason. Only an allow for this id and this hash executes, after re-checking the hash and the target's state;
+  approvals expire with their run, on cancel, on close and after a sleep gap.
+- **CM-62** (provider) The `/v1` profile is a field table (accept, ignore, refuse; unknown fields ignored and logged)
+  pinned to a dated snapshot of OpenAI's spec; every refusal, guards included, uses OpenAI's error shape;
+  `/v1/responses` is 404; streaming and usage shapes as specified; non-stream replies always carry usage.
+- **CM-63** (provider) Caps and the latch are final (403); 429 or 503 only when nothing was sent to Copilot (the
+  `may_resubmit` proof), with `Retry-After` and `retry-after-ms`; worst-case latency (queue, rotation, first start)
+  is stated and a projected queue wait over the limit is refused.
+- **CM-64** (provider) Title requests are answered locally only when they match an exact template recorded from a
+  reference client or recipe; a `copilot-local` model id answers title-shaped input and refuses anything else (400);
+  the latch applies; each hit is logged.
+- **CM-65** (provider) Reference clients are pinned versions; fixtures come from synthetic profiles and a scrub gate
+  fails on home paths, user and host names and token shapes; fixtures replay against a fake Copilot; openai-python
+  runs against `serve` in CI; the AI SDK's retry behaviour is recorded once as data (C1); drift opens an issue; the
+  Obsidian recipe sets Enable CORS on and agent mode off, and system prompts carrying a known text tool-call
+  protocol are refused.
+- **CM-66** (knowledge) A read port (list, read, search, properties, links, backlinks) over the folder adapter;
+  copuppet computes etags (sha256 of raw bytes) and writes stay on the edit path, refusing on any change; cloud
+  placeholders (recall-on-access or offline attributes) are not read unless the person allows the download;
+  writes are read back; sync-conflict siblings (Syncthing, OneDrive, Drive) are reported; other stores stay MCP
+  tools (CM-53).
+- **CM-67** (agent) The ACP adapter is a non-attesting channel: writes and scripts need a copuppet-owned
+  confirmation or a client named in the user config; only allow_once and reject_once, with random per-approval
+  option ids bound to the content hash and a 700 ms floor; `mcpServers` ignored, embedded context off, `cwd` under
+  configured roots, no capability-changing modes; `loadSession` off until the ledger is keyed (#88); random tool
+  call ids; a cancel latch checked under the write lock.
+- **CM-68** (provider, agent) Markdown images and links with query strings in Copilot's replies are neutralised
+  unless the person opted in; a skin precondition stops the run when Copilot's web grounding is on.
+- **CM-69** (core) Per-chat taint labels: sources are labelled private (by folder in the profile) or untrusted
+  (other people's content, web, mail, results from untrusted servers); once one kind is in a chat, the other needs a
+  fresh chat or the person's OK; the ledger records the labels.
+- **CM-70** (core) The ledger record schema is versioned with one validator, used by `runs verify` and replay.
+
 ## The app (2026-11-30): a minimal desktop window for people without opencode
 Goal: `copuppet app` opens a desktop-looking window (Edge app mode, the Edge copuppet already needs) where a person
 chats with Copilot, works on a folder with live steps and approval cards, flips capability switches and sees run
