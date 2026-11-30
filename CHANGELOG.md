@@ -4,6 +4,13 @@
 
 Copilot as a local model for opencode, and the design model is now checked by the tests.
 
+- Security and correctness fixes from a red team review, each with a test: serve asks about every system
+  message and again whenever the instructions' content changes; a request that waited during a Copilot challenge
+  is never sent; long conversations move to a fresh chat with the whole transcript instead of failing; message
+  text cannot imitate a turn boundary; the token file is private and rotated only after the port is bound.
+  Driver: an edit never writes through a planted link; a private key read page by page is always redacted; every
+  edit keeps its own backup; the same change spelled with another path runs once; writing an AGENTS.md-like file
+  carries the instruction-file warning.
 - `python -m copuppet serve` (experimental): Copilot as a text-only model for opencode on 127.0.0.1, behind a
   token. `--print-config` prints the opencode provider and a `copuppet` agent with tools off. A continued
   conversation sends only the new message to the same Copilot chat; an edited one starts a fresh chat. Titles are

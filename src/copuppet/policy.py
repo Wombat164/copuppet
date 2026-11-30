@@ -23,7 +23,8 @@ DEFAULT_DENY = (".env", ".env.*", "*.pem", "*.key", "*.pfx", "*.p12", "id_rsa*",
 WRITE_SUFFIXES = (".md", ".txt", ".csv", ".json", ".yaml", ".yml", ".log", ".tsv")
 EDIT_SUFFIXES = (".md", ".txt")                 # files Copilot may create or change in the work folder (#43)
 # files other agents read as instructions: an edit is allowed but the approval carries a warning
-INSTRUCTION_FILES = ("claude.md", "agents.md", "gemini.md", "copilot-instructions.md")
+INSTRUCTION_FILES = ("claude.md", "claude.local.md", "agents.md", "agent.md", "agents.override.md", "gemini.md",
+                     "copilot-instructions.md", ".cursorrules", ".windsurfrules", "conventions.md")   # RD-9
 DOS_DEVICES = {"con", "prn", "aux", "nul", "conin$", "conout$", "clock$",
                *(f"com{i}" for i in range(10)), *(f"lpt{i}" for i in range(10))}
 _KEY = r"(?:password|passwd|pwd|pass|secret|api[_-]?key|apikey|token|client[_-]?secret|access[_-]?key|auth)"
@@ -152,6 +153,16 @@ class Policy:
         out = text
         for name, pat in SECRET_PATTERNS:
             out, n = pat.subn(f"[REDACTED:{name}]", out)
+            if n:
+                self.redactions.append((name, n))
+        return out
+
+    def redact_lines(self, text: str) -> str:
+        """RD-2 (CM-15): redact a whole file before it is paged or searched, keeping its line count, so a page or a
+        clipped search hit can never hold an unredacted part of a secret that spans lines."""
+        out = text
+        for name, pat in SECRET_PATTERNS:
+            out, n = pat.subn(lambda m, name=name: f"[REDACTED:{name}]" + "\n" * m.group(0).count("\n"), out)
             if n:
                 self.redactions.append((name, n))
         return out
