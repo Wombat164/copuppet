@@ -19,7 +19,10 @@ from pathlib import Path, PureWindowsPath
 
 DEFAULT_DENY = (".env", ".env.*", "*.pem", "*.key", "*.pfx", "*.p12", "id_rsa*", "id_ed25519*", "*.kdbx",
                 "credentials*", "*secret*", ".git", ".copuppet", ".ssh", ".aws", ".azure", ".gnupg", ".npmrc", ".pypirc",
-                ".netrc", "*.kube*", "kubeconfig*")
+                ".netrc", "*.kube*", "kubeconfig*",
+                # FK-1: note-app settings and caches (plugin data.json holds API keys; caches hold note copies)
+                ".obsidian", ".trash", ".smart-env", ".logseq", ".foam", ".silverbullet", ".zettlr", ".dendron",
+                ".vscode", ".idea")
 WRITE_SUFFIXES = (".md", ".txt", ".csv", ".json", ".yaml", ".yml", ".log", ".tsv")
 EDIT_SUFFIXES = (".md", ".txt")                 # files Copilot may create or change in the work folder (#43)
 # files other agents read as instructions: an edit is allowed but the approval carries a warning

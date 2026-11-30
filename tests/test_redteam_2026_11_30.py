@@ -128,3 +128,17 @@ def test_rd9_writing_an_agent_instruction_file_carries_the_warning(root):
 
 def test_rd11_the_real_catalog_passes_its_own_validator():
     validate_catalog(A.CATALOG)
+
+
+@pytest.mark.model("I6")
+@pytest.mark.parametrize("rel", [".obsidian/plugins/copilot/data.json", ".smart-env/index.json", ".trash/old.md",
+                                 ".logseq/config.edn", "sub/.obsidian/workspace.json"])
+def test_fk1_note_app_settings_and_caches_are_never_read(root, rel):
+    f = root / rel
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text("key: abcdefghijklmnopqrstuvwxyz0123456789\n", encoding="utf-8")
+    p = Policy(root)
+    with pytest.raises(PermissionError, match="path-denied"):
+        A.run(act("read_file", path=rel), p, plan=[], confirm=None, ask=None)
+    hits = A.run(act("search_text", query="abcdefghij"), p, plan=[], confirm=None, ask=None)
+    assert "abcdefghij" not in hits["observation"]
