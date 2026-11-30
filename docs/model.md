@@ -371,6 +371,58 @@ run. CM-45 and CM-46 enforced.
 **Build order.** Python pure function (CM-44, #95), Python writes (CM-47, #96), PowerShell with approval (CM-45,
 CM-46, #97).
 
+## The app (2026-11-30): a minimal desktop window for people without opencode
+Goal: `copuppet app` opens a desktop-looking window (Edge app mode, the Edge copuppet already needs) where a person
+chats with Copilot, works on a folder with live steps and approval cards, flips capability switches and sees run
+history. No install, no new runtime (C1, C2, C5). It replaces the terminal chat improvements (#104, closed) and
+amends decision 4 of "Front ends and knowledge bases": the approval page no longer waits, it is this app.
+
+**Prior art (2026-11-30; sources in the private record).** Claude desktop's Code tab (sessions, collapsible tool
+steps, a Changes pane with per-file diffs, permission modes, Allow once / Always / Deny cards), Cowork (connected
+folders only, deletes always prompt), Codex app (review pane; approvals versus sandbox), Goose (Approve and Smart
+Approve modes, per-tool "never allow"), opencode desktop (Tauri, moving to Electron). Eel opens Chrome app mode and
+detects a closed window by its websocket count. Anthropic: people accept 93% of manual prompts. Ollama
+CVE-2024-28224 (DNS rebinding; exact Host is the fix) and Jupyter CVE-2026-40110 (Origin matched by pattern; exact
+equality is the fix). Measured: Edge `--app` with its own profile works from Python; the page's own GET fetches
+carry no Origin but `Sec-Fetch-Site: same-origin`.
+
+**Red team 11 (2026-11-30; details in the private record).** AP-1 (confirmed): a token in the launch URL lands in
+the command line, Edge's History and session-restore files. AP-2: the first load sends `Sec-Fetch-Site: none`; a
+reload loses an in-memory token. AP-3: EventSource cannot send the token. AP-4 (confirmed): a second Edge start
+hands off to a running instance, so the launched process is not the window's lifetime; minimised pages throttle
+timers. AP-5: a process that takes the port after the server dies receives the token and can feed the window fake
+cards. AP-6: approvals were plain strings, not bound to the action. AP-7 (confirmed, fixed in #112 for today's
+terminal approvals): hidden characters missed, diffs cut at 120 lines, names unchecked. AP-8: Copilot's text can
+talk the person into flipping switches. AP-10: Edge policies on managed PCs (forced sign-in, sync, URL block lists,
+DLP extensions) and AppLocker on a per-user pythonw.
+
+**Decisions (decide loop, 2026-11-30).**
+1. **One live task plus a read-only history**; resume goes through the existing goal confirmation.
+2. **Separate from `serve`**, with a shared lock so only one of them drives Copilot at a time.
+3. **Opens on a plain chat with every capability off**; a folder task starts when the person picks a folder.
+4. **Allow once only**: every PowerShell script, edit and write is its own card (Python pure functions need none).
+
+**Rules (planned, #113).**
+- **CM-55** Launch and auth: the launch URL carries a one-time code (single use, 30 s) that the first load redeems
+  for a session token kept only in page memory; a fresh Edge profile per launch, deleted on exit; Host exactly
+  `127.0.0.1:PORT`; `Sec-Fetch-Site` `same-origin`, or `none` only for `GET /`; Origin absent or exactly the app's
+  own; the token in an Authorization header, compared in constant time; progress as an authenticated fetch stream,
+  never EventSource; a nonce CSP with `frame-ancestors 'none'`, no CDN; any connection error is final for the page
+  (it blanks, never reloads); the server kills its Edge on exit; a lost token means "reopen from copuppet".
+- **CM-56** Approvals are structured and bound: kind, run, step, capability, paths and the sha256 of the content;
+  the card id is an HMAC over those; the decision echoes the hash and execution happens only if it still matches;
+  one decision per card (a second gets 409), cards die with their run; the whole diff or script is shown with
+  hidden characters marked and Allow enables only after it was scrolled to the end, visible and focused for 700 ms
+  and clicked by a trusted event; Deny has default focus; a card never takes focus while the person types.
+- **CM-57** Switches change only by a trusted click on the settings screen (plus a typed confirmation for risky
+  ones), never during a run (they apply from the next), and are written to the user config and the ledger. Copilot's
+  text is labelled as Copilot's and unverified, never carries links or buttons, and the settings screen says that
+  Copilot never needs a switch changed.
+- **CM-58** Lifecycle: the window counts as closed when its authenticated stream drops for more than 90 s; after a
+  sleep or resume gap every pending card is declined as stale; pending cards are declined on close and the run ends
+  on the record; one app per user (a lock with PID and start time); `doctor` reports Edge policies and AppLocker
+  results and which fallback applies (the same window in a normal tab, then the URL printed).
+
 ## Front ends and knowledge bases (2026-11-30)
 Position: copuppet is the model adapter (Copilot through its UI) plus guardrails for managed PCs. opencode and
 other apps own the agent and the UI; driver mode is for PCs where they cannot be installed, and for MCP clients.
