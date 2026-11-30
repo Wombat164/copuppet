@@ -62,11 +62,23 @@ def gate(code, work, groups=frozenset()):
         return psgate.check(code, psgate.facts(path), Policy(work), groups)
 
 
+@pytest.fixture(scope="module")
+def attack_facts(tmp_path_factory):
+    """All attack cases parsed in one PowerShell session (CI runners start PowerShell slowly)."""
+    folder = tmp_path_factory.mktemp("ps")
+    names, paths = sorted(ATTACKS), []
+    for i, name in enumerate(names):
+        (folder / str(i)).mkdir()
+        paths.append(psgate.write_script(ATTACKS[name], str(folder / str(i)))[0])
+    return dict(zip(names, psgate.facts_many(paths)))
+
+
 @windows
 @pytest.mark.model("CM-45")
 @pytest.mark.parametrize("name", sorted(ATTACKS))
-def test_the_gate_refuses_red_team_9s_cases(work, name):
-    problems, _ = gate(ATTACKS[name], work)
+def test_the_gate_refuses_red_team_9s_cases(work, attack_facts, name):
+    assert not attack_facts[name].get("unavailable") or name.startswith("CA-6")
+    problems, _ = psgate.check(ATTACKS[name], attack_facts[name], Policy(work))
     assert problems, name
 
 
