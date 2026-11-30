@@ -26,14 +26,18 @@ the brief redacted.
 clean Ctrl+C. 0.1.4.1 after it, from the first setup run on Microsoft 365 Copilot Chat: #62 setup shows its other
 guesses and lets the person click the element; branding is never offered as the account.
 
-## 0.1.5: rules and memory, real runs become tests
+## 0.1.5: opencode provider (text), rules and memory, real runs become tests
 First: confirm `copuppet setup` on Microsoft 365 Copilot Chat with 0.1.4.1 (the click-to-pick path).
+- #65 Provider mode rung 1: `copuppet serve`, Copilot as a text model for opencode (docs/model.md, Provider mode).
 - #47 Personal rules (`~/.copuppet/AGENTS.md`) and Always memory in every chat (`/rules`, `/remember`, `/memory`).
 - #48 `remember` proposals (queued, capped, linted) and `recall` by topic (confirmed).
 - #49 Project rules from the work folder's `AGENTS.md`: trust on first use, sent as data; never run its commands.
 - #6 Record real runs as replay fixtures. #7 Resume a stopped drive from its ledger.
 - #8 The real recall ceiling. #9 Calibrate the off-screen and visible display modes.
 - #10 Progress and cancel for `copilot_drive` over MCP.
+
+## 0.1.6: opencode provider with tools
+- #66 Provider mode rung 2: tool calls for opencode, read-only by default, any other tool only when named at start.
 
 ## 0.2.0: Python end to end
 - #32 An own Edge backend over a CDP pipe, standard library only, replacing Playwright and its bundled Node.js;

@@ -122,7 +122,8 @@ prior-art scan. Decisions on the open points are recorded under "v4 decisions".
   then launches Edge with `--remote-debugging-pipe`); pyyaml, greenlet and pydantic-core are compiled extension
   modules in ordinary wheels.
 - **C2 User space.** pip `--user` or pipx, no admin, no services, no system-wide installs.
-- **C3 A normal user, through the UI.** No API, no Microsoft Graph, no tenant setup, no internal endpoints.
+- **C3 A normal user, through the UI.** No API, no Microsoft Graph, no tenant setup, no internal endpoints. Amended 2026-11-30: the UI may be
+  exposed as a local API to clients the person starts (provider mode), never through Copilot's internal endpoints.
 - **C5 A fresh user, default settings** (added the same day). A non-technical person must be able to run
   everything in default settings: first run creates what it needs with safe defaults and plain explanations; no
   YAML editing or flags for the common path; optional tools are never required.
@@ -314,6 +315,71 @@ the session brief was sent unredacted. Both are fixed regardless of the decision
     reply and busy; the person confirms the two privacy proofs on highlighted elements in the visible window;
     stops when unsure; no click actions in a generated skin) plus public seed hints for consumer Copilot, never
     trusted without the probe and the person's confirmation. C4 is amended only to allow published hints.
+
+## Provider mode (2026-11-30): copuppet as an OpenAI-compatible endpoint for opencode
+Goal: opencode (and other OpenAI-compatible clients) uses Copilot through copuppet as its model. This reverses the
+driver-mode split: **the client executes tools** (shell, edits) under its own permissions; copuppet's job is to be
+a trustworthy local endpoint whose model is Copilot through its UI (C3), within C1, C2 and C5.
+
+**Prior art** (GitHub pass and READMEs, 2026-11-30):
+
+| Project | What it does | Learned |
+|---|---|---|
+| sums001/Windows-Copilot-API (Python, MIT) | copilot.com as a local OpenAI server; Playwright only for sign-in, then copilot.com's internal SignalR protocol | API shape (`/v1`, `conversation_id` threads, a session pool, rate limits); its transport is ruled out by C3 |
+| ericc-ch/copilot-api (TS, MIT) | GitHub Copilot as OpenAI and Anthropic API | server shape, streaming; warns that automated use can trigger abuse detection; rate limit and wait options |
+| Oct4Pie/toolbridge (TS, MIT) | tool calling for models without it, by prompt (XML), with a tolerant parser | re-inject the tool definitions in long conversations; parse streamed fragments; pass-through switch |
+| BinaryBeastMaster/chat-relay (AGPL) | Cline/RooCode to web chat UIs via an OpenAI server and a browser extension over WebSocket | the relay split (server, browser side); ideas only (license) |
+| syntaxsurge/chatgpt_web_automator (MIT) | one browser for many clients behind a lock; no streaming | the queue; a counter-example for internal endpoints |
+| opencode docs and the owner's config | custom provider: `npm: @ai-sdk/openai-compatible`, `options.baseURL: http://127.0.0.1:PORT/v1`; per-model capabilities, tools can be off | a tools-off model is a safe first rung; streaming is expected (`chunkTimeout`) |
+
+**Design draft.**
+- `copuppet serve`: `POST /v1/chat/completions` (streaming and non-streaming), `GET /v1/models`; standard-library
+  HTTP server, one worker owning the browser (calls queue), started by the person, never a service (C2).
+- **Local trust**: bind 127.0.0.1 only; a random bearer token created on first run in `~/.copuppet` and required
+  on every request; requests with a browser `Origin` or a non-local `Host` are refused (DNS rebinding, a web page
+  calling the port); the printed opencode snippet reads the token from an environment variable.
+- **Stateless to stateful**: a conversation is keyed by the hash of its system prompt and first user message; a
+  request whose messages extend the stored transcript sends only the new tail into the same session; anything else
+  starts a fresh session with the history fed as data (Session.feed).
+- **Two rungs for tools**: (1) tools off: Copilot answers as text, opencode only chats and plans; (2) tools
+  emulated: the request's tool schemas become a strict contract (nonce, exactly one JSON block, known names and
+  arguments, parsed by the protocol gate), returned as OpenAI `tool_calls`; `tool` results go back as fenced DATA;
+  tool definitions are re-sent after every chat switch (toolbridge's lesson).
+- **Honest replies**: an unusable reply (incomplete, unbound) returns an HTTP error with the reason, never partial
+  text (P6); a challenge or throttle notice returns 429 and stops (I12); streaming emits the complete, bound reply
+  as chunks only after it is complete.
+- **Size**: opencode's system prompt and tool schemas are large; the first chat gets them in parts within
+  `max_prompt_chars`; a request that cannot fit is refused with the reason.
+- **Pacing**: human-scale gaps between turns and a per-minute cap, because an agent loop sends many turns.
+
+**Red team 8 (verified items run locally):** the protocol gate proves form, not intent: once the client executes
+tools, a file it reads can steer Copilot into a harmful shell call; the AI SDK retries 429 and 5xx, so a throttle
+answer gets retried; Python's http.server allows a second process to bind the same loopback port by default
+(allow_reuse_address) and is single-threaded without timeouts (one slow request blocks all, a 200 MB body is read
+into memory); it passes forged Host and Origin headers through; `localhost` resolves to ::1 first on Windows; an
+environment-variable token is inherited by the client's shell tool; a silent 30-60 s turn trips the client's chunk
+timeout; conversation keys from the opening alone collide and break on compaction.
+
+**Decisions (decide loop, 2026-11-30).**
+1. **Rung 1 ships first**: text only (the opencode model has tools off); rung 2 (tool calls) follows.
+2. **Tools**: nothing is emitted unless named at start (`--allow-tool NAME`), also on a managed PC; the opted-in
+   tools are printed and logged; the gate's limits (form, not intent) are stated plainly.
+3. **Token**: a random token in a file under `~/.copuppet`, rotated at every start, read by opencode through file
+   substitution (never an environment variable); live check of `{file:}` on opencode 2.4.3 before relying on it.
+4. **Conversation identity**: a hash chain over the whole normalised transcript, exact prefix match; issued tool-call
+   ids verified; anything else is a fresh session; in memory only.
+5. **Throttle and challenge**: a latch plus a non-retryable 403 until the person clears it at the console (I12).
+6. **Streaming**: empty-delta heartbeats while Copilot types; errors as in-stream events; a client abort rotates the
+   session.
+7. **Pacing**: 6 turns per minute and 200 per day by default, configurable; a cap hit is a clear non-retryable error.
+8. **Egress**: budgets per conversation and per day, feeds charged; tool-call arguments with redaction markers are
+   refused; temporary chats required; a first-run statement of what leaves the machine.
+9. **Hosts**: bind the literal 127.0.0.1 with exclusive address use; Host must equal `127.0.0.1:PORT`; any Origin
+   refused; no CORS or OPTIONS; threading server with socket timeouts, a connection cap and Content-Length limits;
+   refuse to start when other users' interactive sessions are active.
+10. **Packaging**: core command `copuppet serve` (standard library only), off until started, marked experimental.
+    **C3 amended**: Copilot is still driven only through its UI; that UI may be exposed as a local API to clients the
+    person starts.
 
 ## Invariants (each a test on the fake backend)
 I1 execute only when complete, bound, nonce match, exactly one code block. I2 at most once per step, keyed on intent.
