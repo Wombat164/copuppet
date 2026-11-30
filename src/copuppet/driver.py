@@ -58,7 +58,7 @@ def effect_key(name: str, args: dict) -> str:
 
 @dataclass
 class DriverResult:
-    status: str                    # finished | budget | loop | format | stopped
+    status: str                    # finished | budget | loop | format | stopped | cancelled
     answer: str = ""
     steps: int = 0
     plan: list = field(default_factory=list)
@@ -67,7 +67,7 @@ class DriverResult:
 
 class Driver:
     def __init__(self, session, policy, *, goal: str, max_steps: int = 25, max_seconds: float = 900,
-                 confirm=None, ask=None, show=None):
+                 confirm=None, ask=None, show=None, progress=None, cancelled=None):
         self.session = session
         self.policy = policy
         self.goal = goal
@@ -76,6 +76,8 @@ class Driver:
         self.confirm = confirm or (lambda msg: False)          # writes are declined unless a person confirms
         self.ask = ask or (lambda q: "(no person available; decide yourself)")
         self.show = show or (lambda kind, text: None)           # shows Copilot text, labelled as Copilot output
+        self.progress = progress or (lambda done, total, text: None)   # #10: one call per executed step
+        self.cancelled = cancelled or (lambda: False)            # #10: checked before every step and every action
         self.plan: list = []
         self.history: list = []                                  # (action name, args json, ok)
         self.changes: dict = {}                                  # CM-14: effect_key -> step id that executed it
@@ -147,6 +149,8 @@ class Driver:
         for n in range(1, self.max_steps + 1):
             if time.time() - t0 > self.max_seconds:
                 return self._end("budget", n - 1, f"wall clock {self.max_seconds:g}s reached")
+            if self.cancelled():                                   # CM-35: a cancel ends the task on the record
+                return self._end("cancelled", n - 1, "cancelled by the client before the next step")
             nonce, step_id = new_nonce(), f"s{n}"
             try:
                 prompt = self.policy.charge(self._step_prompt(nonce, step_id, observation))
@@ -189,6 +193,9 @@ class Driver:
                 observation = (f"Skipped: this {action.name} is identical to step {self.changes[change]}, which was "
                                "already executed. Do not repeat it; continue with the next step of your plan.")
                 continue
+            if self.cancelled():                                   # CM-35: the reply came, the action never runs
+                led.append("cancelled", step_id=step_id, action=action.name)
+                return self._end("cancelled", n - 1, f"cancelled by the client; {action.name} was not executed")
             led.append("intent", step_id=step_id, action=action.name, effect=action.effect)
             try:
                 self.policy.allow_effect(action.effect) if action.effect != "read" else None
@@ -204,6 +211,8 @@ class Driver:
             self.history.append((action.name, json.dumps(action.args, sort_keys=True), result["ok"]))
             if len(self.history) >= 2 and self.history[-1][:2] == self.history[-2][:2] and not result.get("done"):
                 self.session.request_rotation("rot signal: the same action twice in a row (CM-7)")
+            self.progress(n, self.max_steps, f"{step_id} {action.name}: {'ok' if result['ok'] else 'refused'}"
+                          + (f" - Copilot: {action.why[:160]}" if action.why else ""))
             if result.get("done"):
                 return self._end("finished", n, "", answer=result.get("answer", ""))
             loop = self._looping()

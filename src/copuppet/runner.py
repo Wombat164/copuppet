@@ -123,12 +123,12 @@ class Runner:
         effects = ("read",) + (("write-local",) if self.cfg.allow_writes else ()) +             (("edit-text",) if self.cfg.allow_edits else ())
         return Policy(Path(self.cfg.root), effects=effects)
 
-    def driver(self, goal: str, *, confirm=None, ask=None, show=None) -> Driver:
+    def driver(self, goal: str, *, confirm=None, ask=None, show=None, progress=None, cancelled=None) -> Driver:
         self._session = None                  # the drive opens its own chats
         limits = Limits(max_turns=self.cfg.max_chat_turns, margin_turns=0) if self.cfg.max_chat_turns else Limits()
         s = Session(self.backend, self.ledger("drive"), limits=limits, adopt=self._adopt, temporary=self.temporary())
         return Driver(s, self.policy(), goal=goal, max_steps=self.cfg.max_steps, max_seconds=self.cfg.max_seconds,
-                      confirm=confirm, ask=ask, show=show)
+                      confirm=confirm, ask=ask, show=show, progress=progress, cancelled=cancelled)
 
     def close(self) -> None:
         if self._backend is not None:

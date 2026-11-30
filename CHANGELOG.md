@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased (0.1.6)
+
+- `copilot_drive` over MCP reports progress after every step (step, action, outcome, Copilot's reason) and honours
+  a cancel from the client: the drive stops before its next prompt or action and records `cancelled` (#10).
+
 ## 0.1.5 (2026-11-30)
 
 Copilot as a local model for opencode, and the design model is now checked by the tests.

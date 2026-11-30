@@ -195,6 +195,10 @@ rules:
     kind: rule
     status: enforced
     statement: Provider mode rung 1 - the printed opencode config adds an agent copuppet (mode primary, model bound, tools all false), so no tools are offered and other agents keep theirs.
+  - id: CM-35
+    kind: rule
+    status: enforced
+    statement: A drive over MCP reports one progress notification per executed step (step, action, outcome, Copilot's reason clipped, labelled as Copilot's) and honours a client cancel at the next step boundary - before the next prompt or before the next action - ending the task on the record with status cancelled; the single worker stays busy until then.
 
   # ---------------- hypotheses: tests of the model itself ----------------
   - id: H-1
