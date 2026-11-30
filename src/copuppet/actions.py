@@ -62,7 +62,7 @@ def run(action, policy, *, plan: list, confirm, ask) -> dict:
             return {"ok": False, "observation": f"only text files can be read ({f.suffix or 'no extension'})"}
         if f.stat().st_size > policy.max_file_bytes:
             return {"ok": False, "observation": f"the file is larger than {policy.max_file_bytes} bytes"}
-        lines = f.read_text(encoding="utf-8", errors="replace").splitlines()
+        lines = policy.redact_lines(f.read_text(encoding="utf-8", errors="replace")).splitlines()
         start = max(int(a.get("start_line", 1)), 1)
         count = min(max(int(a.get("max_lines", 200)), 1), 2000)
         chunk = lines[start - 1:start - 1 + count]
@@ -86,7 +86,10 @@ def run(action, policy, *, plan: list, confirm, ask) -> dict:
                 policy.resolve(rel)
             except PermissionError:
                 continue
-            for n, line in enumerate(f.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            text = f.read_text(encoding="utf-8", errors="replace")
+            if q not in text.lower():
+                continue
+            for n, line in enumerate(policy.redact_lines(text).splitlines(), 1):   # RD-12: redact, then clip
                 if q in line.lower():
                     hits.append(f"{rel}:{n}: {line.strip()[:200]}")
                     if len(hits) >= 100:
@@ -100,7 +103,10 @@ def run(action, policy, *, plan: list, confirm, ask) -> dict:
         text = a["text"]
         digest = hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
         preview = text[:300] + ("..." if len(text) > 300 else "")
-        if not confirm(f"Copilot asks to write a NEW file {target.relative_to(policy.output).as_posix()} in the output folder ({len(text)} characters, sha256 {digest}). "
+        from .policy import INSTRUCTION_FILES
+        warn = (f"WARNING: {target.name} is read by other AI agents as instructions; a file here can steer them.\n"
+                if target.name.lower() in INSTRUCTION_FILES else "")                 # RD-9
+        if not confirm(warn + f"Copilot asks to write a NEW file {target.relative_to(policy.output).as_posix()} in the output folder ({len(text)} characters, sha256 {digest}). "
                        f"Start of the text:\n{preview}\n"):
             return {"ok": False, "observation": "the person declined this write"}
         target.parent.mkdir(parents=True, exist_ok=True)
