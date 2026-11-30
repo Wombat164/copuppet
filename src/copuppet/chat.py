@@ -15,6 +15,9 @@ from .backend import BackendError
 HELP = """commands:
   /file PATH  give Copilot a .md or .txt file to read (sent in parts); then ask about it
   /new    start a fresh session (Copilot forgets this conversation)
+  /rules  edit your personal rules (~/.copuppet/AGENTS.md), sent at the start of every chat
+  /remember TEXT  add a line to your Always memory, sent at the start of every chat
+  /memory show your Always memory
   /help   this list
   /quit   leave (also Ctrl+C or Ctrl+Z then Enter)
 anything else is sent to Copilot."""
@@ -38,12 +41,65 @@ def safe_text(text: str) -> str:
     return _CTRL.sub("", _ANSI.sub("", text or ""))
 
 
+def personal_command(runner, line: str, out=print, edit=None) -> None:
+    """/rules, /remember TEXT and /memory (#47). Changes apply from the next fresh chat (/new or a rotation)."""
+    from .rules import RulesError, always_lines, sha, strip_comments
+    from .session import Limits
+    p = getattr(runner, "personal", None)
+    if p is None:
+        out("(personal rules and memory are off for this run)")
+        return
+    try:
+        p.ensure()
+        if line == "/rules":
+            (edit or _edit)(p.agents_path)
+            text = strip_comments(p.agents_path.read_text(encoding="utf-8"))
+            out(f"(your rules: {len(text)} characters, sha256 {sha(text)}; sent from the next fresh chat: /new)")
+        elif line == "/memory":
+            mem = always_lines(p.memory_path.read_text(encoding="utf-8"))
+            out(f"(Always memory in {p.memory_path}, sent at the start of every chat:)")
+            out(mem or "(empty; add a line with /remember TEXT)")
+        else:
+            stored = p.remember(line[len("/remember"):], Limits().recall_chars)
+            out(f"(remembered: {stored}; sent from the next fresh chat: /new)")
+    except (RulesError, OSError) as e:
+        out(f"copuppet: {safe_text(str(e))}")
+
+
+def _edit(path) -> None:
+    import os
+    import subprocess
+    if os.name == "nt":
+        subprocess.run(["notepad.exe", str(path)], check=False)        # waits until Notepad is closed
+    elif os.environ.get("EDITOR"):
+        subprocess.run([os.environ["EDITOR"], str(path)], check=False)
+    else:
+        print(f"(edit {path} in your editor, then come back)")
+
+
+def ask_memory_ok(runner, out=print, read=input) -> None:
+    """CM-31: on a Copilot that keeps chats, Always memory goes out only with a yes for this run."""
+    need = getattr(runner, "memory_needs_ok", None)
+    try:
+        if need is None or not need():
+            return
+    except BackendError:
+        return                                          # the kept-chat refusal itself comes with the first message
+    try:
+        answer = read("Your Always memory would be stored in your Copilot history (this Copilot keeps chats). "
+                      "Send it in this run? [y/N] ").strip().lower()
+    except (EOFError, KeyboardInterrupt):
+        answer = ""
+    runner.personal.memory_ok = answer in ("y", "yes")
+
+
 def run(runner, *, brief: str = "", out=print, read=input) -> int:
     skin_note = getattr(runner, "skin_source", "")
     out(f"copuppet chat: skin '{runner.skin.name}'{f' ({skin_note})' if skin_note else ''}. /help for commands.")
     out("Copilot answers here as text; /file PATH gives it a file to read. Creating or editing files: "
         "python -m copuppet drive --help")
     session = None
+    ask_memory_ok(runner, out, read)
     hinted = False
     rotations = 0
     while True:
@@ -58,6 +114,9 @@ def run(runner, *, brief: str = "", out=print, read=input) -> int:
             return 0
         if line == "/help":
             out(HELP)
+            continue
+        if line == "/rules" or line == "/memory" or line.startswith("/remember"):
+            personal_command(runner, line, out)
             continue
         if line == "/new":
             session, rotations = None, 0
