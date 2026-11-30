@@ -244,9 +244,12 @@ rules:
     statement: Every change to a file keeps its own backup of the file as it was just before, created exclusively and never overwritten, so the first backup of a run holds the original; an edit never writes through a link (a random exclusive temp file, and no edit of a file with another hard link or a symlink).
   - id: CM-39
     kind: rule
-    status: planned
+    status: enforced
     statement: The hand-over brief has a budget per part - protocol fixed, personal rules and memory at most their CM-29 share, Copilot-written notes (plan and step history) the rest; notes shrink to fit, oldest history first, the plan whole; Copilot-written text never stops a run through I5.
-    issue: 87
+    binds:
+      - copuppet.driver:BRIEF_SHARE = 0.25
+      - copuppet.driver:NOTES_SLACK = 200
+      - copuppet.driver:PLAN_STEP_MIN = 40
   - id: CM-40
     kind: rule
     status: planned
