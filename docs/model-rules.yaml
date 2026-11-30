@@ -308,6 +308,36 @@ rules:
     kind: rule
     status: enforced
     statement: Every script is recorded before it runs (language, hash, gate verdict, class); I2 holds for scripts and the duplicate guard keys on the script hash.
+  - id: CM-49
+    kind: rule
+    status: planned
+    statement: copuppet chat starts and resumes drives with inline approvals and /runs; tested setups for Open WebUI, Jan, Chatbox and Copilot for Obsidian in no-CORS mode; GET /v1/models stays accurate; serve still refuses any Origin.
+    issue: 104
+  - id: CM-50
+    kind: rule
+    status: planned
+    statement: A user config with named profiles; capability keys only from flags or ~/.copuppet/config.toml (the environment only narrows; nothing from the work folder or AGENTS.md); effective capabilities printed and ledgered; --json and documented exit codes; NO_COLOR; doctor never prints values or tokens and its live check respects pacing and the latch; runs lists, shows and verifies ledgers.
+    issue: 106
+  - id: CM-51
+    kind: rule
+    status: planned
+    statement: A declared convention profile (default CommonMark, GFM and wikilinks; unknown flavours read-only); frontmatter loaded without anchors or aliases, as a bounded mapping, failing closed; link and embed targets are candidates that each pass Policy.resolve and embeds are never inlined transitively; read actions for tags, properties, outgoing links and backlinks.
+    issue: 107
+  - id: CM-52
+    kind: rule
+    status: planned
+    statement: A rename rewrites only links the link graph resolved to the renamed note, refuses case-insensitive and Unicode-lookalike collisions, shows one diff with backups, never touches the root AGENTS.md, and reports links it cannot rewrite.
+    issue: 108
+  - id: CM-53
+    kind: rule
+    status: planned
+    statement: MCP servers are trusted local configuration - Python stdio servers from hash-pinned requirements in a copuppet environment, in a job object with an allowlisted environment and the work folder as root; tools classified read, write or destructive (unclassified and destructive denied in v1); write calls shown with exact arguments and approved; descriptions and schemas pinned by hash, re-hashed on every list, a change suspends the server; Copilot sees copuppet's own summary; results capped, fenced, redacted, charged; sampling and elicitation refused; every call logged with a timeout.
+    issue: 109
+  - id: CM-54
+    kind: rule
+    status: planned
+    statement: neurokeeper engines run as fixed read actions - fixed arguments per engine, a temporary folder for caches, the vault root pinned, never force, never a writing engine or mode; output is DATA and fixes go through copuppet's edit path.
+    issue: 110
   # ---------------- hypotheses: tests of the model itself ----------------
   - id: H-1
     kind: hypothesis

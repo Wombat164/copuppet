@@ -371,6 +371,77 @@ run. CM-45 and CM-46 enforced.
 **Build order.** Python pure function (CM-44, #95), Python writes (CM-47, #96), PowerShell with approval (CM-45,
 CM-46, #97).
 
+## Front ends and knowledge bases (2026-11-30)
+Position: copuppet is the model adapter (Copilot through its UI) plus guardrails for managed PCs. opencode and
+other apps own the agent and the UI; driver mode is for PCs where they cannot be installed, and for MCP clients.
+Knowledge bases are files the person owns; maintenance engines (neurokeeper) are a separate deterministic layer
+copuppet calls, never copies.
+
+**Prior art (2026-11-30; sources in the private record).** Ollama's desktop app serves only its own models; every
+useful client accepts an OpenAI-compatible `/v1` URL (Open WebUI per-user via pip or uvx, Jan, Chatbox, Cherry
+Studio; Copilot for Obsidian's custom provider), so no Ollama shim is needed. Obsidian plugins calling from the
+renderer send `Origin: app://obsidian.md`; Obsidian's `requestUrl` (the plugins' no-CORS mode) sends none. There is
+no shared Markdown spec beyond CommonMark and GFM: links, block ids, properties and daily notes differ per tool.
+Knowledge-base MCP servers recur on search, read, write, move and delete (Basic Memory, obsidian-mcp variants,
+Notion's official server, Logseq servers); the MCP spec leaves injection through tool results to the host and asks
+for a human in the loop; Invariant Labs documents tool poisoning, rug pulls and shadowing. clig.dev: flags, then
+environment, then project and user config; `--json`; meaningful exit codes; `NO_COLOR`; doctor commands are
+validator lists with a non-zero exit.
+
+**Red team 10 (2026-11-30; details in the private record).** FK-1 (high, confirmed): a drive could read
+`.obsidian/plugins/*/data.json` (plugin API keys) and send it to Copilot; fixed at once (#103: note-app folders on
+the default deny list). FK-2: an Origin allowlist authenticates nothing (every Obsidian plugin shares the origin)
+and pushes a fixed token into a synced settings file. FK-3: environment variables above the profile can widen
+capabilities. FK-4/FK-5: neurokeeper's backend writes outside the vault and some engines marked read-only write
+caches (upstream issues). FK-6: frontmatter alias bombs and non-mapping frontmatter. FK-7: links and embeds
+resolve outside the root or to denied files. FK-8/FK-9: rename rewriting clobbers or dangles, case and
+Unicode-lookalike collisions, `key:: value` lines set properties silently. FK-10/FK-11: stdio MCP servers are
+unconfined code; sampling and elicitation let a server reach Copilot or the person. FK-12: hosted servers carry
+note content out through arguments; OneNote through Graph breaks C3. FK-13: doctor must not print secrets.
+
+**Decisions (decide loop, 2026-11-30).**
+1. **Obsidian plugins connect in their no-CORS mode**; `serve` keeps refusing any Origin (CM-49).
+2. **copuppet's own small convention contract** (the same five seams as neurokeeper's: links, metadata, tags,
+   store, write guard), read-only, tested against neurokeeper's fixtures; adopt neurokeeper's once it is fixed
+   upstream (CM-51).
+3. **MCP client v1: local servers, read tools and approved writes** (CM-53).
+4. **Front end first: a better `copuppet chat` and documented GUI setups** (CM-49); the local approval page waits.
+
+**Rules (planned unless marked).**
+- **CM-49** (#104, #105) `copuppet chat` starts and resumes drives with inline approvals and `/runs`; tested setups
+  for Open WebUI, Jan, Chatbox and Copilot for Obsidian (no-CORS mode); `GET /v1/models` stays accurate; `serve`
+  still refuses any Origin.
+- **CM-50** (#106) `~/.copuppet/config.toml` with named profiles; keys that enable a capability come only from flags
+  or that file (the environment may only narrow; no config is read from the work folder or AGENTS.md); effective
+  capabilities printed at start and written to the ledger; `--json` and documented exit codes everywhere;
+  `NO_COLOR`; `doctor` prints paths, hashes, key names and pass or fail, never values or tokens, and `--live`
+  respects pacing and the latch; `runs` lists, shows and verifies ledgers.
+- **CM-51** (#107) A declared convention profile (link style, alias source, embed and block-id syntax, property
+  format, tag syntax, daily-note path, attachments, exclusions); default CommonMark + GFM + wikilinks; an unknown
+  flavour is read-only. Frontmatter is loaded without anchors or aliases, as a mapping only, depth- and size-
+  bounded, dates as text; no YAML library means fail closed. Link and embed resolution yields candidates that each
+  pass `Policy.resolve`; embeds are never inlined transitively. Read actions: notes by tag or property, outgoing
+  links, backlinks, a note's properties. Note-app settings and caches are always denied (FK-1, enforced by #103).
+- **CM-52** (#108) A rename rewrites only links the link graph resolved to the renamed note, refuses a target that
+  exists case-insensitively or as a Unicode lookalike, shows one diff over every affected file with backups, never
+  touches the root AGENTS.md, and reports links it cannot rewrite (for example in `.canvas` files).
+- **CM-53** (#109) MCP servers are trusted configuration, like skins: local stdio Python servers only, installed into
+  a copuppet-owned environment from hash-pinned requirements (no npx or uvx at start), run in a job object with an
+  allowlisted environment and the work folder as the only root. Every tool is classified in the config as read,
+  write or destructive; unclassified and destructive tools are denied in v1; write calls show the exact arguments
+  and need the person's OK; data read from one server and written to another needs an explicit OK. Descriptions and
+  schemas are pinned by hash and re-hashed on every list; a change suspends the server until re-approved. Copilot
+  sees copuppet's own summary of each tool, never the server's text; results are byte-capped, fenced, redacted and
+  charged; names are namespaced; sampling and elicitation are refused; control characters are stripped; every call
+  is logged with a timeout. A classification is a trust statement, not enforcement, and the person is told so.
+- **CM-54** (#110) neurokeeper engines run as fixed read actions: a fixed argument list per engine (Copilot never
+  picks flags or paths), a temporary working folder for caches, the vault root pinned from the profile, never
+  `--force`, and never an engine or mode that writes (`--fix`, `--apply`, `--adopt`); the output is DATA; fixes go
+  through copuppet's own edit path, never through neurokeeper.
+
+**Build order.** #105 (GUI setups), #104 (chat), #106 (CLI), #107 (contract and read actions), #108 (rename),
+#109 (MCP client), #110 (neurokeeper engines).
+
 ## Rules and memory (red team 7 and decisions, 2026-11-29; AGENTS.md adopted)
 Personal rules and memory that every Copilot chat starts with, within C1-C5, following the AGENTS.md open format
 (agentsmd/agents.md, MIT; supported by Codex, Cursor, opencode, Aider, Gemini CLI, VS Code and others): plain
