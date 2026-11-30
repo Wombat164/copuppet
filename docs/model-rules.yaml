@@ -165,7 +165,7 @@ rules:
   - id: CM-20
     kind: rule
     status: planned
-    statement: Provider mode - the printed opencode config declares limit.context so opencode compacts before the transcript outgrows a fresh chat (floor(min(max_prompt_chars, capacity budget) / 4 / 0.85) tokens).
+    statement: Provider mode - the printed opencode config declares limit.context so opencode compacts before the transcript outgrows a fresh chat (floor(min(max_prompt_chars, capacity budget) / 4 / 0.85) tokens); opencode also compacts from its own estimate (H-4).
     issue: 65
   - id: CM-21
     kind: rule
@@ -175,13 +175,35 @@ rules:
   - id: CM-22
     kind: rule
     status: planned
-    statement: Provider mode - a transcript too long for a fresh chat is answered with context_length_exceeded so the client compacts and retries.
+    statement: Provider mode - a transcript too long for a fresh chat is answered with context_length_exceeded so the client compacts and retries once (H-6).
     issue: 65
   - id: CM-23
     kind: rule
     status: open
     statement: Provider mode - memory checks as hidden turns the client never sees (counted against pacing), or no memory checks and reliance on budgets and client compaction.
     options: [hidden check turns, budgets only, hidden checks only past half the budget]
+    issue: 65
+
+  - id: CM-24
+    kind: rule
+    status: planned
+    statement: Provider mode - a compaction request (the client's summary template) is passed through, and the reply is checked for every template heading before it is returned; a reply missing one is re-asked once in the same chat, otherwise answered with a clear error.
+    issue: 65
+  - id: CM-25
+    kind: rule
+    status: planned
+    statement: Provider mode - title requests are answered locally (the first words of the first message), never sent to Copilot.
+    issue: 65
+  - id: CM-26
+    kind: rule
+    status: open
+    statement: Provider mode - the client's system prompt (opencode's prompt, the person's global instruction files, skill list, local paths) is egress to Copilot with every fresh chat.
+    options: [show the sources and size at the first request and require a one-time acknowledgement, show and continue, refuse instruction files unless allowed by name]
+    issue: 65
+  - id: CM-27
+    kind: rule
+    status: planned
+    statement: Provider mode rung 1 - the printed opencode config adds an agent copuppet (mode primary, model bound, tools all false), so no tools are offered and other agents keep theirs.
     issue: 65
 
   # ---------------- hypotheses: tests of the model itself ----------------
@@ -205,28 +227,32 @@ rules:
     issue: 8
   - id: H-4
     kind: hypothesis
-    status: open
-    statement: opencode estimates prompt size from the usage the provider reports, else about four characters per token.
-    experiment: Stub provider logging requests; vary reported usage and watch when opencode compacts.
-    issue: 74
+    status: verified
+    statement: opencode estimates prompt size itself and also acts on the usage the provider reports.
+    evidence:
+      date: 2026-11-30
+      result: E4 - with usage reported as zero it compacted a 108k-character attachment from its own estimate; E2 - a reported 90,000 forced compaction (docs/evidence/opencode-2.4.3-probe.md).
   - id: H-5
     kind: hypothesis
-    status: open
+    status: verified
     statement: opencode 2.4.3 compacts when reported usage passes its reserve below limit.context.
-    experiment: Stub provider reporting rising usage against a small declared limit.
-    issue: 74
+    evidence:
+      date: 2026-11-30
+      result: E2 - usage 90,000 against context 100,000 sent a compaction request before the next turn; the summary must follow opencode's template or the turn fails after one re-ask.
   - id: H-6
     kind: hypothesis
-    status: open
+    status: verified
     statement: opencode 2.4.3 compacts and retries on a context_length_exceeded error.
-    experiment: Stub provider returning that error once for a long transcript.
-    issue: 74
+    evidence:
+      date: 2026-11-30
+      result: E3 - it compacted (summary request without tools) and retried once; still too long, the error reached the person; no loop.
   - id: H-7
     kind: hypothesis
-    status: open
+    status: verified
     statement: Besides chat turns, opencode sends title and summary requests that copuppet must count against pacing.
-    experiment: Stub provider logging every request of one short opencode session.
-    issue: 74
+    evidence:
+      date: 2026-11-30
+      result: E1, E2c - one title request per session (1.9k characters, own system prompt), compaction and checkpoint-update requests; all carry the same x-session-id.
   - id: H-8
     kind: hypothesis
     status: verified
