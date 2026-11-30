@@ -37,6 +37,23 @@ class RunConfig:
     personal: bool = True                # #47: send ~/.copuppet/AGENTS.md and Always memory in every chat
 
 
+def check_resumable(path: Path, runs: Path | None = None) -> None:
+    """RD-5 (CM-33): only a drive ledger in copuppet's runs folder, every line intact, is opened for resume; nothing
+    is changed before these checks pass."""
+    import json
+    runs = (runs or RUNS).resolve()
+    real = path.resolve()
+    if runs not in real.parents or not real.name.endswith("-drive.jsonl"):
+        raise PermissionError(f"{path} is not a drive ledger in {runs} (*-drive.jsonl); next: give one from there")
+    for i, line in enumerate(real.read_text(encoding="utf-8").splitlines(), 1):
+        if line.strip():
+            try:
+                json.loads(line)
+            except ValueError:
+                raise PermissionError(f"line {i} of {path} is damaged; it cannot be resumed; next: start a new "
+                                      "drive") from None
+
+
 class Runner:
     """Owns at most one backend (one Edge profile) and makes sessions and drivers on it. Not thread-safe by
     design: callers serialise (the MCP server runs every call on one worker thread)."""
@@ -143,13 +160,23 @@ class Runner:
         effects = ("read",) + (("write-local",) if self.cfg.allow_writes else ()) +             (("edit-text",) if self.cfg.allow_edits else ())
         return Policy(Path(self.cfg.root), effects=effects)
 
-    def driver(self, goal: str, *, confirm=None, ask=None, show=None) -> Driver:
+    def driver(self, goal: str = "", *, confirm=None, ask=None, show=None, resume: str | None = None) -> Driver:
+        """A new drive, or with resume=LEDGER the stopped drive recorded there (#7, CM-33): the ledger is
+        continued, the goal comes from it, and nothing whose intent is recorded runs again (I2)."""
         self._session = None                  # the drive opens its own chats
         limits = Limits(max_turns=self.cfg.max_chat_turns, margin_turns=0) if self.cfg.max_chat_turns else Limits()
-        s = Session(self.backend, self.ledger("drive"), limits=limits, adopt=self._adopt, temporary=self.temporary(),
+        if resume:
+            path = Path(resume).expanduser()
+            if not path.is_file():
+                raise PermissionError(f"no ledger at {path}; next: give a drive ledger from {RUNS}")
+            check_resumable(path)                  # RD-5: before Ledger(), which repairs a torn last line
+            led = Ledger(path, keep_text=self.cfg.keep_text)
+        else:
+            led = self.ledger("drive")
+        s = Session(self.backend, led, limits=limits, adopt=self._adopt, temporary=self.temporary(),
                     personal=self.personal)
         return Driver(s, self.policy(), goal=goal, max_steps=self.cfg.max_steps, max_seconds=self.cfg.max_seconds,
-                      confirm=confirm, ask=ask, show=show)
+                      confirm=confirm, ask=ask, show=show, resume=bool(resume))
 
     def close(self) -> None:
         if self._backend is not None:
