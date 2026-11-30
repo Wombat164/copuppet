@@ -316,6 +316,19 @@ the session brief was sent unredacted. Both are fixed regardless of the decision
     stops when unsure; no click actions in a generated skin) plus public seed hints for consumer Copilot, never
     trusted without the probe and the person's confirmation. C4 is amended only to allow published hints.
 
+**Built (0.1.6, #47).** `copuppet/rules.py`; the rules below are in docs/model-rules.yaml and claimed by
+tests/test_rules.py. CM-8 is now enforced for the person's rules: both files are read fresh at every chat open.
+- **CM-28** Fixed order: protocol, preferences (fenced), Always memory (fenced DATA), protocol restated; the
+  hostile-rules invariant test runs on the fake backend.
+- **CM-29** Budget: 40% of the I5 brief budget, at least 2,000 characters; over it the chat does not open and
+  `/remember` refuses, with the reason; nothing is cut.
+- **CM-30** A secret in a file goes out redacted with a visible warning; marker shapes (`<<<`, `>>>`, tokens) are
+  refused, so a file cannot close a fence.
+- **CM-31** Kept-chat surfaces: Always memory only after a yes for the run (chat asks once; other entry points
+  withhold it and say so).
+- **CM-32** `/remember`: one line under `## Always`; secrets refused; lock file, hash re-check, atomic replace.
+Not yet: project AGENTS.md (#49), proposals and `recall` (#48); `ask` stays a single question without a brief.
+
 ## Provider mode (2026-11-30): copuppet as an OpenAI-compatible endpoint for opencode
 Goal: opencode (and other OpenAI-compatible clients) uses Copilot through copuppet as its model. This reverses the
 driver-mode split: **the client executes tools** (shell, edits) under its own permissions; copuppet's job is to be
