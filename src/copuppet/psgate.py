@@ -244,7 +244,7 @@ def run(path: Path, sha: str, cwd: Path, *, timeout: float = TIMEOUT_S) -> dict:
     if hashlib.sha256(path.read_bytes()).hexdigest() != sha:
         return {"ok": False, "output": "", "reason": "the script file changed after it was checked; it did not run",
                 "stop": True}
-    from .codegate import _close, _contain
+    from .contained import close as _close, contain as _contain
     tmp = str(path.parent)
     try:
         proc = subprocess.Popen([str(POWERSHELL), "-NoProfile", "-NonInteractive", "-File", str(path)], cwd=str(cwd),

@@ -15,6 +15,9 @@ dependencies = ["pyyaml>=6.0"]
 edge = ["playwright>=1.40"]
 winapp = ["pywinauto>=0.6.8"]
 mcp = ["mcp>=2.0"]
+# #151: documents (read and write PDF, docx, xlsx, pptx); reviewed 2026-12-01, see docs/model.md (Documents)
+docs = ["pypdf>=7.2,<8", "python-docx>=1.2,<2", "python-pptx>=1.0.2,<2", "openpyxl>=3.1.5,<4", "defusedxml>=0.7.1,<1",
+        "lxml>=6.2.1", "typst>=0.15.2,<0.16"]
 dev = ["pytest>=8.0", "ruff>=0.6", "openai>=1.40"]
 
 [project.scripts]

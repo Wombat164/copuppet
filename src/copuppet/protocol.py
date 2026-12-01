@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from . import tokens
 
 TYPES = {"str": str, "int": int, "float": (int, float), "bool": bool, "list": list, "dict": dict}
-EFFECTS = ("read", "write-local", "edit-text", "external")     # RD-11: every effect the catalog uses
+EFFECTS = ("read", "write-local", "edit-text", "write-document", "external")  # RD-11; write-document: #151
 
 
 class ProtocolError(ValueError):
