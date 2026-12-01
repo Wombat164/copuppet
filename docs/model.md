@@ -632,6 +632,24 @@ DLP extensions) and AppLocker on a per-user pythonw.
   on the record; one app per user (a lock with PID and start time); `doctor` reports Edge policies and AppLocker
   results and which fallback applies (the same window in a normal tab, then the URL printed).
 
+**Built (2026-12-01, #113).** `copuppet app` (package `copuppet.app`): a local server on 127.0.0.1 and Edge in
+app mode with a throwaway profile per launch (deleted on exit, the Edge process ended by the server). The window
+opens `http://127.0.0.1:PORT/#c=CODE`; the page removes the code from the address bar at once and redeems it (single
+use, 30 s, a wrong try burns it) for a session token held in page memory. Every API call needs the token, the exact
+Host and `Sec-Fetch-Site: same-origin` (a local program without it is refused), and an Origin that is absent or its
+own; the page carries a nonce CSP (`default-src 'none'`, `frame-ancestors 'none'`, no external resources); a lost
+connection blanks the page (CM-55). Screens: chat (Copilot's text labelled unverified, a "from the web" badge from
+the citation marker), work on a folder (a native folder dialog in a separate Python process, live steps, Copilot's
+questions, approval cards), history (drive ledgers, read only), settings. Approval cards are the app's broker
+adapter (all guarantees declared): the card id is an HMAC over kind, run, step, capability, paths and hash; the
+decision must echo the hash; a second decision gets 409; cards close with their run (CM-56; the page-side scroll and
+700 ms rule is not browser-tested yet, #135). Switches start off, risky ones need their name typed (checked by the
+server), are saved in config.yaml and the ledger, and cannot change during a task (CM-57). The window counts as
+closed 90 s after its stream drops (or when it never opens within 60 s); closing declines pending cards and
+questions and ends the run; one app per person by a PID lock (CM-58; doctor's Edge-policy report comes with #136).
+Live (2026-12-01, real Copilot): the page loaded, the code left the address bar, a chat answered, the settings
+showed every switch off.
+
 ## Front ends and knowledge bases (2026-11-30)
 Position: copuppet is the model adapter (Copilot through its UI) plus guardrails for managed PCs. opencode and
 other apps own the agent and the UI; driver mode is for PCs where they cannot be installed, and for MCP clients.

@@ -334,24 +334,24 @@ rules:
     issue: 110
   - id: CM-55
     kind: rule
-    status: planned
+    status: enforced
     statement: The app's launch and auth - a one-time launch code redeemed for an in-memory session token, a fresh Edge profile per launch deleted on exit, exact Host, Sec-Fetch-Site same-origin (none only for GET /), Origin absent or exactly its own, the token in an Authorization header, an authenticated fetch stream instead of EventSource, a nonce CSP with frame-ancestors none, connection errors final, Edge killed when the server exits.
-    issue: 113
   - id: CM-56
     kind: rule
-    status: planned
+    status: partial
     statement: App approvals are structured and bound - kind, run, step, capability, paths and content hash, an HMAC card id, execution only if the hash still matches, one decision per card, cards die with their run, whole content shown with hidden characters marked, Allow enabled only after scrolling to the end and 700 ms visible and focused, trusted clicks only, Deny by default.
-    issue: 113
+    gap: The server side (HMAC card ids, hash echo, one decision per card, cards die with the run) is tested; the page side (Allow only after scrolling to the end and 700 ms visible, trusted clicks, Deny focused) has no browser test yet.
+    issue: 135
   - id: CM-57
     kind: rule
-    status: planned
+    status: enforced
     statement: App switches change only by a trusted click on the settings screen (typed confirmation for risky ones), never during a run, and are written to the user config and the ledger; Copilot's text is labelled unverified and carries no links or buttons.
-    issue: 113
   - id: CM-58
     kind: rule
-    status: planned
+    status: partial
     statement: App lifecycle - closed when the authenticated stream drops for over 90 s, pending cards declined on close and after a sleep gap, the run ended on the record, one app per user with a PID lock, doctor reports Edge policies, AppLocker and the fallback that applies.
-    issue: 113
+    gap: Closing, the stream watchdog, declined cards and the one-app lock are tested; doctor's report of Edge policies and AppLocker comes with the installer.
+    issue: 136
   - id: CM-59
     kind: rule
     status: enforced

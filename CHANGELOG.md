@@ -2,6 +2,9 @@
 
 ## Unreleased (0.1.6)
 
+- `copuppet app`: a small window (Microsoft Edge in app mode, nothing to install) to chat with Copilot and let it
+  work on a folder you pick. You see each step, answer Copilot's questions and approve every change on a card that
+  shows the whole content; everything Copilot may do starts switched off in Settings (#113).
 - A backend test suite runs the Edge backend for real against a simulated Copilot page in CI: reply binding,
   resubmits, code blocks and the safety preconditions are now tested on every change, not only live. It found
   that `serve` did not pause when a Copilot challenge was already visible before sending; it now does (#116).

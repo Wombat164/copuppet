@@ -148,6 +148,10 @@ def main(argv=None) -> int:
                                     "(selectors for a skin); `copuppet discover --help` for its options")
     sub.add_parser("setup", help="the guided way to a working skin: sign in once, answer a few yes/no questions "
                                  "(`copuppet setup --help`)")
+    win = sub.add_parser("app", help="a small window to chat with Copilot and let it work on a folder, with your OK")
+    win.add_argument("--skin", help="skin folder (default: the configured one)")
+    win.add_argument("--display", choices=("auto", "headless", "offscreen", "visible"), default=None)
+    win.add_argument("--verbose", action="store_true")
     sv = sub.add_parser("serve", help="experimental: Copilot as a local model for opencode (text only unless --allow-tool)")
     sv.add_argument("--port", type=int, default=18470)
     sv.add_argument("--allow-tool", action="append", metavar="NAME",
@@ -184,6 +188,15 @@ def main(argv=None) -> int:
         return init_skin(a.dir)
     if a.cmd == "relay":
         return relay_cmd(a)
+    if a.cmd == "app":
+        from .app.launch import main as app_main
+        from .runner import RunConfig, Runner
+        try:
+            runner = Runner(RunConfig(skin=a.skin, display=a.display, verbose=a.verbose))
+        except (SkinError, BackendError) as e:
+            print(f"copuppet: {e}", file=sys.stderr)
+            return 2
+        return app_main(runner, out=lambda s: print(s, file=sys.stderr, flush=True))
     if a.cmd == "serve":
         from .serve import main as serve_main
         return serve_main(a)
