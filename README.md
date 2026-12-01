@@ -246,6 +246,21 @@ way with base URL `http://127.0.0.1:18470/v1` and the token as key. Their title 
 if an app lets you pick a separate model for titles or other background tasks, choose `copilot-local`, which never
 sends anything to Copilot.
 
+## Keeping private and untrusted content apart
+
+Copilot's replies reach you without remote images, and links lose their query string (`--keep-reply-links` turns
+this off for a run). A reply Copilot built from a web search counts as untrusted content. You can label folders in
+the work folder in `~/.copuppet/config.yaml`:
+
+```yaml
+labels:
+  private: [hr, "*.secret.md"]
+  untrusted: [inbox, downloads]
+```
+
+Your own rules and Always memory count as private. Once a task holds one kind, copuppet asks you before Copilot
+sees the other kind, and stops the run if Copilot answers from the web while it holds private data.
+
 ## Use it responsibly
 
 copuppet automates a product through its user interface. Check the terms of the Copilot service you use and,

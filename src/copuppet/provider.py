@@ -707,7 +707,9 @@ def prepare(args):
                          "computer's loopback, which they share, so it does not start (decision 9)")
     try:
         runner = Runner(RunConfig(skin=args.skin, backend="edge", display=args.display, verbose=args.verbose,
-                                  allow_kept_chats=args.allow_kept_chats, keep_text=args.keep_text))
+                                  allow_kept_chats=args.allow_kept_chats, keep_text=args.keep_text,
+                                  keep_links=getattr(args, "keep_reply_links", False),
+                                  allow_web=getattr(args, "allow_web_search", False)))
     except (SkinError, BackendError) as e:
         raise StartError(str(e)) from None
     limits = known_limits(runner.skin.name)
@@ -726,6 +728,7 @@ def start(runner, limits, tools, args, log=None):
 
     def make_session(brief):
         return Session(runner.backend, runner.ledger("serve"), limits=limits, adopt=None, oneshot=True,
+                       keep_links=runner.cfg.keep_links, allow_web=runner.cfg.allow_web,
                        temporary=temporary, brief=brief)
     if tools:
         runner.ledger("serve").append("tools", allowed=sorted(tools))

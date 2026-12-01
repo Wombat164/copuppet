@@ -464,7 +464,8 @@ client-controlled prefix.
   configured roots, no capability-changing modes; `loadSession` off until the ledger is keyed (#88); random tool
   call ids; a cancel latch checked under the write lock.
 - **CM-68** (provider, agent) Markdown images and links with query strings in Copilot's replies are neutralised
-  unless the person opted in; a skin precondition stops the run when Copilot's web grounding is on.
+  unless the person opted in; a skin precondition stops the run when Copilot's web grounding is on. (Amended
+  2026-12-01: per-reply detection where Copilot has no toggle; see Built below.)
 - **CM-69** (core) Per-chat taint labels: sources are labelled private (by folder in the profile) or untrusted
   (other people's content, web, mail, results from untrusted servers); once one kind is in a chat, the other needs a
   fresh chat or the person's OK; the ledger records the labels.
@@ -526,6 +527,31 @@ numbers and the queue depth were corrected; CM-60 is partial again (#127); test 
 six concurrent requests served, three refused at once with nothing sent), marker forging and the approval broker
 held; Copilot passes an exfiltration-shaped link straight through (CM-68, #121, not built yet); an aborted stream
 still spends a turn, and an injected file stops a drive with the wrong next step (#129).
+
+**Built (2026-12-01, #121): the trifecta breaks.** Measured first: personal-account Copilot has no web-search
+toggle (it searches by itself); a web-backed reply carries citation chips (`aria-label="Citation: ..."`) and a
+Sources button, and the citation name can leak into the reply text. Decision (person, 2026-12-01): detect per
+reply instead of a precondition that would block every run. `trifecta.py` holds the rules; the Session applies
+them, so `serve`, MCP, the CLI and drives get the same behaviour.
+- CM-68 neutralising: every reply a renderer sees loses remote images (Markdown, reference-style, HTML media
+  tags, CSS `url()`; `data:` images stay) and the query string and fragment of every link and bare URL; a bare
+  URL says `[query removed by copuppet]`, a Markdown link keeps its syntax. Code blocks, which a drive executes
+  on, are left as Copilot wrote them. The ledger records each neutralised reply (count, hosts). Opt-out per run:
+  `--keep-reply-links` (drive, mcp, serve).
+- CM-68 web search: the skin markers `web_on` (a toggle shown on; work Copilot) and `web_citation` (citations in
+  the last reply) are probed with the others; `web_on` stops the run at chat open or after a reply unless
+  `--allow-web-search`; `web_citation` labels the session untrusted.
+- CM-69 labels: `~/.copuppet/config.yaml` may name folders or globs under `labels: {private: [...], untrusted:
+  [...]}` (untrusted wins when both match); the person's rules and Always memory make a session private; a
+  recalled memory topic is private; a web-backed reply is untrusted. Labels belong to the session, not the chat
+  (the brief carries notes into a fresh chat). A read, a code-action input or a recall of the other kind asks a
+  trusted person (approval kind `mix`, once per source); a search withholds files of the other kind and says how
+  many; a web-backed reply in a private session stops the run. Without a trusted person (MCP), the other kind is
+  refused. `serve` has no work folder, so only web labels apply there.
+- Live (2026-12-01, real Copilot): an arithmetic reply had no marker; a market-close question carried
+  `web_citation` and labelled the session; the same kind of question in a private session stopped the run; an
+  image and a link with `?d=SECRET42` came back without the query. Copilot's own page showed the image Markdown as
+  text, not as a loaded image (seen in the extracted reply; not proven by network capture).
 
 ## The app (2026-11-30): a minimal desktop window for people without opencode
 Goal: `copuppet app` opens a desktop-looking window (Edge app mode, the Edge copuppet already needs) where a person

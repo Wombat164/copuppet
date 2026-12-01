@@ -2,6 +2,10 @@
 
 ## Unreleased (0.1.6)
 
+- Copilot's replies can no longer leak data through what renders them: remote images are removed and links lose
+  their query string before any app sees the reply (`--keep-reply-links` to keep them). A reply Copilot built from
+  a web search counts as untrusted; if the run already holds your private data, it stops. You can label folders
+  private or untrusted in `~/.copuppet/config.yaml`; copuppet asks before mixing the two in one task (#121).
 - Security fixes from three red teams (one against live Copilot): a malformed request or a hostile Copilot reply
   now always gets a final error instead of a dropped connection that clients would retry; hidden characters and
   terminal escape sequences are shown as `<U+XXXX>` in every approval and in Copilot text shown to you, and are

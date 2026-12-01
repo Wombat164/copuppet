@@ -412,16 +412,14 @@ rules:
     issue: 120
   - id: CM-68
     kind: rule
-    status: planned
+    status: enforced
     seam: provider, agent
-    statement: Markdown images and links with query strings in replies are neutralised unless the person opted in; a skin precondition stops the run when Copilot's web grounding is on.
-    issue: 121
+    statement: Remote images (Markdown, reference-style, HTML, CSS) are removed and link queries stripped from every reply a renderer sees, unless the person opted out for the run; a skin's web-search toggle that is on stops the run before sending; a reply carrying web citations counts as untrusted content (CM-69).
   - id: CM-69
     kind: rule
-    status: planned
+    status: enforced
     seam: core
-    statement: Per-chat taint labels - private and untrusted sources are not mixed in one chat without a fresh chat or the person's OK; the ledger records the labels.
-    issue: 121
+    statement: Sources are labelled private (the person's rules and memory, folders they name) or untrusted (folders they name, web-backed replies); once one kind is in a session, the other needs a trusted person's OK per source (a fresh chat does not clear labels, the hand-over brief carries notes); a web-backed reply in a session holding private data stops the run; the ledger records every label.
   - id: CM-70
     kind: rule
     status: planned
