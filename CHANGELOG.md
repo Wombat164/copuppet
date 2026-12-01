@@ -16,6 +16,12 @@
   abort) no longer spends a Copilot turn: the request is dropped before anything is paced, charged or sent, and the
   ledger records it. When Copilot takes a message but starts no answer (seen with instructions hidden in a file), the
   stop says so, quotes any notice the page showed, and no longer sends you to re-probe the page.
+- The app, redesigned after how Claude Code shows agent work (#147): one transcript where each step is a compact
+  row (what Copilot did, on what, and the result), Copilot's plan beside it, approvals inline at the step that needs
+  them with a real diff (coloured lines, line numbers, +/- counts) and keys 1 (Allow once) and 2 (Deny), decisions
+  kept in the transcript, a status line with elapsed time and Stop (Esc), and a line under the input saying what is
+  allowed. Settings explain each switch and confirm risky ones inside the page; History shows dates; empty screens
+  say how to start. Every safety rule of the approval card is unchanged and tested in a browser.
 
 ## 0.1.6 (2026-12-01)
 

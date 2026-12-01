@@ -134,3 +134,43 @@ def test_a_card_on_a_hidden_screen_does_not_count_as_seen(app_page):
     page.click(".card button.plain")                     # Deny
     page.wait_for_function("() => document.querySelector('nav button[data-screen=task]').textContent"
                            " === 'Work on a folder'", timeout=3000)
+
+
+# ---------- the redesign: keys like a terminal prompt, decisions stay in the transcript ----------
+@pytest.mark.model("CM-56")
+def test_key_1_allows_only_once_allow_is_open_and_the_card_stays_as_a_line(app_page):
+    app, page, work = app_page
+    start_task(page, work)
+    page.focus(".card button.plain")
+    page.keyboard.press("1")                              # too early: Allow is not open yet
+    page.wait_for_timeout(300)
+    assert not (work / "a.md").exists() and allow_disabled(page)
+    scroll_to_end(page)
+    page.wait_for_function("() => !document.querySelector('.card button.primary').disabled", timeout=3000)
+    page.focus(".card button.plain")
+    page.keyboard.press("1")
+    page.wait_for_selector(".decided", timeout=15000)
+    assert "You allowed" in page.text_content(".decided")
+    for _ in range(50):
+        if (work / "a.md").exists():
+            break
+        time.sleep(0.2)
+    assert (work / "a.md").read_text(encoding="utf-8") == LONG
+
+
+def test_a_risky_switch_is_confirmed_in_the_page_not_in_a_browser_dialog(app_page):
+    app, page, work = app_page
+    dialogs = []
+    page.on("dialog", lambda d: (dialogs.append(d.message), d.dismiss()))
+    app.switches["keep_links"] = False
+    page.click("nav button[data-screen=settings]")
+    page.wait_for_selector("#sw-keep_links")
+    page.click("#sw-keep_links")
+    page.fill(".switch form input", "wrong")
+    page.click(".switch form button[type=submit]")
+    page.wait_for_timeout(300)
+    assert app.switches["keep_links"] is False and "keep_links" in page.text_content(".switch .err:not([hidden])")
+    page.fill(".switch form input", "keep_links")
+    page.click(".switch form button[type=submit]")
+    page.wait_for_timeout(300)
+    assert app.switches["keep_links"] is True and dialogs == []

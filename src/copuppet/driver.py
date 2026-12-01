@@ -94,6 +94,22 @@ def summary_args(args: dict) -> str:
     return json.dumps(args, sort_keys=True)[:120]
 
 
+TARGET_KEYS = ("path", "paths", "pattern", "query", "topic", "question", "name")
+
+
+def step_info(step_id: str, action, result: dict, plan: list, redact) -> dict:
+    """What a front end needs to draw one executed step (the app's transcript): the action, what it acted on, the
+    outcome, and Copilot's current plan. Untrusted text (targets, plan, refusal) is redacted and short."""
+    args = action.args or {}
+    target = next((args[k] for k in TARGET_KEYS if args.get(k)), "")
+    if isinstance(target, list):
+        target = ", ".join(str(x) for x in target[:5]) + (" ..." if len(target) > 5 else "")
+    obs = str(result.get("observation", ""))
+    return {"step": step_id, "action": action.name, "effect": action.effect, "target": redact(str(target))[:160],
+            "ok": bool(result.get("ok")), "chars": len(obs), "detail": "" if result.get("ok") else redact(obs)[:240],
+            "plan": [redact(str(s))[:200] for s in plan][:12]}
+
+
 def _ledger_text(value, limit: int, what: str) -> str:
     """RD-6: a text field read back from a ledger: a string, clipped, without copuppet's marker shapes."""
     text = str(value if value is not None else "")[:limit]
@@ -437,8 +453,13 @@ class Driver:
             self.history.append((action.name, json.dumps(action.args, sort_keys=True), result["ok"]))
             if len(self.history) >= 2 and self.history[-1][:2] == self.history[-2][:2] and not result.get("done"):
                 self.session.request_rotation("rot signal: the same action twice in a row (CM-7)")
-            self.progress(n - start + 1, self.max_steps, f"{step_id} {action.name}: {'ok' if result['ok'] else 'refused'}"
-                          + (f" - Copilot: {action.why[:160]}" if action.why else ""))
+            text = (f"{step_id} {action.name}: {'ok' if result['ok'] else 'refused'}"
+                    + (f" - Copilot: {action.why[:160]}" if action.why else ""))
+            if getattr(self.progress, "wants_info", False):           # the app draws each step as a tool row
+                self.progress(n - start + 1, self.max_steps, text,
+                              info=step_info(step_id, action, result, self.plan, self.policy.redact))
+            else:
+                self.progress(n - start + 1, self.max_steps, text)
             if result.get("done"):
                 return self._end("finished", n, "", answer=result.get("answer", ""))
             loop = self._looping()

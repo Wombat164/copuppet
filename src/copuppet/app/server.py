@@ -39,6 +39,18 @@ SWITCHES = {          # name -> (label, risky): risky ones need the name typed t
     "code_powershell": ("Let Copilot propose read-only PowerShell scripts", True),
     "keep_links": ("Keep links and images in Copilot's replies as they are", True),
 }
+SWITCH_HELP = {       # name -> (what it allows, what to keep in mind), shown under each switch
+    "allow_writes": ("Copilot can create new files, only inside the folder's _copuppet_out; you OK each one.",
+                     "Nothing you already have is changed."),
+    "allow_edits": ("Copilot can create and change .md and .txt files in the folder; you see every change first.",
+                    "A change you allow replaces the file's text (a backup is kept)."),
+    "code_python": ("Copilot can run a short Python calculation over files it names; it cannot open files or the "
+                    "network itself.", "You read the script's result, not the script."),
+    "code_powershell": ("Copilot can propose read-only PowerShell scripts; you see and OK each whole script.",
+                        "Scripts read this folder (and only what you allowed of this PC)."),
+    "keep_links": ("Links and images in Copilot's replies stay as they are.",
+                   "An image or link can send data from this window to another site."),
+}
 
 
 class Card:
@@ -201,8 +213,9 @@ class App:
         def show(kind: str, text: str):
             self.emit({"type": "copilot", "kind": kind, "text": text[:2000]})
 
-        def progress(done: int, total: int, text: str):
-            self.emit({"type": "step", "n": done, "of": total, "text": text[:300]})
+        def progress(done: int, total: int, text: str, info: dict | None = None):
+            self.emit({"type": "step", "n": done, "of": total, "text": text[:300], **({"info": info} if info else {})})
+        progress.wants_info = True
 
         def go():
             try:
@@ -372,6 +385,7 @@ def make_handler(app: App):
                 return
             if path == "/api/state":
                 return self._json(200, {"switches": app.switches, "labels": {k: v[0] for k, v in SWITCHES.items()},
+                                        "help": SWITCH_HELP,
                                         "risky": [k for k, v in SWITCHES.items() if v[1]], "busy": app.busy})
             if path == "/api/history":
                 return self._json(200, {"runs": app.history()})

@@ -5,95 +5,285 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>copuppet</title>
 <style nonce="{{NONCE}}">
-  :root { --bg:#f6f7f9; --panel:#fff; --ink:#1d2330; --muted:#5d6675; --line:#d9dde4; --accent:#2457c5;
-          --accent-ink:#fff; --warn:#8a5a00; --warn-bg:#fff4dc; --deny:#a12c2c; --copilot:#eef2fb; --mine:#e9f5ee; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg:#14171c; --panel:#1c2027; --ink:#e7eaf0; --muted:#9aa3b2; --line:#30363f; --accent:#7aa2ff;
-            --accent-ink:#0d1117; --warn:#f0c36b; --warn-bg:#2d2615; --deny:#ff8a8a; --copilot:#1f2635; --mine:#1b2a22; }
+  /* A supervision console: Copilot (untrusted) works, the person decides. Learned from Claude Code: one transcript,
+     tool calls as compact rows with a result line, the permission prompt inline at the step that needs it, real
+     diffs, the plan beside the work, a status line with Stop, and a mode line saying what is allowed.
+     Colour carries meaning only: indigo = Copilot's words, amber = waiting on you, green/red = diff and outcome. */
+  :root {
+    color-scheme: light dark;
+    --bg:#ffffff; --raise:#f6f7f8; --ink:#1b1d21; --muted:#5e646e; --line:#e4e6ea; --strong:#c9cdd3;
+    --copilot:#3d3a9e; --copilot-bg:#f3f2fd; --you-bg:#f1f3f5;
+    --gate:#8f5200; --gate-bg:#fff4dc; --gate-line:#e8b44a;
+    --add:#17602e; --add-bg:#e6f4ea; --rm:#a8261d; --rm-bg:#fdebe9; --ok:#1f7a3a; --no:#b3261e;
+    --act:#1f5fbf; --act-ink:#ffffff;
+    --sans:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+    --display:"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;
+    --mono:"Cascadia Mono","Cascadia Code",Consolas,monospace;
   }
-  * { box-sizing: border-box; }
-  body { margin:0; font:15px/1.5 "Segoe UI", system-ui, sans-serif; background:var(--bg); color:var(--ink); }
-  header { display:flex; gap:.5rem; align-items:center; padding:.6rem 1rem; border-bottom:1px solid var(--line);
-           background:var(--panel); }
-  header h1 { font-size:1rem; margin:0 1rem 0 0; font-weight:600; }
-  nav button { background:none; border:0; color:var(--muted); padding:.35rem .7rem; border-radius:6px; cursor:pointer; font:inherit; }
-  nav button[aria-current="page"] { color:var(--ink); background:var(--bg); }
-  main { max-width:860px; margin:0 auto; padding:1rem; }
-  section[hidden] { display:none; }
-  .log { display:flex; flex-direction:column; gap:.6rem; margin-bottom:1rem; }
-  .msg { padding:.6rem .8rem; border-radius:8px; white-space:pre-wrap; overflow-wrap:anywhere; }
-  .mine { background:var(--mine); align-self:flex-end; max-width:85%; }
-  .copilot { background:var(--copilot); max-width:95%; }
-  .copilot .who { font-size:.78rem; color:var(--muted); display:block; margin-bottom:.2rem; }
-  .badge { font-size:.72rem; border:1px solid var(--warn); color:var(--warn); border-radius:999px; padding:0 .45rem; margin-left:.4rem; }
-  .note { color:var(--muted); font-size:.88rem; }
-  .error { color:var(--deny); }
-  .step { font-size:.88rem; color:var(--muted); border-left:3px solid var(--line); padding-left:.6rem; }
-  form.compose { display:flex; gap:.5rem; }
-  textarea, input[type=text] { flex:1; font:inherit; color:var(--ink); background:var(--panel); border:1px solid var(--line);
-             border-radius:8px; padding:.55rem .7rem; }
-  textarea { min-height:3.2rem; resize:vertical; }
-  button.primary { background:var(--accent); color:var(--accent-ink); border:0; border-radius:8px; padding:.5rem 1rem; font:inherit; cursor:pointer; }
-  button.plain { background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:.45rem .9rem; font:inherit; cursor:pointer; }
-  button:disabled { opacity:.45; cursor:not-allowed; }
-  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
-  .card { border:2px solid var(--warn); background:var(--warn-bg); border-radius:10px; padding:.8rem; }
-  .card h3 { margin:0 0 .4rem; font-size:.95rem; }
-  .card pre { max-height:320px; overflow:auto; background:var(--panel); border:1px solid var(--line); border-radius:6px;
-              padding:.6rem; margin:.4rem 0; white-space:pre-wrap; overflow-wrap:anywhere; font:13px/1.45 Consolas, monospace; }
-  .row { display:flex; gap:.5rem; align-items:center; flex-wrap:wrap; }
-  .switch { display:flex; gap:.6rem; align-items:flex-start; padding:.6rem 0; border-bottom:1px solid var(--line); }
-  .below { margin-bottom:.6rem; }
-  .above { margin-top:1rem; }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:#15171b; --raise:#1c1f24; --ink:#e6e8ec; --muted:#9aa1ad; --line:#2a2e35; --strong:#3a3f48;
+      --copilot:#b1adff; --copilot-bg:#1d1c33; --you-bg:#20242a;
+      --gate:#f2b648; --gate-bg:#2a2313; --gate-line:#7a5a1c;
+      --add:#86d6a0; --add-bg:#13301f; --rm:#ff9a92; --rm-bg:#3a1817; --ok:#7fd49b; --no:#ff8f87;
+      --act:#8ab4ff; --act-ink:#0f1218;
+    }
+  }
+  * { box-sizing:border-box; min-width:0; }
+  html, body { margin:0; }
+  body { font:15px/1.55 var(--sans); background:var(--bg); color:var(--ink); }
+  button, input, textarea { font:inherit; color:inherit; }
+  :focus-visible { outline:2px solid var(--act); outline-offset:2px; }
+  [hidden] { display:none !important; }
+
+  /* ---------- top bar ---------- */
+  .bar { position:sticky; top:0; z-index:5; display:flex; align-items:center; gap:1rem; padding:.55rem 1.25rem;
+         background:var(--bg); border-bottom:1px solid var(--line); }
+  .brand { font:600 17px/1 var(--display); letter-spacing:-.01em; margin-right:.5rem; }
+  nav { display:flex; align-items:center; gap:.25rem; flex:1; }
+  nav button { border:0; background:none; color:var(--muted); padding:.4rem .75rem; border-radius:7px; cursor:pointer; }
+  nav button:hover { color:var(--ink); background:var(--raise); }
+  nav button[aria-current="page"] { color:var(--ink); background:var(--raise); font-weight:600; }
+  nav .side { margin-left:auto; }
+  nav .waiting { margin-left:.45rem; color:var(--gate); font-weight:600; }
+
+  /* ---------- screens ---------- */
+  main { max-width:1180px; margin:0 auto; padding:0 1.25rem; }
+  .screen { display:grid; grid-template-columns:minmax(0,1fr); min-height:calc(100vh - 52px); }
+  .screen.with-rail { grid-template-columns:minmax(0,1fr) 280px; gap:2.5rem; }
+  .column { display:flex; flex-direction:column; min-height:100%; max-width:780px; }
+  .log { flex:1; display:flex; flex-direction:column; gap:1rem; padding:1.5rem 0 1rem; }
+
+  /* ---------- transcript ---------- */
+  .turn { display:grid; grid-template-columns:5.2rem minmax(0,1fr); gap:.75rem; }
+  .who { font-size:13px; color:var(--muted); padding-top:.15rem; }
+  .turn.copilot .who { color:var(--copilot); font-weight:600; }
+  .say { white-space:pre-wrap; overflow-wrap:anywhere; }
+  .turn.you .say { background:var(--you-bg); padding:.45rem .7rem; border-radius:8px; justify-self:start; }
+  .turn.copilot .say { border-left:3px solid var(--copilot); padding:.1rem 0 .1rem .8rem; }
+  .unverified { display:block; font-weight:400; font-size:12px; color:var(--muted); }
+  details.sources { margin-top:.45rem; font-size:13px; color:var(--muted); padding-left:.8rem; }
+  details.sources summary { cursor:pointer; color:var(--gate); }
+  details.sources li { margin:.15rem 0; overflow-wrap:anywhere; }
+
+  .tool { display:grid; grid-template-columns:5.2rem minmax(0,1fr); gap:.75rem; font-size:14px; }
+  .tool .n { font:13px/1.6 var(--mono); color:var(--muted); text-align:right; padding-right:.3rem; }
+  .tool .line { font-family:var(--mono); font-size:13.5px; overflow-wrap:anywhere; }
+  .tool .mark { display:inline-block; width:1.2rem; font-weight:700; }
+  .tool.ok .mark { color:var(--ok); } .tool.no .mark { color:var(--no); } .tool.wait .mark { color:var(--gate); }
+  .tool .verb { font-weight:700; }
+  .tool .result { color:var(--muted); font-family:var(--mono); font-size:13px; padding-left:1.2rem; }
+  .tool .result::before { content:"\23BF  "; }
+  .tool.no .result { color:var(--no); }
+
+  .note { color:var(--muted); font-size:14px; }
+  .why-line { margin-left:6rem; font-size:14px; color:var(--copilot); overflow-wrap:anywhere; }
+  .why-line b { font-weight:600; margin-right:.4rem; }
+  .error { color:var(--no); font-size:14px; padding-left:6rem; }
+  .end { border-top:1px solid var(--line); padding-top:.8rem; margin-left:6rem; font-size:14px; }
+  .end b { color:var(--ok); } .end.bad b { color:var(--no); }
+
+  /* ---------- the gate: copuppet asks the person (the one bold element) ---------- */
+  .card { margin-left:6rem; border:1px solid var(--gate-line); border-left:5px solid var(--gate); border-radius:4px 10px 10px 4px;
+          background:var(--gate-bg); padding:1rem 1.1rem .9rem; }
+  .card .ask { font-size:13px; color:var(--gate); font-weight:600; }
+  .card h3 { font:600 22px/1.2 var(--display); letter-spacing:-.01em; margin:.2rem 0 .15rem; overflow-wrap:anywhere; }
+  .card h3 .count { font:600 14px var(--mono); margin-left:.6rem; }
+  .card h3 .plus { color:var(--add); } .card h3 .minus { color:var(--rm); margin-left:.35rem; }
+  .card .why { font-size:14px; color:var(--muted); margin:0 0 .6rem; }
+  .card pre { max-height:max(160px, calc(100vh - 440px)); overflow:auto; margin:0; background:var(--bg); border:1px solid var(--line); border-radius:6px;
+              font:13px/1.5 var(--mono); padding:.35rem 0; }
+  .card pre .l { display:grid; grid-template-columns:3.2rem 3.2rem 1.2rem minmax(0,1fr); white-space:pre-wrap; overflow-wrap:anywhere; }
+  .card pre .l.plain { grid-template-columns:3.2rem minmax(0,1fr); }
+  .card pre .ln { color:var(--muted); text-align:right; padding-right:.6rem; user-select:none; opacity:.75; }
+  .card pre .sg { user-select:none; }
+  .card pre .l.add { background:var(--add-bg); } .card pre .l.add .sg, .card pre .l.add .tx { color:var(--add); }
+  .card pre .l.rm { background:var(--rm-bg); } .card pre .l.rm .sg, .card pre .l.rm .tx { color:var(--rm); }
+  .card pre .l.hunk { color:var(--muted); background:var(--raise); }
+  .card pre .l.file { color:var(--muted); }
+  .card .foot { display:flex; align-items:center; gap:.6rem; flex-wrap:wrap; margin-top:.8rem; }
+  .card .print { font-size:13px; color:var(--muted); flex:1; min-width:14rem; }
+  .card .print code { font-family:var(--mono); color:var(--ink); }
+  .card .hint { font-size:13px; color:var(--gate); flex-basis:100%; margin-top:-.2rem; }
+  .card button { border-radius:7px; padding:.45rem 1rem; cursor:pointer; }
+  .card button::after { content:attr(data-key); font:12px var(--mono); margin-left:.55rem; opacity:.65; }
+  button.plain { background:var(--bg); border:1px solid var(--strong); }
+  button.primary { background:var(--act); color:var(--act-ink); border:1px solid var(--act); font-weight:600; }
+  button:disabled { opacity:.42; cursor:not-allowed; }
+  .card.q .say { margin:.3rem 0 .7rem; }
+  .card.q form { display:flex; gap:.5rem; flex-wrap:wrap; }
+  .card.q input { flex:1; min-width:12rem; padding:.45rem .65rem; border:1px solid var(--strong); border-radius:7px; background:var(--bg); }
+
+  .decided { margin-left:6rem; font-size:14px; padding:.35rem .8rem; border-left:3px solid var(--strong); color:var(--muted); }
+  .decided b.y { color:var(--ok); } .decided b.n { color:var(--no); }
+
+  /* ---------- dock: status line, composer, mode line ---------- */
+  .dock { position:sticky; bottom:0; background:var(--bg); padding:.6rem 0 1rem; border-top:1px solid var(--line); }
+  .status { display:flex; align-items:center; gap:.6rem; font-size:14px; min-height:1.8rem; color:var(--muted); }
+  .status .spin { width:.8rem; height:.8rem; border:2px solid var(--strong); border-top-color:var(--act); border-radius:50%;
+                  animation:spin .9s linear infinite; }
+  .status.gate .spin { border-top-color:var(--gate); animation:none; background:var(--gate); border-color:var(--gate); }
+  .status .what { color:var(--ink); }
+  .status .clock { font-family:var(--mono); font-size:12.5px; }
+  .status button { margin-left:auto; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .status .spin { animation:none; } }
+  form.compose { display:flex; gap:.6rem; align-items:flex-end; border:1px solid var(--strong); border-radius:10px;
+                 padding:.45rem .45rem .45rem .8rem; background:var(--bg); }
+  form.compose:focus-within { border-color:var(--act); }
+  form.compose textarea { flex:1; border:0; outline:0; background:none; resize:none; min-height:2.6rem; max-height:12rem;
+                          padding:.35rem 0; line-height:1.45; }
+  form.compose button { border-radius:7px; padding:.45rem 1rem; cursor:pointer; }
+  .mode { display:flex; flex-wrap:wrap; align-items:center; gap:.4rem .9rem; font-size:13px; color:var(--muted); margin-top:.5rem; }
+  .mode .chip { display:inline-flex; gap:.35rem; align-items:center; }
+  .mode .chip span { font-weight:600; }
+  .mode .on { color:var(--ok); } .mode .ask { color:var(--gate); } .mode .off { color:var(--muted); }
+  .mode .folder.unset { font-family:var(--sans); font-weight:400; color:var(--muted); }
+  .mode .folder { font-family:var(--mono); color:var(--ink); overflow-wrap:anywhere; }
+  .link { border:0; background:none; color:var(--act); padding:0; cursor:pointer; text-decoration:underline; text-underline-offset:2px; }
+
+  /* ---------- empty states ---------- */
+  .empty { margin:auto 0; padding:3rem 0 2rem; max-width:34rem; }
+  .empty h2 { font:600 30px/1.15 var(--display); letter-spacing:-.02em; margin:0 0 .6rem; }
+  .empty p { color:var(--muted); margin:0 0 1rem; }
+  .empty ol.how { margin:0 0 1.3rem; padding-left:1.3rem; }
+  .empty ol.how li { margin:.35rem 0; }
+  button.big { padding:.55rem 1.2rem; border-radius:8px; cursor:pointer; }
+  .empty .try { display:flex; flex-direction:column; gap:.4rem; align-items:flex-start; }
+  .empty .try button { border:1px solid var(--line); background:var(--raise); border-radius:8px; padding:.45rem .75rem; cursor:pointer; text-align:left; }
+
+  /* ---------- plan rail ---------- */
+  .rail { position:sticky; top:52px; align-self:start; padding:1.5rem 0; font-size:14px; }
+  .rail h2 { font:600 15px var(--display); margin:0 0 .5rem; }
+  .rail ol { margin:0 0 1.4rem; padding-left:1.3rem; }
+  .rail li { margin:.3rem 0; overflow-wrap:anywhere; }
+  .rail .facts { color:var(--muted); display:grid; grid-template-columns:auto minmax(0,1fr); gap:.25rem .8rem; }
+  .rail .facts dd { margin:0; color:var(--ink); overflow-wrap:anywhere; }
+  .rail .facts dt { margin:0; }
+
+  /* ---------- history and settings ---------- */
+  .page { max-width:780px; padding:2rem 0; }
+  .page h2 { font:600 26px/1.2 var(--display); letter-spacing:-.015em; margin:0 0 .4rem; }
+  .page > p { color:var(--muted); margin:0 0 1.4rem; }
+  .table { overflow-x:auto; }
+  table { width:100%; border-collapse:collapse; font-size:14px; }
+  th, td { text-align:left; padding:.55rem .5rem; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { font-weight:600; color:var(--muted); }
+  td.when { white-space:nowrap; font-variant-numeric:tabular-nums; }
+  td .rec { display:block; font:12px var(--mono); color:var(--muted); overflow-wrap:anywhere; }
+  .st-finished { color:var(--ok); } .st-cancelled, .st-stopped { color:var(--gate); }
+  .switch { display:grid; grid-template-columns:3rem minmax(0,1fr); gap:.9rem; padding:1rem 0; border-bottom:1px solid var(--line); }
+  .switch input[type=checkbox] { appearance:none; width:2.6rem; height:1.45rem; border-radius:1rem; background:var(--strong);
+                                 position:relative; cursor:pointer; margin:.1rem 0 0; }
+  .switch input[type=checkbox]::after { content:""; position:absolute; top:.18rem; left:.2rem; width:1.1rem; height:1.1rem;
+                                        border-radius:50%; background:var(--bg); transition:left .15s; }
+  .switch input[type=checkbox]:checked { background:var(--ok); }
+  .switch input[type=checkbox]:checked::after { left:1.3rem; }
+  .switch .t { font-weight:600; }
+  .switch .a, .switch .r { font-size:14px; color:var(--muted); margin:.15rem 0 0; }
+  .switch .r b { color:var(--gate); font-weight:600; }
+  .switch form { display:flex; gap:.5rem; flex-wrap:wrap; margin-top:.6rem; }
+  .switch form input { padding:.4rem .6rem; border:1px solid var(--strong); border-radius:7px; background:var(--bg); font-family:var(--mono); }
+  .switch .err { color:var(--no); font-size:14px; margin-top:.4rem; }
+
   .blank { position:fixed; inset:0; background:var(--bg); display:flex; align-items:center; justify-content:center; padding:2rem; text-align:center; }
-  table { width:100%; border-collapse:collapse; font-size:.9rem; }
-  td, th { text-align:left; padding:.35rem .4rem; border-bottom:1px solid var(--line); vertical-align:top; }
+
+  @media (max-width: 1000px) { .screen.with-rail { grid-template-columns:minmax(0,1fr); } .rail { display:none; } }
+  @media (max-width: 640px) {
+    .turn, .tool { grid-template-columns:minmax(0,1fr); gap:.2rem; }
+    .tool .n { text-align:left; }
+    .card, .decided, .end, .error, .why-line { margin-left:0; padding-left:.8rem; }
+    nav .side { margin-left:0; }
+    .bar { flex-wrap:wrap; }
+  }
 </style>
 </head>
 <body>
-<header>
-  <h1>copuppet</h1>
+<header class="bar">
+  <span class="brand">copuppet</span>
   <nav aria-label="Screens">
     <button data-screen="chat" aria-current="page">Chat</button>
     <button data-screen="task">Work on a folder</button>
-    <button data-screen="history">History</button>
+    <button data-screen="history" class="side">History</button>
     <button data-screen="settings">Settings</button>
   </nav>
 </header>
 <main>
-  <section id="chat">
-    <p class="note">You chat with Microsoft Copilot in a temporary chat. Copilot's replies are its own words: check them.</p>
-    <div class="log" id="chat-log" aria-live="polite"></div>
-    <form class="compose" id="chat-form">
-      <textarea id="chat-text" aria-label="Your message" placeholder="Ask Copilot something"></textarea>
-      <div class="row"><button class="primary" type="submit">Send</button>
-        <button class="plain" type="button" id="new-chat">New chat</button></div>
-    </form>
-  </section>
-
-  <section id="task" hidden>
-    <p class="note">Copilot plans; copuppet does each step on the folder you pick, and asks you before anything changes.</p>
-    <div class="row below">
-      <button class="plain" type="button" id="pick">Pick a folder</button>
-      <span id="folder" class="note">No folder picked</span>
+  <section id="chat" class="screen">
+    <div class="column">
+      <div class="log" id="chat-log" aria-live="polite">
+        <div class="empty" id="chat-empty">
+          <h2>Ask Copilot</h2>
+          <p>Replies come back here as text. A chat never changes anything on your PC; to let Copilot work on files, use Work on a folder.</p>
+          <div class="try">
+            <button type="button" data-try="Explain the difference between ITIL incidents and problems in three sentences.">Explain the difference between ITIL incidents and problems</button>
+            <button type="button" data-try="Draft a short, friendly reminder that the team meeting moves to Thursday 10:00.">Draft a reminder that the team meeting moves</button>
+          </div>
+        </div>
+      </div>
+      <div class="dock">
+        <div class="status" id="chat-status" hidden><span class="spin"></span><span class="what"></span><span class="clock"></span></div>
+        <form class="compose" id="chat-form">
+          <textarea id="chat-text" aria-label="Your message" placeholder="Message Copilot" rows="1"></textarea>
+          <button class="primary" type="submit">Send</button>
+        </form>
+        <div class="mode">
+          <span>Temporary chat. Copilot's replies are its own words; check them.</span>
+          <button class="link" type="button" id="new-chat">New chat</button>
+        </div>
+      </div>
     </div>
-    <form class="compose" id="task-form">
-      <textarea id="task-goal" aria-label="What Copilot should do" placeholder="What should Copilot do in this folder?"></textarea>
-      <div class="row"><button class="primary" type="submit">Start</button>
-        <button class="plain" type="button" id="cancel">Stop</button></div>
-    </form>
-    <div class="log above" id="task-log" aria-live="polite"></div>
   </section>
 
-  <section id="history" hidden>
-    <p class="note">Earlier folder tasks on this PC (read only).</p>
-    <table><thead><tr><th>Task</th><th>Result</th><th>Record</th></tr></thead><tbody id="history-rows"></tbody></table>
+  <section id="task" class="screen" hidden>
+    <div class="column">
+      <div class="log" id="task-log" aria-live="polite">
+        <div class="empty" id="task-empty">
+          <h2>Let Copilot work on a folder</h2>
+          <p>Copilot plans; copuppet does each step itself, shows it here, and stops at every change until you allow it.</p>
+          <ol class="how"><li>Pick the folder Copilot may work in. It cannot see anything outside it.</li>
+            <li>Say what it should do, in your own words.</li>
+            <li>Watch the steps. Every change waits for your OK, shown in full.</li></ol>
+          <button type="button" class="primary big" id="pick-big">Pick a folder</button>
+        </div>
+      </div>
+      <div class="dock">
+        <div class="status" id="task-status" hidden><span class="spin"></span><span class="what"></span><span class="clock"></span>
+          <button class="plain" type="button" id="cancel" data-key="Esc">Stop</button></div>
+        <form class="compose" id="task-form">
+          <textarea id="task-goal" aria-label="What Copilot should do" placeholder="What should Copilot do in this folder?" rows="1"></textarea>
+          <button class="primary" type="submit">Start</button>
+        </form>
+        <div class="mode" id="task-mode">
+          <span class="chip">Folder <span id="folder" class="folder unset">not picked yet</span></span>
+          <button class="link" type="button" id="pick">Pick a folder</button>
+          <span id="allowed"></span>
+          <button class="link" type="button" id="to-settings">Change what is allowed</button>
+        </div>
+      </div>
+    </div>
+    <aside class="rail" id="rail" hidden>
+      <h2>Copilot's plan</h2>
+      <ol id="plan"></ol>
+      <h2>This task</h2>
+      <dl class="facts"><dt>Folder</dt><dd id="f-folder"></dd><dt>Steps</dt><dd id="f-steps">0</dd><dt>Waiting</dt><dd id="f-wait">nothing</dd></dl>
+    </aside>
   </section>
 
-  <section id="settings" hidden>
-    <p class="note">Everything starts switched off. A change applies from the next task. Copilot never needs you to
-      change a switch: if its reply asks you to, do not.</p>
-    <div id="switches"></div>
+  <section id="history" class="screen" hidden>
+    <div class="page">
+      <h2>History</h2>
+      <p>Folder tasks on this PC, newest first. Each has a record (a ledger) in your copuppet folder.</p>
+      <div class="table"><table><thead><tr><th>When</th><th>Task</th><th>Result</th></tr></thead><tbody id="history-rows"></tbody></table></div>
+    </div>
+  </section>
+
+  <section id="settings" class="screen" hidden>
+    <div class="page">
+      <h2>What Copilot may do</h2>
+      <p>Everything starts off. A change applies from the next task. Copilot never needs you to change these; if a reply asks you to, don't.</p>
+      <div id="switches"></div>
+    </div>
   </section>
 </main>
 <script nonce="{{NONCE}}">
@@ -127,139 +317,379 @@ async function api(path, body) {
   return {status: r.status, data};
 }
 
+// a log keeps its view at the bottom while new entries arrive, unless the person scrolled up to read
+function push(log, node) {
+  const empty = log.querySelector(".empty");
+  if (empty) empty.remove();
+  const atEnd = window.innerHeight + window.scrollY >= document.body.scrollHeight - 120;
+  log.appendChild(node);
+  if (atEnd) node.scrollIntoView({block: "nearest"});
+  return node;
+}
+
 // ---------- screens ----------
-document.querySelectorAll("nav button").forEach(b => b.addEventListener("click", () => {
-  document.querySelectorAll("nav button").forEach(x => x.removeAttribute("aria-current"));
-  b.setAttribute("aria-current", "page");
-  document.querySelectorAll("main section").forEach(s => s.hidden = s.id !== b.dataset.screen);
-  if (b.dataset.screen === "history") loadHistory();
-  if (b.dataset.screen === "settings") loadSettings();
-}));
+let screen = "chat";
+function show(name) {
+  screen = name;
+  document.querySelectorAll("nav button").forEach(x => x.toggleAttribute("aria-current", x.dataset.screen === name));
+  document.querySelectorAll("nav button[aria-current]").forEach(x => x.setAttribute("aria-current", "page"));
+  document.querySelectorAll("main section").forEach(s => s.hidden = s.id !== name);
+  if (name === "history") loadHistory();
+  if (name === "settings") loadSettings();
+  if (name === "task") {
+    loadAllowed();
+    const waitingCard = [...document.querySelectorAll("#task-log .card:not(.q)")].pop();
+    if (waitingCard) reveal(waitingCard);                 // coming back to a card that waits for you
+  }
+}
+document.querySelectorAll("nav button").forEach(b => b.addEventListener("click", () => show(b.dataset.screen)));
+$("to-settings").addEventListener("click", () => show("settings"));
+
+// a waiting card is brought fully into view, between the top bar and the input dock
+function reveal(c) {
+  const dock = c.closest(".column").querySelector(".dock").offsetHeight;
+  document.documentElement.style.scrollPaddingBottom = (dock + 16) + "px";
+  document.documentElement.style.scrollPaddingTop = (document.querySelector(".bar").offsetHeight + 16) + "px";
+  c.scrollIntoView({block: "nearest"});
+}
+
+// ---------- status line ----------
+const status = {chat: {t0: 0}, task: {t0: 0}};
+function busy(which, text, gate) {
+  const s = $(which + "-status");
+  if (!text) { s.hidden = true; status[which].t0 = 0; return; }
+  if (!status[which].t0) status[which].t0 = Date.now();
+  s.hidden = false;
+  s.classList.toggle("gate", !!gate);
+  s.querySelector(".what").textContent = text;
+}
+setInterval(() => {
+  for (const which of ["chat", "task"]) {
+    const t0 = status[which].t0;
+    if (!t0) continue;
+    const s = Math.floor((Date.now() - t0) / 1000);
+    $(which + "-status").querySelector(".clock").textContent = Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0");
+  }
+}, 500);
 
 // ---------- chat ----------
 let newChat = true;
-function say(log, cls, text, web, sources) {
-  const m = el("div", "msg " + cls);
-  if (cls === "copilot") {
-    const who = el("span", "who", "Copilot (unverified)");
-    if (web) {                                             // #132: which sources, as plain text (never links)
-      const named = (sources || []).join("; ");
-      const b = el("span", "badge", named ? "from the web: " + named : "from the web");
-      b.title = named ? "Copilot cited: " + named : "Copilot searched the web; it named no sources";
-      who.appendChild(b);
-    }
-    m.appendChild(who);
+function say(log, who, text, web, sources) {
+  const t = el("div", "turn " + who);
+  const w = el("div", "who", who === "you" ? "You" : "Copilot");
+  if (who === "copilot") w.appendChild(el("span", "unverified", "unverified"));
+  const body = el("div");
+  body.appendChild(el("div", "say", text));
+  if (web) {                                              // #132: sources as plain text, never links
+    const d = el("details", "sources");
+    const n = (sources || []).length;
+    d.appendChild(el("summary", "", n ? "From the web: " + n + (n === 1 ? " source" : " sources")
+                                      : "From the web (no sources named)"));
+    const ul = el("ul");
+    (sources || []).forEach(s => ul.appendChild(el("li", "", s)));
+    if (n) d.appendChild(ul);
+    body.appendChild(d);
   }
-  m.appendChild(document.createTextNode(text));
-  log.appendChild(m);
-  m.scrollIntoView({block: "end"});
+  t.append(w, body);
+  return push(log, t);
 }
-$("chat-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const text = $("chat-text").value.trim();
+async function sendChat(text) {
   if (!text) return;
-  say($("chat-log"), "mine", text);
+  say($("chat-log"), "you", text);
   $("chat-text").value = "";
+  grow($("chat-text"));
+  busy("chat", "Copilot is answering");
   const r = await api("/api/chat", {text, new: newChat});
   newChat = false;
-  if (r.status !== 200) say($("chat-log"), "note error", r.data.error || "not sent");
-  else $("chat-log").appendChild(el("div", "note", "Copilot is answering..."));
+  if (r.status !== 200) { busy("chat", ""); push($("chat-log"), el("div", "error", r.data.error || "Not sent.")); }
+}
+$("chat-form").addEventListener("submit", (e) => { e.preventDefault(); sendChat($("chat-text").value.trim()); });
+$("new-chat").addEventListener("click", () => {
+  newChat = true;
+  $("chat-log").querySelectorAll(".turn, .error").forEach(n => n.remove());
+  push($("chat-log"), el("div", "note", "New chat: Copilot starts without the earlier messages."));
 });
-$("new-chat").addEventListener("click", () => { newChat = true; $("chat-log").replaceChildren(); });
+document.querySelectorAll("[data-try]").forEach(b => b.addEventListener("click", () => {
+  $("chat-text").value = b.dataset.try; grow($("chat-text")); $("chat-text").focus();
+}));
+
+// composers grow with their text; Enter sends, Shift+Enter adds a line
+function grow(t) { t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 192) + "px"; }
+for (const [id, form] of [["chat-text", "chat-form"], ["task-goal", "task-form"]]) {
+  $(id).addEventListener("input", () => grow($(id)));
+  $(id).addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); $(form).requestSubmit(); }
+  });
+}
 
 // ---------- task ----------
 let folder = "";
-$("pick").addEventListener("click", async () => {
+let steps = 0;
+async function pick() {
   const r = await api("/api/pick-folder", {});
-  if (r.data.folder) { folder = r.data.folder; $("folder").textContent = folder; }
-});
+  if (r.data.folder) { folder = r.data.folder; $("folder").textContent = folder; $("folder").classList.remove("unset"); $("task-goal").focus(); }
+}
+$("pick").addEventListener("click", pick);
+$("pick-big").addEventListener("click", pick);
+async function loadAllowed() {
+  const r = await api("/api/state");
+  const sw = r.data.switches || {};
+  const box = $("allowed");
+  box.replaceChildren();
+  const chip = (label, state) => { const c = el("span", "chip"); c.append(document.createTextNode(label), el("span", state, state === "off" ? "off" : state === "ask" ? "ask first" : "on")); return c; };
+  box.append(chip("Reading", "on"), document.createTextNode("  "),
+             chip("Edits", sw.allow_edits || sw.allow_writes ? "ask" : "off"), document.createTextNode("  "),
+             chip("Python", sw.code_python ? "ask" : "off"), document.createTextNode("  "),
+             chip("PowerShell", sw.code_powershell ? "ask" : "off"));
+  box.className = "mode";
+}
 $("task-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const goal = $("task-goal").value.trim();
+  if (!goal) return;
+  if (!folder) { push($("task-log"), el("div", "error", "Pick a folder first: Copilot works only inside it.")); return; }
+  const log = $("task-log");
+  steps = 0;
+  say(log, "you", goal);
+  $("task-goal").value = ""; grow($("task-goal"));
+  $("f-folder").textContent = folder; $("f-steps").textContent = "0"; $("plan").replaceChildren();
+  busy("task", "Copilot is planning");
   const r = await api("/api/task", {goal, folder});
-  if (r.status !== 200) $("task-log").appendChild(el("div", "note error", r.data.error || "not started"));
-  else $("task-log").appendChild(el("div", "note", "Started: " + goal));
+  if (r.status !== 200) { busy("task", ""); push(log, el("div", "error", r.data.error || "Not started.")); }
 });
 $("cancel").addEventListener("click", () => api("/api/cancel", {}));
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && screen === "task" && !$("task-status").hidden && e.isTrusted) $("cancel").click();
+});
+
+const VERBS = {read_file: "Read", list_dir: "List", search_text: "Search", write_file: "Write", create_file: "Create",
+  replace_in_file: "Edit", set_plan: "Plan",
+  ask_user: "Ask you", finish: "Finish", run_python: "Run Python", edit_with_python: "Edit with Python",
+  run_powershell: "Run PowerShell", remember: "Remember", recall: "Recall"};
+const verb = (a) => VERBS[a] || a.replace(/_/g, " ");
+function tool(ev) {
+  const i = ev.info;
+  steps = ev.n;
+  $("f-steps").textContent = ev.n + " of at most " + ev.of;
+  if (!i) { push($("task-log"), el("div", "note", "Step " + ev.n + ": " + ev.text)); return; }
+  if (i.plan && i.plan.length) {
+    $("rail").hidden = false;
+    $("task").classList.add("with-rail");
+    $("plan").replaceChildren(...i.plan.map(p => el("li", "", p)));
+  }
+  if (i.action === "finish") return;                      // the end row says it
+  const row = el("div", "tool " + (i.ok ? "ok" : "no"));
+  row.appendChild(el("div", "n", String(ev.n)));
+  const body = el("div");
+  const line = el("div", "line");
+  line.append(el("span", "mark", i.ok ? "✓" : "✕"), el("span", "verb", verb(i.action)));
+  const target = i.action === "ask_user" ? "" :
+                 (i.target === "." || (!i.target && i.action === "list_dir")) ? "the folder" : i.target;
+  if (target) line.append(document.createTextNode(" " + target));
+  body.appendChild(line);
+  const DONE = {list_dir: "listed", search_text: "searched", replace_in_file: "changed", create_file: "created",
+                write_file: "written", edit_with_python: "changed", ask_user: "answered", remember: "kept for later"};
+  const res = i.ok ? (i.action === "read_file" ? i.chars.toLocaleString() + " characters read"
+                     : i.action === "set_plan" ? (i.plan || []).length + " steps planned" : DONE[i.action] || "done")
+                   : (i.detail || "refused");
+  body.appendChild(el("div", "result", res));
+  row.appendChild(body);
+  push($("task-log"), row);
+  busy("task", "Step " + ev.n + " done; Copilot is choosing the next step");
+}
 
 // the folder screen's tab says when a card waits for the person's OK (#135)
 function waiting() {
   const n = [...document.querySelectorAll("#task-log .card button.plain")].filter(b => !b.disabled).length;
-  document.querySelector("nav button[data-screen=task]").textContent =
-    "Work on a folder" + (n ? " (" + n + " waiting for your OK)" : "");
+  const b = document.querySelector("nav button[data-screen=task]");
+  b.textContent = "Work on a folder";
+  if (n) b.appendChild(el("span", "waiting", n + " waiting for your OK"));
+  $("f-wait").textContent = n ? n + " OK needed" : "nothing";
+  if (n) busy("task", "Waiting for your OK", true);
 }
 
-// CM-56: a card's Allow works only after the whole content was scrolled to the end and visible for 700 ms
+// a unified diff becomes coloured rows with old and new line numbers; anything else gets one number per line
+function changeView(text) {
+  const pre = el("pre");
+  const lines = text.replace(/\n$/, "").split("\n");
+  const start = lines.findIndex((x, i) => x.startsWith("--- ") && (lines[i + 1] || "").startsWith("+++ "));
+  const isDiff = start >= 0;
+  let a = 0, b = 0, plus = 0, minus = 0;
+  lines.forEach((ln, i) => {
+    const row = el("span", "l");
+    if (!isDiff) {
+      row.classList.add("plain");
+      row.append(el("span", "ln", String(i + 1)), el("span", "tx", ln));
+    } else if (i < start + 2) {
+      row.classList.add("plain", "file");
+      row.append(el("span", "ln", ""), el("span", "tx", ln));
+    } else if (ln.startsWith("@@")) {
+      const m = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(ln);
+      if (m) { a = +m[1]; b = +m[2]; }
+      row.classList.add("plain", "hunk");
+      row.append(el("span", "ln", ""), el("span", "tx", ln));
+    } else {
+      const s = ln[0] || " ";
+      const kind = s === "+" ? "add" : s === "-" ? "rm" : "";
+      if (kind) row.classList.add(kind);
+      if (kind === "add") plus++; if (kind === "rm") minus++;
+      row.append(el("span", "ln", kind === "add" ? "" : String(a)), el("span", "ln", kind === "rm" ? "" : String(b)),
+                 el("span", "sg", kind ? s : " "), el("span", "tx", ln.slice(1)));
+      if (kind !== "add") a++;
+      if (kind !== "rm") b++;
+    }
+    pre.appendChild(row);
+  });
+  return {pre, plus, minus, isDiff};
+}
+
+const ASKS = {"edit": "Edit", "write-output": "Write", "script": "Run this script", "memory-keep": "Keep in your memory",
+  "memory-read": "Read your memory", "project-rules": "Send the project rules", "mix": "Mix private and web content",
+  "resume": "Resume the task"};
+const WHY = {"edit": "Copilot wants to change this file. Read the change to the end; Allow opens after that.",
+  "write-output": "Copilot wants to write this new file. Read it to the end; Allow opens after that.",
+  "script": "Copilot wants to run this script. Read all of it; Allow opens after that."};
+
+// CM-56: a card's Allow works only after the whole content was scrolled to the end and on screen for 700 ms
 function card(ev) {
   const c = el("div", "card");
   c.id = "card-" + ev.id;
   c.setAttribute("role", "group");
-  c.setAttribute("aria-label", "Approval needed");
-  c.appendChild(el("h3", "", "copuppet asks your OK: " + ev.kind + (ev.paths.length ? " (" + ev.paths.join(", ") + ")" : "")));
-  const pre = el("pre", "", ev.text);
+  c.setAttribute("aria-label", "copuppet asks your OK");
+  const v = changeView(ev.text);
+  c.appendChild(el("div", "ask", "copuppet asks your OK" + (steps ? " for step " + (steps + 1) : "")));
+  const h = el("h3", "", (ASKS[ev.kind] || ev.kind) + (ev.paths.length ? " " + ev.paths.join(", ") : ""));
+  if (v.isDiff) {
+    const cnt = el("span", "count");
+    cnt.append(el("span", "plus", "+" + v.plus), el("span", "minus", "−" + v.minus));
+    h.appendChild(cnt);
+  }
+  c.appendChild(h);
+  c.appendChild(el("p", "why", WHY[ev.kind] || "Read it to the end; Allow opens after that."));
+  const pre = v.pre;
   pre.tabIndex = 0;
+  pre.setAttribute("aria-label", "The exact content");
   c.appendChild(pre);
-  c.appendChild(el("div", "note", "Hidden characters are shown as <U+XXXX>. Scroll to the end to enable Allow."));
-  const row = el("div", "row");
+  const foot = el("div", "foot");
+  const print = el("div", "print");
+  print.append(document.createTextNode("Allow applies exactly this text, fingerprint "), el("code", "", ev.sha.slice(0, 12)),
+               document.createTextNode(". Hidden characters show as <U+XXXX>."));
   const deny = el("button", "plain", "Deny");
+  deny.dataset.key = "2";
   const allow = el("button", "primary", "Allow once");
+  allow.dataset.key = "1";
   allow.disabled = true;
-  row.append(deny, allow);
-  c.appendChild(row);
+  const hint = el("div", "hint", "Scroll to the end of the change to enable Allow.");
+  foot.append(print, deny, allow, hint);
+  c.appendChild(foot);
   let shownAt = 0;
   const check = () => {
     if (!c.isConnected) { clearInterval(timer); return; }
     const r = pre.getBoundingClientRect();                // #135: a card on a hidden screen or off screen is not seen
-    const onScreen = pre.clientHeight > 0 && r.top >= 0 && r.bottom <= window.innerHeight &&
+    const top = document.querySelector(".bar").getBoundingClientRect().bottom;
+    const dock = c.closest(".column").querySelector(".dock").getBoundingClientRect().top;
+    const onScreen = pre.clientHeight > 0 && r.top >= top - 1 && r.bottom <= Math.min(dock, window.innerHeight) + 1 &&
                      document.visibilityState === "visible";
     const end = onScreen && pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 2;
     if (!end) shownAt = 0;
     else if (!shownAt) shownAt = performance.now();
-    waiting();
     allow.disabled = !(end && shownAt && performance.now() - shownAt >= 700 && document.visibilityState === "visible");
+    hint.hidden = !allow.disabled;
+    waiting();
   };
   pre.addEventListener("scroll", check);
+  window.addEventListener("scroll", check, {passive: true});
   const timer = setInterval(check, 150);
+  let chose = "";
   const decide = async (yes, e) => {
-    if (!e.isTrusted) return;                              // a synthetic click never decides
+    if (!e.isTrusted) return;                              // a synthetic click or key never decides
     if (yes && allow.disabled) return;
     clearInterval(timer);
+    chose = yes ? "allow" : "deny";
     allow.disabled = deny.disabled = true;
     waiting();
     await api("/api/decide", {id: ev.id, sha: ev.sha, allow: yes});
   };
   deny.addEventListener("click", (e) => decide(false, e));
   allow.addEventListener("click", (e) => decide(true, e));
-  $("task-log").appendChild(c);
+  c.addEventListener("keydown", (e) => {                   // like a terminal prompt: 1 allows, 2 denies
+    if (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+    if (e.key === "1") { e.preventDefault(); decide(true, e); }
+    else if (e.key === "2") { e.preventDefault(); decide(false, e); }
+  });
+  c.closed = () => {                                       // the card stays in the transcript as one line
+    const d = el("div", "decided");
+    const what = (ASKS[ev.kind] || ev.kind) + (ev.paths.length ? " " + ev.paths.join(", ") : "");
+    if (chose === "allow") d.append(el("b", "y", "You allowed: "), document.createTextNode(what));
+    else if (chose === "deny") d.append(el("b", "n", "You denied: "), document.createTextNode(what));
+    else d.append(el("b", "", "Closed without your OK: "), document.createTextNode(what + " (the task ended or the OK expired)"));
+    c.replaceWith(d);
+  };
+  push($("task-log"), c);
   const typing = document.activeElement && ["TEXTAREA", "INPUT"].includes(document.activeElement.tagName);
-  if (!typing) deny.focus();                              // Deny by default; never steal focus while typing
+  if (!typing) {                                          // Deny by default; never steal focus while typing
+    deny.focus({preventScroll: true});
+    reveal(c);
+  }
   check();
 }
 
 function question(ev) {
-  const c = el("div", "card");
-  c.appendChild(el("h3", "", "Copilot asks (unverified):"));
-  c.appendChild(el("p", "", ev.text));
-  const f = el("form", "compose");
+  const c = el("div", "card q");
+  c.appendChild(el("div", "ask", "Copilot asks you (unverified)"));
+  c.appendChild(el("div", "say", ev.text));
+  const f = el("form");
   const input = el("input");
   input.type = "text";
+  input.placeholder = "Your answer";
   input.setAttribute("aria-label", "Your answer");
   const b = el("button", "primary", "Answer");
-  f.append(input, b);
-  f.addEventListener("submit", async (e) => { e.preventDefault(); b.disabled = true;
-    await api("/api/answer", {id: ev.id, text: input.value}); });
+  b.type = "submit";
+  const skip = el("button", "plain", "Let Copilot decide");
+  skip.type = "button";
+  f.append(input, b, skip);
+  const send = async (text) => {
+    b.disabled = skip.disabled = input.disabled = true;
+    await api("/api/answer", {id: ev.id, text});
+    const d = el("div", "decided");
+    d.append(el("b", "", "You answered: "), document.createTextNode(text || "(left it to Copilot)"));
+    c.replaceWith(d);
+  };
+  f.addEventListener("submit", (e) => { e.preventDefault(); send(input.value.trim()); });
+  skip.addEventListener("click", () => send(""));
   c.appendChild(f);
-  $("task-log").appendChild(c);
+  push($("task-log"), c);
+  busy("task", "Copilot asked you something", true);
+}
+
+function ended(ev) {
+  const ok = ev.status === "finished";
+  const d = el("div", "end" + (ok ? "" : " bad"));
+  d.append(el("b", "", ok ? "Finished" : "Stopped (" + ev.status + ")"),
+           document.createTextNode(" after " + (ev.steps || steps) + " steps" + (ev.reason ? ". " + ev.reason : ".")));
+  push($("task-log"), d);
+  if (ev.answer) say($("task-log"), "copilot", ev.answer, false);
+  busy("task", "");
 }
 
 // ---------- history and settings ----------
+function when(ledger) {
+  const m = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})/.exec(ledger || "");
+  return m ? m[3] + "/" + m[2] + "/" + m[1] + " " + m[4] + ":" + m[5] : "";
+}
 async function loadHistory() {
   const r = await api("/api/history");
   const rows = $("history-rows");
   rows.replaceChildren();
-  (r.data.runs || []).forEach(x => {
+  const runs = r.data.runs || [];
+  if (!runs.length) {
+    const tr = el("tr"); const td = el("td", "note", "No folder tasks yet."); td.colSpan = 3; tr.appendChild(td); rows.appendChild(tr);
+  }
+  runs.forEach(x => {
     const tr = el("tr");
-    tr.append(el("td", "", x.goal || "(no goal recorded)"), el("td", "", x.status), el("td", "note", x.ledger));
+    const task = el("td", "", x.goal || "(no goal recorded)");
+    task.appendChild(el("span", "rec", x.ledger));
+    tr.append(el("td", "when", when(x.ledger)), task, el("td", "st-" + String(x.status).split(" ")[0], x.status));
     rows.appendChild(tr);
   });
 }
@@ -268,21 +698,52 @@ async function loadSettings() {
   const box = $("switches");
   box.replaceChildren();
   Object.entries(r.data.labels || {}).forEach(([name, label]) => {
-    const row = el("label", "switch");
+    const row = el("div", "switch");
     const cb = el("input");
     cb.type = "checkbox";
+    cb.setAttribute("role", "switch");
+    cb.id = "sw-" + name;
     cb.checked = !!r.data.switches[name];
     const risky = (r.data.risky || []).includes(name);
-    row.append(cb, el("span", "", label + (risky ? " (asks you to type its name)" : "")));
+    const help = (r.data.help || {})[name] || ["", ""];
+    const text = el("div");
+    const t = el("label", "t", label);
+    t.htmlFor = cb.id;
+    text.append(t, el("p", "a", help[0]));
+    if (help[1]) { const rk = el("p", "r"); rk.append(el("b", "", "Keep in mind: "), document.createTextNode(help[1])); text.appendChild(rk); }
+    const err = el("div", "err"); err.hidden = true;
+    const set = async (on, typed) => {
+      const res = await api("/api/switch", {name, on, typed});
+      err.hidden = res.status === 200;
+      if (res.status !== 200) { err.textContent = res.data.error || "Not changed."; cb.checked = !on; }
+      return res.status === 200;
+    };
     cb.addEventListener("click", async (e) => {
       if (!e.isTrusted) { e.preventDefault(); return; }
-      let typed = "";
-      if (cb.checked && risky) {
-        typed = prompt("To switch this on, type: " + name) || "";
+      if (cb.checked && risky) {                           // typed confirmation, inside the page (no browser dialogs)
+        cb.checked = false;
+        if (text.querySelector("form")) return;
+        const f = el("form");
+        const inp = el("input");
+        inp.setAttribute("aria-label", "Type " + name + " to switch this on");
+        inp.placeholder = "type " + name;
+        const ok = el("button", "primary", "Switch on"); ok.type = "submit";
+        const no = el("button", "plain", "Cancel"); no.type = "button";
+        f.append(inp, ok, no);
+        f.addEventListener("submit", async (ev2) => {
+          ev2.preventDefault();
+          if (!ev2.isTrusted) return;
+          if (await set(true, inp.value)) { cb.checked = true; f.remove(); }
+        });
+        no.addEventListener("click", () => f.remove());
+        text.appendChild(f);
+        inp.focus();
+        return;
       }
-      const res = await api("/api/switch", {name, on: cb.checked, typed});
-      if (res.status !== 200) { cb.checked = !cb.checked; alert(res.data.error); }
+      await set(cb.checked, "");
     });
+    text.appendChild(err);
+    row.append(cb, text);
     box.appendChild(row);
   });
 }
@@ -311,14 +772,18 @@ async function stream() {
 }
 function handle(ev) {
   const t = $("task-log"), c = $("chat-log");
-  if (ev.type === "reply") { c.querySelectorAll(".note").forEach(n => n.remove()); say(c, "copilot", ev.text, ev.web, ev.sources); }
-  else if (ev.type === "error") { (document.querySelector("#task:not([hidden])") ? t : c).appendChild(el("div", "note error", ev.text)); }
-  else if (ev.type === "step") { t.appendChild(el("div", "step", "Step " + ev.n + ": " + ev.text)); }
-  else if (ev.type === "copilot") { say(t, "copilot", ev.text, false); }
+  if (ev.type === "reply") { busy("chat", ""); say(c, "copilot", ev.text, ev.web, ev.sources); }
+  else if (ev.type === "error") { busy("chat", ""); busy("task", ""); push(screen === "task" ? t : c, el("div", "error", ev.text)); }
+  else if (ev.type === "step") { tool(ev); }
+  else if (ev.type === "copilot") {
+    if (ev.kind === "why") { const w = el("div", "why-line"); w.append(el("b", "", "Copilot"), document.createTextNode(ev.text)); push(t, w); }
+    else if (ev.kind !== "finish" && ev.kind !== "ask_user") say(t, "copilot", ev.text, false);
+  }
   else if (ev.type === "card") { card(ev); }
-  else if (ev.type === "card-closed") { const x = $("card-" + ev.id); if (x) x.remove(); waiting(); }
+  else if (ev.type === "card-closed") { const x = $("card-" + ev.id); if (x && x.closed) x.closed(); else if (x) x.remove(); waiting(); }
   else if (ev.type === "question") { question(ev); }
-  else if (ev.type === "task-end") { t.appendChild(el("div", "note", "Finished (" + ev.status + ")" + (ev.reason ? ": " + ev.reason : ""))); if (ev.answer) say(t, "copilot", ev.answer, false); }
+  else if (ev.type === "task-end") { ended(ev); }
+  else if (ev.type === "idle") { busy("chat", ""); }
 }
 
 // ---------- start (CM-55) ----------
