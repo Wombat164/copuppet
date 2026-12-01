@@ -18,6 +18,7 @@ class FakeBackend:
         self.signed_in = True
         self.model_label = model_label
         self.markers: list[str] = []
+        self.sources: list[str] = []          # #132: web sources on the next replies
         self.sent: list[tuple[int, str]] = []      # (chat_id, prompt) in order, for assertions
         self.chats = 0
         self.replies_in_chat = 0
@@ -66,7 +67,7 @@ class FakeBackend:
             code = [p.split("\n", 1)[1] if "\n" in p else p for p in parts[1::2]]
         self.replies_in_chat += 1
         return Reply(text=text, backend=self.name, complete=True, seconds=0.0, code_blocks=code,
-                     model_label=self.model_label, markers=list(self.markers))
+                     model_label=self.model_label, markers=list(self.markers), sources=list(self.sources))
 
     def ask(self, prompt: str, *, timeout: float | None = None) -> Reply:
         return self.send(self.new_chat(), prompt, timeout=timeout)

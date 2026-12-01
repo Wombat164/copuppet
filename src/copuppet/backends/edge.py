@@ -26,6 +26,7 @@ from .edge_common import (
     mark_clean_exit,
     may_resubmit,
     normalise,
+    parse_sources,
     release_lock,
     visible_notices,
 )
@@ -594,6 +595,7 @@ class EdgeBackend:
         if not busy_seen:
             self.notes.append("the busy marker was never seen")
         new_nodes = self.page.locator(f"{self.sel['reply']}[data-copuppet-fresh]")
+        labels = self._hide_citations()                  # #132: the chips' text is not part of the answer
         parts, code = [], []
         for i in range(new_nodes.count()):                # every block of this turn's answer, in page order
             node = new_nodes.nth(i)
@@ -602,6 +604,8 @@ class EdgeBackend:
                 code += self._stable_code_blocks(node, part)
             parts.append(part)
         text = join_blocks(parts)                          # I8: page order, empty dropped, duplicates once
+        self._show_citations()
+        sources = parse_sources(labels)
         if not complete:
             self.notes.append(f"stopped waiting after {timeout:g}s; the reply may be partial")
         self.log(("reply complete" if complete else "reply incomplete") + ("" if bound else ", UNBOUND") +
@@ -610,7 +614,30 @@ class EdgeBackend:
                      seconds=round(t_done - t_type, 2), notes=list(self.notes), code_blocks=code,
                      prompt_chars_accepted=len(accepted), type_s=round(type_s, 2),
                      first_token_s=round(first_token - t_sent, 2), gen_s=round(t_done - first_token, 2),
-                     markers=after.markers, model_label=after.model_label)
+                     markers=after.markers, model_label=after.model_label, sources=sources)
+
+    def _hide_citations(self) -> list[str]:
+        """#132: the citation chips inside this turn's reply nodes: their labels (or text), and hidden while the
+        reply is read so a source name does not end up in the answer's text."""
+        sel = self.sel.get("web_citation")
+        if not sel:
+            return []
+        try:
+            return self.page.evaluate(
+                """(sel) => [...document.querySelectorAll(sel)]
+                    .filter(e => e.closest('[data-copuppet-fresh]'))
+                    .map(e => { e.setAttribute('data-copuppet-cite', e.style.display || '');
+                                e.style.display = 'none';
+                                return e.getAttribute('aria-label') || e.textContent || ''; })""", sel)
+        except Exception:  # noqa: BLE001 - a source list must never break a reply
+            return []
+
+    def _show_citations(self) -> None:
+        try:
+            self.page.evaluate("""() => document.querySelectorAll('[data-copuppet-cite]').forEach(e => {
+                e.style.display = e.getAttribute('data-copuppet-cite'); e.removeAttribute('data-copuppet-cite'); })""")
+        except Exception:  # noqa: BLE001, S110 - restoring the chips must never break a reply
+            pass
 
     def ask(self, prompt: str, *, timeout: float | None = None) -> Reply:
         chat = self.new_chat(temporary=True)

@@ -31,9 +31,13 @@ INSTRUCTIONS = ("copuppet drives Microsoft Copilot through its normal user inter
 
 
 def _reply_dict(r) -> dict:
-    return {"copilot_output": r.text, "complete": r.complete, "bound": getattr(r, "bound", True),
+    from .trifecta import sources_line, web_of
+    web = web_of(r)
+    text = r.text if not web else r.text.rstrip() + "\n\n" + sources_line(web["sources"])   # #132
+    return {"copilot_output": text, "complete": r.complete, "bound": getattr(r, "bound", True),
             "suspect": getattr(r, "suspect", False), "code_blocks": r.code_blocks, "seconds": r.seconds,
-            "model_label": r.model_label, "notes": r.notes}
+            "model_label": r.model_label, "notes": r.notes, "web": bool(web),
+            "sources": web["sources"] if web else []}
 
 
 def build(cfg: RunConfig):

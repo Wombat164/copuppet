@@ -167,6 +167,9 @@ def run(runner, *, brief: str = "", out=print, read=input) -> int:
                 out(f"(the new chat no longer has {', '.join(lost)}; /file it again if you need it)")
             rotations = session.rotations
         out("copilot> " + safe_text(reply.text))
+        if "web_citation" in (getattr(reply, "markers", None) or []):      # #132
+            from .trifecta import sources_line
+            out(safe_text(sources_line(list(getattr(reply, "sources", None) or []))))
         if not hinted and _FILE_WORDS.search(line):      # #56: say what copuppet can do with files, once
             out(FILES_HINT)
             hinted = True

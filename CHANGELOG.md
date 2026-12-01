@@ -9,6 +9,9 @@
 - The app's approval card is tested in a real browser (#135). The test found that a card arriving while you were on
   the chat screen could enable Allow without ever being on screen; it now counts only while it is on screen, and the
   "Work on a folder" tab says when a card waits for your OK.
+- Web-backed replies name their sources (#132): Copilot's citation chips are read as names and titles (never links),
+  shown as a badge in the app, as a line `[web sources: ...]` in the terminal, `copuppet serve` and MCP, as a
+  `copuppet` field on serve's completion, and in the run ledger. The source name no longer leaks into the answer.
 
 ## 0.1.6 (2026-12-01)
 

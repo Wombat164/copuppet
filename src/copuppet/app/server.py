@@ -163,7 +163,8 @@ class App:
                 if new or self.conversation is None:
                     self.conversation = self.model.chat()
                 r = self.conversation.say(text)
-                self.emit({"type": "reply", "text": r.text, "web": "web_citation" in (r.markers or [])})
+                self.emit({"type": "reply", "text": r.text, "web": "web_citation" in (r.markers or []),
+                           "sources": list(getattr(r, "sources", None) or [])})
             except Exception as e:                      # noqa: BLE001 - shown to the person, with the reason
                 self.emit({"type": "error", "text": f"{type(e).__name__}: {e}"[:500]})
             finally:

@@ -270,8 +270,11 @@ sends anything to Copilot.
 ## Keeping private and untrusted content apart
 
 Copilot's replies reach you without remote images, and links lose their query string (`--keep-reply-links` turns
-this off for a run). A reply Copilot built from a web search counts as untrusted content. You can label folders in
-the work folder in `~/.copuppet/config.yaml`:
+this off for a run). A reply Copilot built from a web search counts as untrusted content and says so: the sources
+it cited (names and titles, never links) appear as a badge in the app, as a line `[web sources: ...]` under the
+answer in the terminal, in `copuppet serve` and over MCP (`serve --no-sources-line` keeps only the `copuppet`
+field on the completion), and in the run ledger. You can label folders in the work folder in
+`~/.copuppet/config.yaml`:
 
 ```yaml
 labels:

@@ -22,6 +22,19 @@ from urllib.parse import urlsplit, urlunsplit
 PRIVATE, UNTRUSTED = "private", "untrusted"
 WEB_ON, WEB_CITATION = "web_on", "web_citation"          # skin markers (backend probe and reply markers)
 
+
+def web_of(reply) -> dict | None:
+    """#132: {"web": True, "sources": [...]} for a reply Copilot built from a web search, else None."""
+    if WEB_CITATION not in (getattr(reply, "markers", None) or []):
+        return None
+    return {"web": True, "sources": list(getattr(reply, "sources", None) or [])}
+
+
+def sources_line(sources: list[str]) -> str:
+    """The one plain line serve and MCP append to a web-backed reply (#132): clients cannot be given a badge."""
+    return "[web sources: " + "; ".join(sources) + "]" if sources else "[web sources: not named]"
+
+
 _URL = r"(?:https?:)?//[^\s<>()\"']+"
 _MD_IMAGE = re.compile(r"!\[([^\]\n]{0,500})\]\(\s*<?(" + _URL + r")>?(?:\s+\"[^\"\n]*\")?\s*\)", re.IGNORECASE)
 _REF_DEF = re.compile(r"(?m)^( {0,3}\[[^\]\n]{1,200}\]:\s*)<?(" + _URL + r")>?(.*)$", re.IGNORECASE)

@@ -101,6 +101,8 @@ class Ledger:
                 "model_label": reply.model_label, **extra}
         if reply.notes:
             data["notes"] = list(reply.notes)
+        if getattr(reply, "sources", None):
+            data["sources"] = list(reply.sources)            # #132: the web sources cited on the reply
         if self.keep_text:
             data["text"] = reply.text
             data["code_text"] = list(reply.code_blocks)      # issue #1: keep the raw read-back for diagnosis

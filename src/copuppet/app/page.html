@@ -138,11 +138,16 @@ document.querySelectorAll("nav button").forEach(b => b.addEventListener("click",
 
 // ---------- chat ----------
 let newChat = true;
-function say(log, cls, text, web) {
+function say(log, cls, text, web, sources) {
   const m = el("div", "msg " + cls);
   if (cls === "copilot") {
     const who = el("span", "who", "Copilot (unverified)");
-    if (web) who.appendChild(el("span", "badge", "from the web"));
+    if (web) {                                             // #132: which sources, as plain text (never links)
+      const named = (sources || []).join("; ");
+      const b = el("span", "badge", named ? "from the web: " + named : "from the web");
+      b.title = named ? "Copilot cited: " + named : "Copilot searched the web; it named no sources";
+      who.appendChild(b);
+    }
     m.appendChild(who);
   }
   m.appendChild(document.createTextNode(text));
@@ -306,7 +311,7 @@ async function stream() {
 }
 function handle(ev) {
   const t = $("task-log"), c = $("chat-log");
-  if (ev.type === "reply") { c.querySelectorAll(".note").forEach(n => n.remove()); say(c, "copilot", ev.text, ev.web); }
+  if (ev.type === "reply") { c.querySelectorAll(".note").forEach(n => n.remove()); say(c, "copilot", ev.text, ev.web, ev.sources); }
   else if (ev.type === "error") { (document.querySelector("#task:not([hidden])") ? t : c).appendChild(el("div", "note error", ev.text)); }
   else if (ev.type === "step") { t.appendChild(el("div", "step", "Step " + ev.n + ": " + ev.text)); }
   else if (ev.type === "copilot") { say(t, "copilot", ev.text, false); }

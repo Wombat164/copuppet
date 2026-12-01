@@ -331,9 +331,13 @@ def test_a_web_backed_answer_carries_the_citation_marker(edge_world):
     edge_world.flags(citation=True)
     r = b.send(chat, "market close?")
     assert "web_citation" in r.markers
+    assert r.sources == ["example - Example source"]                    # #132: read from the chip
+    assert r.text == "The index closed higher."                         # the chip's text is not in the answer
+    assert edge_world._js("() => [...document.querySelectorAll('[aria-label^=\"Citation:\"]')]"
+                          ".every(e => e.style.display !== 'none' && !e.hasAttribute('data-copuppet-cite'))")
     edge_world.script(["No web here."])
     r = b.send(chat, "plain")
-    assert "web_citation" not in r.markers                  # scoped to the last answer only
+    assert "web_citation" not in r.markers and r.sources == []   # scoped to the last answer only
 
 
 @pytest.mark.model("CM-59")

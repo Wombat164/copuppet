@@ -33,7 +33,8 @@ from .backend import BackendError, ChatHandle, Probe, Reply
 
 CHANNELS = ("copilot", "person")
 ID_RE = re.compile(r"\d{1,9}")
-META = {"complete": bool, "bound": bool, "markers": list, "model_label": str, "first_token_s": (int, float)}
+META = {"complete": bool, "bound": bool, "markers": list, "model_label": str, "first_token_s": (int, float),
+        "sources": list}
 NO_PERSON = "(no person available; decide yourself)"
 
 
@@ -203,6 +204,7 @@ def _reply(data: dict, backend: str, label: str, seconds: float) -> Reply:
                  bound=bool(data.get("bound", True)), seconds=round(seconds, 2), code_blocks=blocks,
                  model_label=data.get("model_label", label), markers=list(data.get("markers", [])),
                  first_token_s=float(data.get("first_token_s", 0.0)),
+                 sources=[str(s) for s in data.get("sources", [])],
                  notes=[] if closed else ["an unclosed code fence: the reply is treated as incomplete"])
 
 

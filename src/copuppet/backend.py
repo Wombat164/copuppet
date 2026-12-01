@@ -42,6 +42,7 @@ class Reply:
     model_label: str = ""
     bound: bool = True          # I11: exactly this turn's reply (identity marks intact)
     suspect: bool = False       # answered since the last passed recall check, which then failed
+    sources: list[str] = field(default_factory=list)   # #132: web sources cited on the reply, names and titles
 
 
 class BackendError(RuntimeError):

@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from . import command
+from .trifecta import sources_line, web_of
 
 HOME = Path.home() / ".copuppet"
 ACKS_FILE = HOME / "serve-acks.json"
@@ -473,13 +474,17 @@ class Conversation:
     issued: tuple = ()         # #66: the tool call ids of our last reply; tool results must answer these
 
 
+META_KEY = "copuppet"                               # #132: the completion's own field; clients ignore unknown fields
+
+
 class Service:
     """Maps the client's transcripts onto Copilot chats. All Copilot work runs on one worker thread (the browser
     belongs to the thread that made it); requests queue for it, at most `waiters` deep."""
 
     def __init__(self, make_session, limits, *, console: Console | None = None, acks: Acks | None = None,
                  pacing: Pacing | None = None, budget: Budget | None = None, waiters: int = 2,
-                 redact=None, log=None, allowed_tools=frozenset(), clients: ClientTokens | None = None):
+                 redact=None, log=None, allowed_tools=frozenset(), clients: ClientTokens | None = None,
+                 sources_line: bool = True):
         self.make_session = make_session          # brief_fn -> Session
         self.limits = limits                      # calibrated Limits (max_prompt_chars, recall_chars)
         self.console = console or Console(interactive=False)
@@ -489,6 +494,7 @@ class Service:
         self.redact = redact or (lambda s: s)
         self.log = log or (lambda s: None)
         self.clients = clients or ClientTokens()     # installer D1: stable per-app tokens
+        self.sources_line = sources_line             # #132: a web-backed reply says so in its text
         self.allowed_tools = frozenset(allowed_tools)  # #66: tools the person named at start; nothing else is offered
         self._specs: list = []
         self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="copuppet-copilot")
@@ -602,6 +608,7 @@ class Service:
             if not fresh and c.session.rotations != rotations:
                 raise _Redo()                            # the session moved to an empty chat mid-conversation
             text = reply.text
+            web = web_of(reply)
             if self._specs:
                 text = self._tool_reply(c, reply, nonce)
             last = msgs[-1][1].lower()
@@ -633,6 +640,8 @@ class Service:
                 raise ServeError(400, "context_length_exceeded", msg) from None
             raise ServeError(403, "copuppet_error", f"{msg}") from None
         c.sent += len(prompt)
+        if web and isinstance(text, str) and self.sources_line:          # #132: clients cannot be given a badge;
+            text = text.rstrip() + "\n\n" + sources_line(web["sources"])  # before the hash, so the echo matches
         from .tools import Calls, as_openai, calls_text
         if isinstance(text, Calls):                      # #66: the echo of our calls must hash the same (CM-19)
             c.issued = tuple(x["id"] for x in text)
@@ -646,7 +655,10 @@ class Service:
         self.log(f"turn ({'fresh chat' if fresh else 'same chat'}): sent {len(prompt)} characters, "
                  f"the chat holds about {held}")
         out_chars = len(text) if isinstance(text, str) else len(json.dumps(as_openai(text)))
-        return text, {"prompt_tokens": math.ceil(held / 4), "completion_tokens": math.ceil(out_chars / 4)}
+        usage = {"prompt_tokens": math.ceil(held / 4), "completion_tokens": math.ceil(out_chars / 4)}
+        if web:
+            usage[META_KEY] = web                        # serve moves it onto the completion object
+        return text, usage
 
     def _tool_reply(self, c, reply, nonce):
         """CM-42: text or Calls; one repair prompt quoting the error, then a clear error. Never a partial call."""
@@ -791,5 +803,6 @@ def start(runner, limits, tools, args, log=None):
     if tools:
         runner.ledger("serve").append("tools", allowed=sorted(tools))
     service = Service(make_session, limits, console=Console(), pacing=Pacing(args.per_minute, args.per_day),
-                      budget=Budget(per_day=args.budget_day), redact=redact_text, log=log, allowed_tools=tools)
+                      budget=Budget(per_day=args.budget_day), redact=redact_text, log=log, allowed_tools=tools,
+                      sources_line=not getattr(args, "no_sources_line", False))
     return service, temporary
