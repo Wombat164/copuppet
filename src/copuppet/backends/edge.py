@@ -354,8 +354,9 @@ class EdgeBackend:
         if p.model_label != chat.model_label:
             raise BackendError(f"the model changed under the chat ('{chat.model_label}' -> '{p.model_label}'); "
                                "next: start a new chat and recalibrate (I9)")
-        if "challenge_marker" in p.markers:
-            raise BackendError("a challenge or throttle marker is visible; stopping, never retrying through it")
+        if "challenge_marker" in p.markers:              # suite CM-59: serve latches on this (I12)
+            raise ChallengeError("a challenge or throttle marker is visible; stopping, never retrying through it "
+                                 "(I12)")
         return p
 
     def _wait_editor_stable(self, seconds: float = 6.0, hold: float = 1.0) -> bool:

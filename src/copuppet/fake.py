@@ -47,6 +47,8 @@ class FakeBackend:
             raise BackendError("the model changed under the chat (fake)")
         if chat.chat_id != self.chats:
             raise BackendError(f"chat #{chat.chat_id} is no longer the open chat (fake)")
+        if "challenge_marker" in self.markers:             # I12, as the Edge backend's precondition (suite CM-59)
+            raise BackendError("a challenge or throttle marker is visible; refusing to send (I12, fake)")
         self.sent.append((chat.chat_id, prompt))
         if not self.script:
             raise BackendError("fake script exhausted")

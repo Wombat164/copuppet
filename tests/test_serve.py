@@ -291,11 +291,14 @@ def test_rt3_a_request_queued_behind_a_challenge_never_reaches_copilot(tmp_path)
     import time
     gate = threading.Event()
 
+    holder = {}
+
     def slow(p, n):
         gate.wait(2)
+        holder["fb"].markers = ["challenge_marker"]            # the challenge appears with A's answer
         return "x"
     svc, fb = make(tmp_path, [slow] + [lambda p, n: "ok"] * 5)
-    fb.markers = ["challenge_marker"]
+    holder["fb"] = fb
     res = {}
 
     def run(k, b):

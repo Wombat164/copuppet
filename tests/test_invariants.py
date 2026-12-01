@@ -124,12 +124,17 @@ def test_a_challenge_marker_stops_without_any_retry(tmp_path):
     s = Session(fb, Ledger(tmp_path / "s.jsonl"), limits=Limits(check_every=99))
     s.turn("w0")
     sent, chats = len(fb.sent), fb.chats
-    fb.markers = ["challenge_marker"]
+    from copuppet.backend import Reply
+    fb.script.insert(0, Reply(text="please verify", backend="fake", complete=True, seconds=0.0,
+                              model_label=fb.model_label, markers=["challenge_marker"]))   # it appears in the reply
     with pytest.raises(SessionStop, match="I12"):
         s.turn("w1")
     assert len(fb.sent) == sent + 1 and fb.chats == chats          # the one turn, no resend, no new chat
-    with pytest.raises(SessionStop):
-        s.turn("w2")                                               # and it stays stopped
+    fb.markers = ["challenge_marker"]                              # the page keeps showing it
+    from copuppet.backend import BackendError
+    with pytest.raises(BackendError, match="I12"):
+        s.turn("w2")                                               # and nothing more is sent
+    assert len(fb.sent) == sent + 1
 
 
 def test_reply_type_still_carries_markers():

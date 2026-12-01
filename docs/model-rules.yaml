@@ -42,26 +42,20 @@ rules:
     statement: Temporary and signed in before each send.
   - id: I8
     kind: invariant
-    status: partial
+    status: enforced
     statement: The reply is every new reply node after this turn's own user message, joined in page order.
-    gap: The decisions (bind_verdict, join_blocks) are tested; the page script that counts the nodes is verified live only (Microsoft 365, 2026-11-29), not in CI.
-    issue: 76
   - id: I9
     kind: invariant
     status: enforced
     statement: The model label is non-empty and unchanged.
   - id: I10
     kind: invariant
-    status: partial
+    status: enforced
     statement: Resubmit only with proof of no new user message.
-    gap: The decision (may_resubmit) is tested; the counting on the page is verified live only.
-    issue: 76
   - id: I11
     kind: invariant
-    status: partial
+    status: enforced
     statement: A reply is bound only as defined in Reply binding.
-    gap: The decision (bind_verdict) is tested; the page script that counts the nodes is verified live only.
-    issue: 76
   - id: I12
     kind: invariant
     status: enforced
@@ -360,10 +354,9 @@ rules:
     issue: 113
   - id: CM-59
     kind: rule
-    status: planned
+    status: enforced
     seam: backend
     statement: A backend conformance suite over a backend factory, run by the fake, relay and replay backends and by the Edge backend against recorded DOM fixtures; I7 to I12 are its obligations.
-    issue: 116
   - id: CM-60
     kind: rule
     status: partial
