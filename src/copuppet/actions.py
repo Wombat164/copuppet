@@ -33,6 +33,10 @@ CATALOG = {
                          "code": "python"},
     "recall": {"args": {"topic": "str"}, "required": ["topic"], "effect": "read", "personal": True},
     "finish": {"args": {"answer": "str"}, "required": ["answer"], "effect": "read"},
+    # #151: skills and documents; handled by the Driver (they need the session, labels and the worker)
+    "use_skill": {"args": {"name": "str", "part": "str"}, "required": ["name"], "effect": "read", "skill": True},
+    "read_document": {"args": {"path": "str", "part": "int", "select": "str"}, "required": ["path"],
+                      "effect": "read", "docs": "read"},
 }
 TEXT_EXTS = {".txt", ".md", ".csv", ".json", ".yaml", ".yml", ".log", ".ini", ".toml", ".xml", ".html", ".py", ".ps1",
              ".js", ".ts", ".sql", ".cfg", ".tsv"}

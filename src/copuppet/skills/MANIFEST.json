@@ -1,0 +1,10 @@
+{
+ "files": {
+  "__init__.py": "89f66cf6d91cc3f115e19d78b2f75e658131c926a2bb200a70d70d0928dfd1a3",
+  "docx/SKILL.md": "304bd2eb56973a148c95e6e842fa8e09167278025c3f823b117a64cdbca5c300",
+  "docx/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "docx/read.py": "be9cabae90ec733cffc2f8422c8b61fe28465d1b915801ea71111c25a0c3294f",
+  "worker.py": "512ce004b602d09d1345df378f6940fd0ab2f9d90d2a4867f8ecd6f541b3fe1c"
+ },
+ "format": 1
+}

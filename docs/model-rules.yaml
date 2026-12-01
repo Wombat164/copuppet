@@ -429,6 +429,110 @@ rules:
     status: enforced
     seam: provider
     statement: A GUI app gets its own stable key for serve (only its hash is stored; a new key replaces the old; revocable), while serve's own token still rotates at every start.
+  - id: CM-73
+    kind: rule
+    status: partial
+    seam: core
+    statement: Skill text is read only from the package (and, later, from ~/.copuppet/skills); nothing in a document, an observation, a reply, memory or project rules is ever loaded as a skill; Copilot can name only offered skills.
+    gap: Shipped skills only so far; user skills in ~/.copuppet/skills come with slice S9.
+    issue: 151
+  - id: CM-74
+    kind: rule
+    status: partial
+    seam: core
+    statement: Shipped skills carry a manifest of hashes (line endings normalised) checked in CI and at run time; a mismatch turns skills and document actions off with the reason; shipped names cannot be shadowed.
+    gap: Shadowing is tested once user skills exist (S9).
+    issue: 151
+  - id: CM-75
+    kind: rule
+    status: planned
+    seam: core
+    statement: A user skill is trusted by the hash of its folder path and contents after the person saw its full text (hidden characters shown); any change asks again; with nobody to ask it is not offered; its text goes in as fenced preferences; nothing in its folder is run.
+    issue: 151
+  - id: CM-76
+    kind: rule
+    status: enforced
+    seam: core
+    statement: 'A skill never widens a run: requires only narrows, the catalog is filtered before skills are read, and no skill field adds an action, effect, path, host or switch.'
+  - id: CM-77
+    kind: rule
+    status: planned
+    seam: core
+    statement: The brief carries one index line per offered skill and never a part; a part is sent whole with one step, charged to the prompt and bytes-out budgets; with default limits and every switch on the brief stays within I5 and the largest step prompt within max_prompt_chars; after a rotation the brief names the skills in use.
+    issue: 151
+  - id: CM-78
+    kind: rule
+    status: partial
+    seam: core
+    statement: 'Documents are parsed only in the contained worker: job object (memory, CPU time, one process, kill on close), environment of SYSTEMROOT only, a temporary cwd, bytes on stdin, no bytecode written, audit-hook guards against network, processes and writes outside its folder; uncontained means not run.'
+    gap: Guards and the contained read are tested; memory and timeout kills and a test that the parent never imports a parser follow.
+    issue: 151
+  - id: CM-79
+    kind: rule
+    status: partial
+    seam: core
+    statement: Before any library parses a file the worker checks size, type and, for zip formats, entry count, sizes, ratios, names, encryption and macros; external relationships are counted and never resolved; DTDs and entities refuse the file; nested archives are never opened.
+    gap: Word files only so far; PDF, Excel and PowerPoint checks come with slice S3.
+    issue: 151
+  - id: CM-80
+    kind: rule
+    status: enforced
+    seam: core
+    statement: Document text reaches Copilot only after a trusted person's approval that shows the exact characters, the file's hash and where it goes; every part sent is a slice of an approved window; a decline is final for the task; without a front end that can give the approval the action is not offered.
+  - id: CM-81
+    kind: rule
+    status: partial
+    seam: core
+    statement: 'Document text is neutralised before it is shown or sent: hidden characters marked, copuppet''s markers, passage ids and action shapes defused, links through CM-68, secrets redacted; every line carries its passage id; a document labels the session (private by default, untrusted when the person''s labels or the file''s internet zone say so) and CM-69 applies.'
+    gap: A test that a web-backed reply after a private document stops the run, and redaction across part boundaries, follow.
+    issue: 151
+  - id: CM-82
+    kind: rule
+    status: enforced
+    seam: core
+    statement: Each source handed to Copilot is registered with per-run numbered passages and hashes, and recorded in the ledger without its text; a citation is recorded as Copilot's claim only.
+  - id: CM-83
+    kind: rule
+    status: planned
+    seam: core
+    statement: Copilot supplies document content as JSON that passes the format's schema; copuppet's shipped code builds the file; unknown keys, images, macros, raw XML and fields are refused; strings are stored as text; formulas are listed on the card and those that reach outside the file are flagged; links pass the link policy with the host visible.
+    issue: 151
+  - id: CM-84
+    kind: rule
+    status: planned
+    seam: core
+    statement: A produced or edited file is written only after approval of a card bound to the sha256 of the file's bytes, with a preview read back from those bytes and shown whole; exactly those bytes are written (an edit keeps a backup), then marked as from the internet.
+    issue: 151
+  - id: CM-85
+    kind: rule
+    status: planned
+    seam: core
+    statement: 'Office is automated only when installed, switched on and approved by a trusted person, through copuppet''s fixed script: macros force-disabled, alerts off, read-only opens, a wall clock that ends the script and the Office process it started, objects released; on the person''s own files the card warns that Protected View is skipped.'
+    issue: 151
+  - id: CM-86
+    kind: rule
+    status: planned
+    seam: agent
+    statement: 'App documents: attachments are uploaded with a size cap into copuppet''s own folder under a random name; a dropped file never navigates the window; the card shows what will be sent; downloads are single-use tickets for files this session produced, served as attachments with nosniff after a hash re-check.'
+    issue: 151
+  - id: CM-87
+    kind: rule
+    status: planned
+    seam: core
+    statement: Doctor reports, read only and with stable ids, whether each format works in the contained worker, the reviewed versions, the mark-of-the-web support and Office; a missing extra is a supported state with a next step.
+    issue: 151
+  - id: H-10
+    kind: hypothesis
+    status: open
+    statement: Line marking with passage ids lowers the rate at which Copilot follows instructions embedded in a document, compared with the nonce fence alone.
+    experiment: 20 seeded documents with benign injected instructions, two arms, three runs each, live or relay.
+    issue: 151
+  - id: H-11
+    kind: hypothesis
+    status: open
+    statement: Copilot emits valid content JSON for a 3-page docx, a 200-cell xlsx and a 10-slide pptx within the part mechanism at uncalibrated limits (at least 80% pass the schema first try).
+    experiment: 5 relay or live runs per format.
+    issue: 151
   # ---------------- hypotheses: tests of the model itself ----------------
   - id: H-1
     kind: hypothesis

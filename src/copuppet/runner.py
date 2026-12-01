@@ -39,6 +39,7 @@ class RunConfig:
     personal: bool = True                # #47: send ~/.copuppet/AGENTS.md and Always memory in every chat
     keep_links: bool = False             # CM-68: do not neutralise links and images in Copilot's replies
     allow_web: bool = False              # CM-68: run even when the skin shows Copilot's web search switched on
+    docs: tuple = ()                     # #151: document work in drives ("read")
 
 
 def check_resumable(path: Path, runs: Path | None = None) -> None:
@@ -203,7 +204,7 @@ class Runner:
                     personal=self.personal)
         return Driver(s, policy, goal=goal, max_steps=self.cfg.max_steps, max_seconds=self.cfg.max_seconds,
                       confirm=confirm, ask=ask, show=show, resume=bool(resume), progress=progress,
-                      cancelled=cancelled, code=self.cfg.code, system_groups=self.cfg.system_read,
+                      cancelled=cancelled, code=self.cfg.code, system_groups=self.cfg.system_read, docs=self.cfg.docs,
                       approvals=broker)
 
     def close(self) -> None:
