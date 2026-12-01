@@ -225,8 +225,8 @@ Other clients take the same command and arguments in their server configuration 
 Tools (rung 2): start with `--allow-tool read-only` (or name tools one by one, such as `--allow-tool edit`) and
 print the config with the same flags; Copilot can then ask opencode to run exactly those tools. copuppet checks the
 form of every call, not whether it is wise, so keep opencode's own permission prompts on.
-`copuppet serve` gives opencode a local model that is Copilot, driven through its own page as always. Text only for
-now: opencode chats and plans with Copilot; it does not let Copilot run tools.
+`copuppet serve` gives opencode a local model that is Copilot, driven through its own page as always. Text only
+unless you pass `--allow-tool` (above): opencode chats and plans with Copilot.
 
 1. Calibrate once for your skin (serve needs the measured limits): `python -m copuppet calibrate`, three runs.
 2. Print the opencode setup and merge it into your `opencode.json`: `python -m copuppet serve --print-config`.
@@ -237,7 +237,9 @@ now: opencode chats and plans with Copilot; it does not let Copilot run tools.
 What leaves your PC: everything opencode sends in that conversation goes to Copilot, secrets redacted. opencode's
 own instructions (including your global instruction files) are listed in serve's window the first time, and go out
 only after you type yes. serve listens on this computer only, paces itself (6 turns a minute, 200 a day by default)
-and stops on any Copilot challenge until you type `clear`. Details: docs/model.md, Provider mode.
+and stops on any Copilot challenge until you type `clear`. It works on one request at a time; two more may wait
+(about 10 s per Copilot turn each, more on the first start), and any beyond that are told to retry later.
+Details: docs/model.md, Provider mode.
 
 Other OpenAI-compatible apps (Chatbox, Copilot for Obsidian with Enable CORS on and agent mode off) work the same
 way with base URL `http://127.0.0.1:18470/v1` and the token as key. Their title requests are answered on your PC;

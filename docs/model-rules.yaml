@@ -167,7 +167,7 @@ rules:
   - id: CM-21
     kind: rule
     status: enforced
-    statement: Provider mode - every response reports usage estimated from the characters the remote chat holds (divided by 4), never zero.
+    statement: Provider mode - every non-stream response, and every stream whose client asks for usage, reports usage estimated from the characters the remote chat holds (divided by 4), never zero.
   - id: CM-22
     kind: rule
     status: enforced
@@ -184,7 +184,7 @@ rules:
   - id: CM-25
     kind: rule
     status: enforced
-    statement: Provider mode - title requests are answered locally (the first words of the first message), never sent to Copilot.
+    statement: Provider mode - title requests that match an exact recorded template (CM-64) are answered locally (the first words of the conversation), never sent to Copilot.
   - id: CM-26
     kind: rule
     status: enforced
@@ -307,7 +307,7 @@ rules:
   - id: CM-48
     kind: rule
     status: enforced
-    statement: Every script is recorded before it runs (language, hash, gate verdict, class); I2 holds for scripts and the duplicate guard keys on the script hash.
+    statement: Every script is recorded before it runs (language, hash, gate verdict); I2 holds for scripts and the duplicate guard keys on the script hash.
   - id: CM-49
     kind: rule
     status: planned
@@ -366,9 +366,11 @@ rules:
     issue: 116
   - id: CM-60
     kind: rule
-    status: enforced
+    status: partial
     seam: agent, model
     statement: Two internal ports, ModelService and AgentRun; OpenAI /v1, MCP, ACP, the terminal and the app are wire adapters over them and hold no policy.
+    gap: The terminal, MCP, the Python API and serve import no policy module, relative, absolute or dynamic (tested); chat.py (copuppet chat) still imports rules and session, and cli.read_text_file holds file-type policy.
+    issue: 127
   - id: CM-61
     kind: rule
     status: enforced
@@ -383,7 +385,7 @@ rules:
     kind: rule
     status: enforced
     seam: provider
-    statement: Caps and the latch are final (403); 429 or 503 only when nothing was sent, with Retry-After and retry-after-ms; worst-case latency stated and an over-limit queue wait refused.
+    statement: Caps and the latch are final (403); 429 only when nothing was sent, with Retry-After and retry-after-ms; worst-case latency stated and an over-limit queue wait refused.
   - id: CM-64
     kind: rule
     status: enforced

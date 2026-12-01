@@ -123,3 +123,15 @@ def test_model_and_register_name_the_same_ids():
     extra = sorted(in_model - set(BY_ID))
     assert not missing, f"register ids not described in docs/model.md: {missing}"
     assert not extra, f"docs/model.md names ids the register lacks: {extra}"
+
+
+def test_statuses_written_in_the_model_match_the_register():
+    """Red team 15 (AR15-1): a rule written as **ID** (status ...) in docs/model.md must carry the register's status."""
+    text = MODEL.read_text(encoding="utf-8")
+    wrong = []
+    for m in re.finditer(r"\*\*(I\d+|CM-\d+|H-\d+)\*\*\s*\((enforced|partial|planned|open)\b", text):
+        rid, status = m.groups()
+        if rid in BY_ID and BY_ID[rid]["status"] != status:
+            wrong.append(f"{rid}: model says {status}, register says {BY_ID[rid]['status']} "
+                         f"(docs/model.md line {text[:m.start()].count(chr(10)) + 1})")
+    assert not wrong, "\n".join(wrong)

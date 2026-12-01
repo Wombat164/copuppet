@@ -184,6 +184,9 @@ def test_the_printed_config_bounds_the_context_and_turns_tools_off():
     assert model["limit"]["context"] == context_tokens(lim) == int(min(115164, 188999) / 4 / 0.85)
     assert cfg["agent"]["copuppet"]["tools"] == {"*": False}
     assert cfg["provider"]["copuppet"]["options"]["apiKey"] == "{file:~/.copuppet/serve-token}"
+    agent = cfg["agent"]["copuppet"]                       # AR15-9: primary, bound to this model, nothing else touched
+    assert agent["mode"] == "primary" and agent["model"] == f"copuppet/{MODEL_ID}"
+    assert set(cfg) == {"provider", "agent"} and set(cfg["agent"]) == {"copuppet"}
 
 
 # ---------- HTTP: loopback, token, Host, Origin, sizes, streaming ----------
@@ -223,7 +226,7 @@ def test_http_answers_and_guards(server):
     assert st == 200 and json.loads(text)["data"][0]["id"] == MODEL_ID
 
 
-@pytest.mark.model("CM-62")
+@pytest.mark.model("CM-21", "CM-62")
 def test_streaming_sends_content_usage_only_when_asked_and_done(server):
     port, _ = server
     st, text = call(port, payload={**body(("user", "hi")), "stream": True,

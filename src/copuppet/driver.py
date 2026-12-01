@@ -73,6 +73,11 @@ class DriverResult:
     reason: str = ""
 
 
+APPROVAL_KIND = {"write_file": "write-output", "create_file": "edit", "replace_in_file": "edit",
+                 "edit_with_python": "edit", "run_powershell": "script", "remember": "memory-keep",
+                 "recall": "memory-read"}
+
+
 def _sha(text: str) -> str:
     import hashlib
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
@@ -121,8 +126,11 @@ class Driver:
         self.approvals = approvals or Broker(legacy(confirm, person), ledger=session.ledger,
                                              run=session.ledger.path.stem, cancelled=cancelled)
         self.confirm = self.approvals
-        self.ask = ask or (lambda q: "(no person available; decide yourself)")
-        self.show = show or (lambda kind, text: None)           # shows Copilot text, labelled as Copilot output
+        from .policy import marked
+        _ask = ask or (lambda q: "(no person available; decide yourself)")
+        _show = show or (lambda kind, text: None)
+        self.ask = lambda q: _ask(marked(q))                     # SX14-3: no escape sequences reach a terminal
+        self.show = lambda kind, text: _show(kind, marked(text))  # shows Copilot text, labelled as Copilot output
         self.progress = progress or (lambda done, total, text: None)   # #10: one call per executed step
         self.cancelled = cancelled or (lambda: False)            # #10: checked before every step and every action
         self.plan: list = []
@@ -130,10 +138,12 @@ class Driver:
         self.changes: dict = {}                                  # CM-14: effect_key -> step id that executed it
         self._rejects: list = []                                 # CM-7: (chat id, step number) of protocol rejects
         personal = getattr(session, "personal", None) is not None
+        # RT16-5: an action whose approval no front end here can give is not offered (it only wastes turns)
         self.catalog = {k: v for k, v in A.CATALOG.items()
                         if (v["effect"] in policy.effects or v["effect"] == "read")
                         and (personal or not v.get("personal"))
-                        and (not v.get("code") or v["code"] in self.code)}
+                        and (not v.get("code") or v["code"] in self.code)
+                        and (k not in APPROVAL_KIND or self.approvals.can(APPROVAL_KIND[k]))}
         self.session.brief = self._brief                         # rotation hand-over comes from Python's state
 
     # ---------- prompts ----------
@@ -498,8 +508,8 @@ class Driver:
             if not self.approvals.can("script"):
                 return {"ok": False, "observation": "PowerShell scripts need the person's OK at a terminal; none is "
                                                     "available, so nothing ran"}
-            if not self.approvals.request("script", psgate.summary_line(code, sha, summary),
-                                          capability="code-powershell"):
+            if not self.approvals.request("script", psgate.summary_line(code, sha, summary)
+                                          + "\nThe whole script:\n" + code, capability="code-powershell"):
                 return {"ok": False, "observation": "the person did not allow this script; nothing ran"}
             self.scripts[sha] = step_id
             out = psgate.run(path, sha, self.policy.root)

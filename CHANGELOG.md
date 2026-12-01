@@ -2,6 +2,12 @@
 
 ## Unreleased (0.1.6)
 
+- Security fixes from three red teams (one against live Copilot): a malformed request or a hostile Copilot reply
+  now always gets a final error instead of a dropped connection that clients would retry; hidden characters and
+  terminal escape sequences are shown as `<U+XXXX>` in every approval and in Copilot text shown to you, and are
+  refused in memory proposals; diffs show line separators; a `developer` message needs the same OK as a system
+  message; new files are written byte for byte as approved; PowerShell approvals show the whole script; and a
+  drive no longer offers actions nobody present can approve.
 - `copuppet serve` follows OpenAI's contract more closely: unsupported request fields (more than one answer, JSON
   response formats, audio, web search...) are refused with a clear 400 that names the field, every error has
   OpenAI's shape, and `/v1/models/{id}` answers. A client is told to retry (429 with Retry-After) only when

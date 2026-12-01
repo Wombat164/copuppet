@@ -10,7 +10,8 @@ Guarantees an adapter can declare:
 - approve: it can return a decision at all.
 - exact: it shows the whole text exactly as copuppet rendered it (no client re-rendering, no truncation).
 - hidden: it keeps copuppet's hidden-character marks visible (no Markdown or HTML rendering of the text).
-- dwell: it holds the allow control back for a short time after showing the text.
+- dwell: it holds the allow control back for a short time after showing the text (for the app's kinds,
+  CM-57; no kind requires it yet).
 - trusted: the decision comes from a person, not from a program that may answer for them (an MCP or ACP client
   may answer itself; a terminal on a TTY or the app window cannot).
 
@@ -134,6 +135,8 @@ class Broker:
     def request(self, kind: str, text: str, *, paths=(), capability: str = "", step: str | None = None) -> Outcome:
         if kind not in KINDS:
             raise ValueError(f"unknown approval kind {kind!r}")
+        from .policy import marked
+        text = marked(text)                 # the `hidden` guarantee holds whatever the caller rendered (SX14-2)
         a = Approval(id=secrets.token_hex(8), kind=kind, run=self.run, step=self.step if step is None else step,
                      capability=capability or kind, paths=tuple(str(p) for p in paths), text=text,
                      sha=digest(text), created_wall=self.clock(), created_mono=self.mono(), ttl=self.ttl)
@@ -175,7 +178,8 @@ class Broker:
 
 
 def ask(confirm, kind: str, text: str, *, paths=(), capability: str = ""):
-    """Ask through a Broker when given one, else through a plain (text) -> bool callable (tests, old callers)."""
+    """Ask through a Broker when given one, else through a plain (text) -> bool callable. The Driver always passes
+    its Broker; the plain path is for unit tests of edits and actions and carries no id, hash or expiry."""
     if isinstance(confirm, Broker):
         return confirm.request(kind, text, paths=paths, capability=capability)
     return bool(confirm(text))

@@ -149,9 +149,10 @@ def test_a_drive_asks_the_person_with_a_summary_and_runs_only_on_yes(tmp_path, w
     steps = [("run_powershell", {"code": GOOD}), ("finish", {"answer": "x"})]
     _, f, led = drive(tmp_path, work, steps, person=lambda q: asked.append(q) or True)
     assert "commands Get-Content" in asked[0] and "paths a.md" in asked[0]
+    assert asked[0].endswith("The whole script:\n" + GOOD)        # red team 14: the body, not only a summary
     assert re.search(r"Count\s*-+\s*2", f.prompts[1])
     assert [e["data"]["language"] for e in led.read() if e["kind"] == "script"] == ["powershell"]
     _, f, _ = drive(tmp_path, work, steps, person=lambda q: False)
     assert "did not allow" in f.prompts[1]
-    _, f, _ = drive(tmp_path, work, steps, person=None)
-    assert "need the person's OK" in f.prompts[1]
+    _, f, _ = drive(tmp_path, work, steps[1:], person=None)
+    assert "run_powershell(" not in f.prompts[0]          # RT16-5: nobody can approve it, so it is not offered

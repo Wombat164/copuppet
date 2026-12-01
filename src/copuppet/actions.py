@@ -125,7 +125,7 @@ def run(action, policy, *, plan: list, confirm, ask) -> dict:
         if not ok:
             return {"ok": False, "observation": "the person declined this write"}
         target.parent.mkdir(parents=True, exist_ok=True)
-        with target.open("x", encoding="utf-8") as fh:     # never overwrite, even if created meanwhile
+        with target.open("x", encoding="utf-8", newline="") as fh:   # never overwrite; the approved bytes
             fh.write(text)
         return {"ok": True, "observation": f"wrote {target.relative_to(policy.output).as_posix()}"}
     if action.name == "create_file":

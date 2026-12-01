@@ -59,6 +59,13 @@ _IGNORABLE = {0x034F, 0x115F, 0x1160, 0x17B4, 0x17B5, 0x3164, 0xFFA0, *range(0x1
               *range(0xE0100, 0xE01F0)}
 
 
+def marked(text: str) -> str:
+    """Text a person reads, with every character they cannot see shown as <U+XXXX> (escape sequences, zero-width,
+    bidi, private use, stray carriage returns, line and paragraph separators). Only newline and tab stay as they
+    are, so the text keeps its lines (SX14-2, SX14-3, SX14-5)."""
+    return "".join(c if c in "\n\t" or not hidden_char(c) else f"<U+{ord(c):04X}>" for c in text)
+
+
 def hidden_char(ch: str) -> bool:
     import unicodedata
     if ch in "\n\t":

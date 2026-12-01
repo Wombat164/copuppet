@@ -1,10 +1,10 @@
 """The two internal ports (CM-60). Front ends are wire adapters over these and hold no policy.
 
-ModelService: copuppet as a model (ask, a conversation of turns; the /v1 completion lives in serve.Service).
+ModelService: copuppet as a model (ask, a conversation of turns; the /v1 completion lives in provider.Service).
 AgentRun: copuppet as an agent (start or resume a drive, progress, approvals through the broker, cancel).
 
 Wire adapters (the terminal in cli.py, mcp_server.py, the Python API in api.py; later the app and ACP) talk to
-these ports only: a dependency test fails the build if one imports a module that holds policy (tests/test_ports.py).
+these ports only: a dependency test fails the build if one imports a module that holds policy (tests/test_approvals.py).
 """
 from __future__ import annotations
 

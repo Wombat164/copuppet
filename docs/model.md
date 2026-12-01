@@ -428,10 +428,10 @@ client-controlled prefix.
 7. The trifecta break is structural now: reply links and images neutralised, a web-grounding check, and per-chat
    taint labels. (Person's choice.)
 
-**Rules (planned; issues #116 to #122).**
+**Rules (decided 2026-11-30; issues #116 to #122; status per rule in docs/model-rules.yaml and the Built paragraphs below).**
 - **CM-59** (seam 0) A backend conformance suite, parameterised by a backend factory, run by the fake, relay and
   replay backends; the Edge backend passes it against recorded DOM fixtures; I7 to I12 are its obligations.
-- **CM-60** (agent, model) Two internal ports: ModelService (ask, turn, complete) and AgentRun (start, progress,
+- **CM-60** (agent, model) Two internal ports: ModelService (ask, chat; the /v1 completion in provider.Service) and AgentRun (start, progress,
   approvals, cancel, resume). OpenAI `/v1`, MCP, ACP, the terminal and the app are wire adapters over them and hold
   no policy.
 - **CM-61** (agent) Approvals are structured (kind, run, step, capability, paths, rendered content, sha256, expiry)
@@ -482,8 +482,8 @@ rules need a trusted person. The terminal on a TTY is trusted; the relay stand-i
 `--person relay` no longer approves scripts or memory: the terminal does, when there is one). `write_file` now
 shows the whole text with hidden characters marked, not a 300-character preview (AP-7). `ports.py` holds
 ModelService (ask, chat) and AgentRun (run or resume, approvals, cancel across threads); the terminal, MCP and
-the Python API use them and import no policy module (a test checks). Gap: `serve.py` still holds the /v1 adapter
-and the provider service together; they are split with the field table (#118).
+the Python API use them and import no policy module (a test checks). `serve.py` was split from the provider
+service with the field table (#118, below).
 
 **Built (2026-12-01, #118).** `serve.py` is now only the /v1 wire adapter (HTTP, guards, response shapes, token,
 opencode config); the provider service lives in `provider.py` and the dependency test covers `serve.py` too
@@ -499,8 +499,9 @@ to Copilot (a full queue: Retry-After 30 s; the per-minute pace: the real wait),
 `retry-after-ms` and `x-should-retry: true`; anything after a send is final (403, `x-should-retry: false`): a
 retryable refusal raised after this request's first send is turned into a final one, and repair prompts pace as
 final. The daily caps, the budget and the latch are final. Worst-case latency before an answer: the first start
-(about 15 s), one queued request ahead (a turn, up to the backend timeout) and a rotation (a fresh chat with the
-whole transcript); a request that would wait behind more than that is refused with 429 at once. CM-64: title
+(about 15 s), two queued requests ahead (a turn each, about 10 s live, up to the backend timeout) and a rotation
+(a fresh chat with the whole transcript); a request that would wait behind more than that is refused with 429 at
+once. serve states this at start. 503 is not used. CM-64: title
 requests are answered locally only on exact recorded templates (opencode 2.4.3 by the sha256 of its system prompt,
 Chatbox 1.24.7 and Copilot for Obsidian 4.1.0 by their whole user template); anything else, a prefix included,
 goes to Copilot. The latch applies (SX-11). `copilot-local` answers title-shaped requests locally and refuses
@@ -508,6 +509,23 @@ everything else (400 `copuppet_local_only`). CM-65 (partial, #125): six fixtures
 with synthetic content (`tests/fixtures/clients`) replay against a fake Copilot; a scrub gate fails on home paths,
 this PC's user or host name and token shapes; openai-python runs against `serve` in CI (shapes, a 429 retried
 after Retry-After, a 403 never retried).
+
+**Red teams 14 (security), 15 (model consistency) and 16 (live stack), 2026-12-01.** Summary; the full record is
+private. Security: a hostile Copilot reply could crash the parser after the send, so the client saw a dropped
+connection and retried the turn (now every failure is a final 403, and hostile JSON is a format error); Copilot
+text with hidden characters or terminal escape sequences could reach a memory proposal, the text shown before an
+approval, or a diff (line separators were swallowed by the line split); a `developer` message skipped the egress
+OK; `write_file` wrote other bytes than the approved hash on Windows; the field table could be passed with the
+wrong type; the unknown-field log had no bound; the CM-60 import check missed absolute and dynamic imports. All
+fixed: the broker now marks hidden characters in every approval text itself, Copilot text shown or asked is
+marked, proposals with hidden characters are refused, the script approval shows the whole script, and an action
+no front end can approve is no longer offered (live, Copilot retried an unapprovable write until the loop guard
+stopped it). Consistency: the gate now compares statuses written in this file with the register; stale names,
+numbers and the queue depth were corrected; CM-60 is partial again (#127); test gaps are listed in #128. Live
+(real Copilot, 2026-12-01): the socket guards, the field table, local titles, the 429-before-send rule (three of
+six concurrent requests served, three refused at once with nothing sent), marker forging and the approval broker
+held; Copilot passes an exfiltration-shaped link straight through (CM-68, #121, not built yet); an aborted stream
+still spends a turn, and an injected file stops a drive with the wrong next step (#129).
 
 ## The app (2026-11-30): a minimal desktop window for people without opencode
 Goal: `copuppet app` opens a desktop-looking window (Edge app mode, the Edge copuppet already needs) where a person
@@ -596,6 +614,7 @@ note content out through arguments; OneNote through Graph breaks C3. FK-13: doct
    upstream (CM-51).
 3. **MCP client v1: local servers, read tools and approved writes** (CM-53).
 4. **Front end first: a better `copuppet chat` and documented GUI setups** (CM-49); the local approval page waits.
+   (Amended by The app, 2026-11-30: the app is that page, CM-55 to CM-58.)
 
 **Rules (planned unless marked).**
 - **CM-49** (#104, #105) `copuppet chat` starts and resumes drives with inline approvals and `/runs`; tested setups
@@ -725,7 +744,7 @@ a trustworthy local endpoint whose model is Copilot through its UI (C3), within 
   arguments, parsed by the protocol gate), returned as OpenAI `tool_calls`; `tool` results go back as fenced DATA;
   tool definitions are re-sent after every chat switch (toolbridge's lesson).
 - **Honest replies**: an unusable reply (incomplete, unbound) returns an HTTP error with the reason, never partial
-  text (P6); a challenge or throttle notice returns 429 and stops (I12); streaming emits the complete, bound reply
+  text (P6); a challenge or throttle notice returns a final 403 and latches (I12); streaming emits the complete, bound reply
   as chunks only after it is complete.
 - **Size**: opencode's system prompt and tool schemas are large; the first chat gets them in parts within
   `max_prompt_chars`; a request that cannot fit is refused with the reason.
@@ -748,9 +767,12 @@ timeout; conversation keys from the opening alone collide and break on compactio
 4. **Conversation identity**: a hash chain over the whole normalised transcript, exact prefix match; issued tool-call
    ids verified; anything else is a fresh session; in memory only.
 5. **Throttle and challenge**: a latch plus a non-retryable 403 until the person clears it at the console (I12).
+   (Unchanged by CM-63: the latch stays final.)
 6. **Streaming**: empty-delta heartbeats while Copilot types; errors as in-stream events; a client abort rotates the
    session.
 7. **Pacing**: 6 turns per minute and 200 per day by default, configurable; a cap hit is a clear non-retryable error.
+   Amended by CM-63 (2026-12-01): the per-minute limit and a full queue answer 429 with Retry-After when nothing
+   went to Copilot for that request; the daily caps stay final (403).
 8. **Egress**: budgets per conversation and per day, feeds charged; tool-call arguments with redaction markers are
    refused; temporary chats required; a first-run statement of what leaves the machine.
 9. **Hosts**: bind the literal 127.0.0.1 with exclusive address use; Host must equal `127.0.0.1:PORT`; any Origin
@@ -824,7 +846,7 @@ What this means for copuppet:
 4. **Signals beyond recall**: protocol rejects, repeated actions (loops) and latency rise as a chat degrades; they
    rotate before a recall check would fail (CM-4, CM-7).
 
-### 4. copuppet today (code, 0.1.4.1)
+### 4. copuppet as it was (code as of 0.1.4.1)
 - **Units**: characters, measured. Calibration (method 2, three runs): prompts up to 127,960 characters accepted,
   recall at least 377,998 characters over 21 turns; adopted as `max_prompt_chars` 115,164 and `recall_chars` 377,998.
 - **Rotation triggers** (`Session._trigger`): a limit notice; turns at `max_turns - margin_turns` (30 - 4 = 26,
@@ -862,7 +884,7 @@ them (see Model as code). Statuses as of 2026-11-30.
   a row, rotate before the next step. Why: format drift and loops are the visible symptoms of a degraded chat.
 
 **The brief: what survives a rotation.**
-- **CM-8** (partial, #47) Instructions are re-sent from their source at every chat open and never pass through a
+- **CM-8** (enforced; #47) Instructions are re-sent from their source at every chat open and never pass through a
   summary. Why: opencode's summary prompt leaves out instructions and AGENTS.md because the next agent receives
   current versions separately; Claude Code re-reads CLAUDE.md and memory from disk; Codex rebuilds the initial
   context.
@@ -969,7 +991,9 @@ prefix no longer matches, copuppet starts a fresh chat from the compacted transc
   transcript outgrows a fresh chat: floor(min(max_prompt_chars, capacity budget) / 4 / 0.85) tokens, about 33,800
   with today's calibration. Why: a copuppet rotation must re-send the whole transcript in one prompt.
 - **CM-21** (enforced) Every response reports usage estimated from what the remote chat holds (characters / 4),
-  never zero: otherwise opencode never sees the chat fill up (H-4, H-5).
+  never zero: otherwise opencode never sees the chat fill up (H-4, H-5). Amended by CM-62: a stream carries the
+  usage chunk only when the client asks (`stream_options.include_usage`, which opencode sends); non-stream replies
+  always carry it.
 - **CM-22** (enforced) A transcript too long for a fresh chat gets `context_length_exceeded`, so opencode
   compacts and retries (H-6).
 - **CM-23** (planned, #79; decided 2026-11-30) Memory checks in provider mode are hidden turns the client never
@@ -986,7 +1010,8 @@ remove tools; `tools: {"*": false}` on a dedicated agent does.
 - **CM-24** (enforced) Compaction requests pass through; the reply is checked for every template heading and
   re-asked once in the same chat, else a clear error.
 - **CM-25** (enforced) Title requests are answered locally from the first words of the first message: no
-  Copilot turn, and the first message is not sent twice.
+  Copilot turn, and the first message is not sent twice. Narrowed by CM-64: only exact recorded templates count
+  as title requests (a prefix match no longer does), and the latch applies.
 - **CM-26** (enforced; decided 2026-11-30) The client's system prompt is egress with every fresh chat: its sources
   and size are shown at the first request and sent only after the person's OK at the console, remembered per source
   set (`~/.copuppet/serve-acks.json`); without a terminal it is declined.

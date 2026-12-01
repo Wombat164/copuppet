@@ -46,11 +46,14 @@ FIELDS = {
     "presence_penalty": "ignore", "stop": "ignore", "metadata": "ignore", "store": "ignore", "service_tier": "ignore",
     "prompt_cache_key": "ignore", "safety_identifier": "ignore", "verbosity": "ignore", "logit_bias": "ignore",
     "top_logprobs": "ignore", "prediction": "ignore",
-    "n": _refuse_if(lambda v: v not in (None, 1), "copuppet returns one choice; send n 1 or leave it out"),
-    "response_format": _refuse_if(lambda v: isinstance(v, dict) and v.get("type") not in (None, "text"),
+    # RT16-2: refusals check the type too, so "json" or True cannot slip past as an unrecognised shape
+    "n": _refuse_if(lambda v: not (v is None or (type(v) is int and v == 1)),
+                    "copuppet returns one choice; send n 1 or leave it out"),
+    "response_format": _refuse_if(lambda v: not (v is None or (isinstance(v, dict) and v.get("type") == "text")),
                                   "copuppet cannot guarantee JSON output from Copilot; ask for it in the message"),
-    "logprobs": _refuse_if(bool, "Copilot exposes no log probabilities"),
-    "modalities": _refuse_if(lambda v: isinstance(v, list) and any(m != "text" for m in v), "text only"),
+    "logprobs": _refuse_if(lambda v: v not in (None, False), "Copilot exposes no log probabilities"),
+    "modalities": _refuse_if(lambda v: not (v is None or (isinstance(v, list) and all(m == "text" for m in v))),
+                             "text only"),
     "audio": _refuse_if(lambda v: v is not None, "text only"),
     "web_search_options": _refuse_if(lambda v: v is not None, "web search is not offered (CM-68)"),
     "functions": _refuse_if(lambda v: v is not None, "the legacy functions field is not supported; send tools"),
@@ -58,14 +61,18 @@ FIELDS = {
 }
 
 
+MAX_UNKNOWN = 20
+
+
 def check_request(body: dict, seen_unknown: set, log) -> None:
     """CM-62: refuse what the profile refuses (400, OpenAI's error shape, with the param); log unknown fields once."""
     for name, value in body.items():
         rule = FIELDS.get(name)
         if rule is None:
-            if name not in seen_unknown:
+            if name not in seen_unknown and len(seen_unknown) < MAX_UNKNOWN:          # SX14-9: bounded
                 seen_unknown.add(name)
-                log(f"unknown request field ignored: {name!r} ({SPEC})")
+                log(f"unknown request field ignored: {name[:60]!r} ({SPEC})"
+                    + ("; further unknown fields are not logged" if len(seen_unknown) == MAX_UNKNOWN else ""))
             continue
         if callable(rule):
             reason = rule(value)
@@ -140,12 +147,23 @@ def text_of(content) -> str:
     return ""
 
 
+ROLES = ("system", "user", "assistant", "tool")
+
+
 def normalise(messages) -> list[tuple[str, str]]:
+    if messages is not None and not isinstance(messages, list):            # RT16-1
+        raise ServeError(400, "invalid_messages", "messages must be a list of objects", param="messages")
     out = []
     for m in messages or []:
         if not isinstance(m, dict):
-            raise ServeError(400, "invalid_messages", "every message must be an object with a role and content")
+            raise ServeError(400, "invalid_messages", "every message must be an object with a role and content",
+                             param="messages")
         role, text = str(m.get("role", "")), text_of(m.get("content"))
+        if role == "developer":                     # SX14-4: OpenAI's newer name for the system message
+            role = "system"
+        if role not in ROLES:
+            raise ServeError(400, "invalid_messages", f"unknown message role {role[:40]!r}; use system, user, "
+                             "assistant or tool", param="messages")
         if role == "assistant" and m.get("tool_calls"):            # #66: calls in one canonical text (CM-19)
             from .tools import calls_text
             text = text + "\n" + calls_text(m["tool_calls"])
@@ -475,6 +493,10 @@ class Service:
             if e.status in RETRYABLE and sent.is_set():              # CM-63: the may_resubmit proof is gone
                 raise e.final() from None
             raise
+        except Exception as e:                                       # noqa: BLE001 - SX14-1: never a dropped
+            self.drop()                                              # connection a client would retry
+            raise ServeError(403, "copuppet_error", f"copuppet failed on this request ({type(e).__name__}); "
+                             "nothing more is sent; start a new session if it repeats") from None
         finally:
             self.slots.release()
 

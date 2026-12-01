@@ -91,8 +91,10 @@ def test_proposals_wait_for_the_end_and_only_a_yes_writes_them(tmp_path, env):
 def test_without_a_person_nothing_is_stored_and_at_most_three_are_held(tmp_path, env):
     work, p = env
     before = p.memory_path.read_text(encoding="utf-8")
+    _, f, _ = drive(tmp_path, work, p, [("finish", {"answer": "x"})], person=None)
+    assert "remember(" not in f.prompts[0]                 # RT16-5: nobody to keep it, so it is not offered
     steps = [("remember", {"text": f"Fact number {i}."}) for i in range(4)] + [("finish", {"answer": "x"})]
-    res, f, led = drive(tmp_path, work, p, steps, person=None)
+    res, f, led = drive(tmp_path, work, p, steps, person=lambda q: False)
     assert p.memory_path.read_text(encoding="utf-8") == before
     assert "at most 3" in f.prompts[4]
     assert [e["data"]["kept"] for e in led.read() if e["kind"] == "proposal"] == [False, False, False]
@@ -109,13 +111,15 @@ def test_recall_reads_a_named_topic_only_with_the_persons_ok(tmp_path, env):
     assert len(asked) == 1                                            # first use of a topic per run
     assert "no memory topic called 'salaries'" in f.prompts[3] and "holidays" not in f.prompts[3]
     res, f, _ = drive(tmp_path, work, p, [("recall", {"topic": "printers"}), ("finish", {"answer": "x"})],
-                      person=None)
+                      person=lambda q: False)
     assert "did not allow" in f.prompts[1] and "colour printer" not in f.prompts[1]
+    _, f, _ = drive(tmp_path, work, p, [("finish", {"answer": "x"})], person=None)
+    assert "recall(" not in f.prompts[0]
 
 
 def test_memory_actions_are_offered_only_with_personal_rules_on(tmp_path, env):
     work, p = env
     _, f, _ = drive(tmp_path, work, None, [("finish", {"answer": "x"})])
     assert "remember(" not in f.prompts[0]
-    _, f, _ = drive(tmp_path, work, p, [("finish", {"answer": "x"})])
+    _, f, _ = drive(tmp_path, work, p, [("finish", {"answer": "x"})], person=lambda q: False)
     assert "remember(" in f.prompts[0] and "recall(" in f.prompts[0]

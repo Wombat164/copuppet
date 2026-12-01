@@ -144,7 +144,7 @@ def main(argv=None) -> int:
                                     "(selectors for a skin); `copuppet discover --help` for its options")
     sub.add_parser("setup", help="the guided way to a working skin: sign in once, answer a few yes/no questions "
                                  "(`copuppet setup --help`)")
-    sv = sub.add_parser("serve", help="experimental: Copilot as a local model for opencode (text only)")
+    sv = sub.add_parser("serve", help="experimental: Copilot as a local model for opencode (text only unless --allow-tool)")
     sv.add_argument("--port", type=int, default=18470)
     sv.add_argument("--allow-tool", action="append", metavar="NAME",
                     help="let Copilot call this opencode tool (repeatable; read-only = read, glob, grep, list); "

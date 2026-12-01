@@ -42,7 +42,7 @@ def run(root, tmp_path, *, personal=None, recall=20000):
     fb = FakeBackend([f] * 40)
     led = Ledger(tmp_path / "l.jsonl")
     s = Session(fb, led, limits=Limits(check_every=99, recall_chars=recall), personal=personal)
-    res = Driver(s, Policy(root, effects=("read", "edit-text")), goal="g").run()
+    res = Driver(s, Policy(root, effects=("read", "edit-text")), goal="g", confirm=lambda m: False).run()
     briefs = [p for _, p in fb.sent if p.startswith("You are the planner")]
     return res, briefs, led, recall
 
