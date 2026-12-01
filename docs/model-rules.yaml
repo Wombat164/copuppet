@@ -405,7 +405,7 @@ rules:
     kind: rule
     status: enforced
     seam: provider, agent
-    statement: Remote images (Markdown, reference-style, HTML, CSS) are removed and link queries stripped from every reply a renderer sees, unless the person opted out for the run; a skin's web-search toggle that is on stops the run before sending; a reply carrying web citations counts as untrusted content (CM-69).
+    statement: Remote images (Markdown, reference-style, HTML, CSS) are removed and link queries stripped from every reply a renderer sees, unless the person opted out for the run; a skin's web-search toggle that is on stops the run before sending; a reply carrying web citations counts as untrusted content (CM-69) and says so where it is read - the cited sources (names and titles, no links, no hidden characters, at most ten) on the reply, as a badge in the app, as one plain line in the text over serve, MCP and the terminal (before the transcript hash, so the echo keeps the chat), as a copuppet field on serve's completion and last stream chunk, and in the ledger; the chips' own text is kept out of the answer.
   - id: CM-69
     kind: rule
     status: enforced

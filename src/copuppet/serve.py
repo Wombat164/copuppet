@@ -26,6 +26,7 @@ from pathlib import Path
 from . import command
 from .provider import (  # noqa: F401
     HOME,
+    META_KEY,
     MODEL_ID,
     MODELS,
     Acks,
@@ -194,6 +195,8 @@ def make_handler(service: Service, token: str, port: int):
                     self._event(result["err"].body())
                 else:
                     text, usage = result["ok"]
+                    usage = dict(usage)
+                    meta = usage.pop(META_KEY, None)
                     from .shapes import Calls, as_openai
                     if isinstance(text, Calls):              # #66: a call is emitted only when complete (CM-42)
                         deltas = [{**c, "index": i} for i, c in enumerate(as_openai(text))]
@@ -202,7 +205,10 @@ def make_handler(service: Service, token: str, port: int):
                     else:
                         self._event({**base, "choices": [{"index": 0, "delta": {"content": text}}]})
                         finish = "stop"
-                    self._event({**base, "choices": [{"index": 0, "delta": {}, "finish_reason": finish}]})
+                    last = {**base, "choices": [{"index": 0, "delta": {}, "finish_reason": finish}]}
+                    if meta:
+                        last[META_KEY] = meta                # #132: on the chunk that ends the answer
+                    self._event(last)
                     if include_usage:
                         self._event({**base, "choices": [], "usage": {**usage, "total_tokens": sum(usage.values())}})
                 self.wfile.write(b"data: [DONE]\n\n")
@@ -228,13 +234,18 @@ def model_object(name: str) -> dict:
 
 def completion(text, usage: dict, body: dict) -> dict:
     from .shapes import Calls, as_openai
+    usage = dict(usage)
+    meta = usage.pop(META_KEY, None)
     if isinstance(text, Calls):                          # #66: OpenAI tool calls
         message, finish = {"role": "assistant", "content": None, "tool_calls": as_openai(text)}, "tool_calls"
     else:
         message, finish = {"role": "assistant", "content": text}, "stop"
-    return {"id": f"chatcmpl-{secrets.token_hex(6)}", "object": "chat.completion", "created": int(time.time()),
-            "model": body.get("model") or MODEL_ID, "usage": {**usage, "total_tokens": sum(usage.values())},
-            "choices": [{"index": 0, "finish_reason": finish, "message": message}]}
+    out = {"id": f"chatcmpl-{secrets.token_hex(6)}", "object": "chat.completion", "created": int(time.time()),
+           "model": body.get("model") or MODEL_ID, "usage": {**usage, "total_tokens": sum(usage.values())},
+           "choices": [{"index": 0, "finish_reason": finish, "message": message}]}
+    if meta:
+        out[META_KEY] = meta                             # #132: web-backed, with its sources
+    return out
 
 
 def rotate_token(path: Path = TOKEN_FILE) -> str:

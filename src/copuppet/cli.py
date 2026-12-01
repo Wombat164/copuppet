@@ -176,6 +176,8 @@ def main(argv=None) -> int:
     sv.add_argument("--keep-text", action="store_true", help="keep prompt and reply text in the run ledger")
     sv.add_argument("--keep-reply-links", action="store_true",
         help="leave links and images in Copilot's replies as they are (default: remote images removed, link queries stripped)")
+    sv.add_argument("--no-sources-line", action="store_true",
+                    help="do not add the line '[web sources: ...]' to web-backed replies (the copuppet field stays)")
     sv.add_argument("--allow-web-search", action="store_true",
         help="run even when the skin shows Copilot's web search switched on")
     sv.add_argument("--skin")
@@ -281,14 +283,19 @@ def ask(skin, a) -> int:
         runner.close()
     for name, _ in files:
         print(f"copuppet: {name} was sent first", file=sys.stderr)
+    from .trifecta import sources_line, web_of
+    web = web_of(r)                                       # #132
     if a.json:
         print(json.dumps({"copilot_output": r.text, "complete": r.complete, "bound": r.bound,
                           "suspect": getattr(r, "suspect", False), "seconds": r.seconds,
                           "first_token_s": r.first_token_s, "model_label": r.model_label,
-                          "code_blocks": r.code_blocks, "files": [n for n, _ in files], "notes": r.notes},
+                          "code_blocks": r.code_blocks, "files": [n for n, _ in files], "notes": r.notes,
+                          "web": bool(web), "sources": web["sources"] if web else []},
                          ensure_ascii=False))
     else:
         print(r.text)
+        if web:
+            print("\n" + sources_line(web["sources"]))
     return 0
 
 

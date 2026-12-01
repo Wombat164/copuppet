@@ -35,6 +35,9 @@ SEEDS = {   # public hints for consumer Copilot (C4 amended: hints only); every 
     "model": ["button[aria-label$='Model Selector']"],
     "code": ["[role='group'][aria-label='Code Preview']"],
     "code_text": ["[role='textbox'][aria-label='Code editor']"],
+    # #132: citation chips on the last answer (seen on consumer and Microsoft 365 Copilot, 2026-12-01); setup cannot
+    # verify it (that needs a web answer), so it is written as a hint, like the code selectors
+    "web_citation": ["[data-testid='lastChatMessage'] [aria-label^='Citation:']"],
 }
 ROLE_NAMES = {   # accessibility names by language (en, nl, fr, de), used when no seed matches
     "send": r"send|submit|verzend|verstuur|envoyer|senden|absenden",
@@ -326,6 +329,7 @@ def run(url: str, name: str, *, confirm, out=print, minutes: float = 10, profile
                     raise SetupStop("the test answer could not be located on the page; setup stops")
                 sel["user_message"] = first_match(page, SEEDS["user_message"])
                 sel["code"], sel["code_text"] = SEEDS["code"][0], SEEDS["code_text"][0]
+                sel["web_citation"] = SEEDS["web_citation"][0]
                 if not sel.get("busy"):
                     out("note: no 'stop' indicator was seen; copuppet will rely on the answer settling.")
                     sel["busy"] = SEEDS["busy"][0]

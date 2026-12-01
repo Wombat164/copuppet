@@ -171,6 +171,31 @@ def bind_verdict(b: dict) -> tuple[bool, list[str]]:
     return bound, notes
 
 
+MAX_SOURCES, MAX_SOURCE_CHARS = 10, 120
+_URL = re.compile(r"(?i)\b(?:https?|ftp|file|data|javascript):\S*|\bwww\.\S+")
+_HIDDEN = re.compile(r"[\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]")   # removed
+_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")                                 # become a space
+
+
+def parse_sources(labels: list[str]) -> list[str]:
+    """#132: the web sources Copilot cited on a reply, from its citation chips ("Citation: <source> - <title>").
+    Untrusted page text, so: names and titles only (no URLs), no hidden or control characters, short, at most ten,
+    each once, in page order."""
+    out: list[str] = []
+    for label in labels:
+        s = re.sub(r"(?i)^\s*citation\s*:\s*", "", label or "")
+        s = _URL.sub("", _CONTROL.sub(" ", _HIDDEN.sub("", s)))
+        s = re.sub(r"\s*[\u2013\u2014]\s*", " - ", s)         # "europa \u2014 Monetary policy" (M365)
+        s = re.sub(r"\s+", " ", s).strip(" -|")
+        if len(s) > MAX_SOURCE_CHARS:
+            s = s[:MAX_SOURCE_CHARS - 3].rstrip() + "..."
+        if s and s not in out:
+            out.append(s)
+        if len(out) == MAX_SOURCES:
+            break
+    return out
+
+
 def join_blocks(parts: list[str]) -> str:
     """I8: the answer's blocks in page order; empty blocks dropped, an exact duplicate block shown once."""
     texts: list[str] = []

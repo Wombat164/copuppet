@@ -209,6 +209,7 @@ def diagnose(*, online: bool = True) -> Report:
         if not (path / "skin.yaml").is_file():
             raise FileNotFoundError(path)
         rep.add(Check("skin", "Skin", "A skin tells copuppet where Copilot's controls are.", detail=str(path)))
+        rep.add(web_check(path))
     except (SkinError, FileNotFoundError, OSError):
         rep.add(Check("skin", "Skin", "A skin tells copuppet where Copilot's controls are.", FAIL,
                       "none set up", "run the guided setup (copuppet setup): sign in once, a few yes/no questions"))
@@ -368,6 +369,13 @@ def install(args, *, ask=input, out=print) -> int:
         if setup_main([]) != 0:
             out(f"The guided setup did not finish; run {command()} install again to continue.")
             return 1
+    if "web-detection" in by and by["web-detection"].state == WARN and not dry:
+        from .skin import resolve
+        skin_dir = resolve(None)[0]
+        if yes("Let copuppet recognise answers Copilot built from the web (adds one line to your skin)?"):
+            out("Added." if add_web_citation(skin_dir) else
+                f"Your skin was not written by setup; add this line under its selectors yourself: "
+                f"web_citation: \"{WEB_CITATION_HINT}\"")
     cfg = read_config()
     current = cfg.get("frontend")
     if not current or getattr(args, "change", False):
@@ -481,6 +489,43 @@ def uninstall(*, ask=input, out=print) -> int:
     STATE.unlink(missing_ok=True)
     out("Removed. " + removal_hint())
     return 0
+
+
+WEB_CITATION_HINT = "[data-testid='lastChatMessage'] [aria-label^='Citation:']"
+SETUP_HEAD = "# Written by `copuppet setup`."
+
+
+def web_check(skin_dir: Path) -> Check:
+    """#132: without web_citation, answers built from a web search are not recognised, so they are neither named nor
+    kept apart from private data (CM-68, CM-69)."""
+    import yaml
+    why = ("copuppet recognises answers Copilot built from a web search, names their sources and keeps them apart "
+           "from private data.")
+    try:
+        data = yaml.safe_load((skin_dir / "skin.yaml").read_text(encoding="utf-8")) or {}
+        sel = ((data.get("backends") or {}).get("edge") or {}).get("selectors") or {}
+    except (OSError, yaml.YAMLError, AttributeError):
+        sel = {}
+    if sel.get("web_citation"):
+        return Check("web-detection", "Web answers", why, detail="recognised (web_citation in the skin)")
+    return Check("web-detection", "Web answers", why, WARN, "not recognised: the skin has no web_citation",
+                 f"{command()} install adds it, or add to the skin's selectors: web_citation: \"{WEB_CITATION_HINT}\"")
+
+
+def add_web_citation(skin_dir: Path) -> bool:
+    """Adds the citation hint to a skin written by setup (comments elsewhere would be lost, so only those)."""
+    import yaml
+    f = skin_dir / "skin.yaml"
+    text = f.read_text(encoding="utf-8")
+    if not text.startswith(SETUP_HEAD):
+        return False
+    head = "".join(line for line in text.splitlines(keepends=True) if line.startswith("#"))
+    data = yaml.safe_load(text)
+    data["backends"]["edge"].setdefault("selectors", {})["web_citation"] = WEB_CITATION_HINT
+    tmp = f.with_name(f.name + ".tmp")
+    tmp.write_text(head + yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    tmp.replace(f)
+    return True
 
 
 def removal_hint() -> str:

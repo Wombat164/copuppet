@@ -45,6 +45,16 @@ class Answer(str):
     def suspect(self) -> bool:
         return bool(getattr(self.reply, "suspect", False))
 
+    @property
+    def web(self) -> bool:
+        """#132: Copilot built this answer from a web search."""
+        return "web_citation" in (getattr(self.reply, "markers", None) or [])
+
+    @property
+    def sources(self) -> list:
+        """#132: the web sources Copilot cited (names and titles, no links)."""
+        return list(getattr(self.reply, "sources", None) or [])
+
 
 def _terminal_confirm(message: str) -> bool:
     if not sys.stdin.isatty():
