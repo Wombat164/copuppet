@@ -289,6 +289,16 @@ def test_a_node_before_this_turns_message_makes_the_reply_unbound(edge_world):
 
 
 @pytest.mark.model("CM-59", "I11")
+def test_two_new_user_messages_make_the_reply_unbound(edge_world):
+    b = edge_world.backend
+    chat = b.new_chat(temporary=True)
+    edge_world.script(["once or twice"])
+    edge_world.flags(doubleSend=True)
+    r = b.send(chat, "sent twice")
+    assert r.bound is False and any("2 new user messages" in n for n in r.notes)
+
+
+@pytest.mark.model("CM-59", "I11")
 def test_rerendered_and_virtualised_earlier_answers_do_not_break_binding(edge_world):
     b = edge_world.backend
     chat = b.new_chat(temporary=True)

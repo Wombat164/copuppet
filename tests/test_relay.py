@@ -27,18 +27,21 @@ def cli(*args, stdin=None):
 
 def stand_in(relay, copilot, people=None, stop=None, meta=None):
     """A thread answering relay items through the stand-in API: copilot(prompt, turn), people(item) -> text."""
+    made = {}                                  # #76: each item's answer is made once, even if handing it in fails
+
     def loop():
-        turn = 0
         side = Relay.attach(relay.run.parent)
         while not stop.is_set():
             for item in side.pending():
-                try:
+                key = (item["channel"], item["id"])
+                if key not in made:
                     if item["channel"] == "copilot":
                         n = int(item["id"])                    # the question's own id: deterministic under races
-                        side.answer(item["id"], copilot(item["text"], n), (meta or {}).get(n))
-                        turn += 1
+                        made[key] = (copilot(item["text"], n), (meta or {}).get(n))
                     else:
-                        side.answer(item["id"], people(item))
+                        made[key] = (people(item), None)
+                try:
+                    side.answer(item["id"], *made[key])
                 except BackendError:                    # consumed or answered meanwhile: the next poll decides
                     pass
             time.sleep(0.05)
@@ -77,7 +80,9 @@ STEPS = [("read_file", {"path": "a.md"}), ("write_file", {"path": "r.md", "text"
 
 def test_drive_end_to_end_with_a_hash_bound_approval(tmp_path):
     res, asked, relay = drive(tmp_path, STEPS)
-    assert (res.status, res.answer) == ("finished", "42")
+    done = sorted(p.name for p in (relay.run / "done").iterdir())
+    why = f"status {res.status!r}, answer {res.answer!r}, asked {len(asked)}, done {done}"
+    assert (res.status, res.answer) == ("finished", "42"), why                 # #76: say what happened if it flakes
     assert asked[0]["kind"] == "confirm" and "answer exactly: yes " in asked[0]["text"]
     assert str(tmp_path) not in asked[0]["text"]                        # relative path only
     assert (tmp_path / "work" / "_copuppet_out" / "r.md").read_text(encoding="utf-8") == "42"

@@ -93,6 +93,7 @@ function submit() {
     f.stray = false;
   }
   chat.appendChild(node("umsg", text));
+  if (f.doubleSend) { chat.appendChild(node("umsg", text)); f.doubleSend = false; }   // sent twice (I11)
   if (f.userOnly) { f.userOnly = false; return; }                     // sent, but no answer ever starts
   stop.classList.remove("hidden");
   const reply = nextText(text);
