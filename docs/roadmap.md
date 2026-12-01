@@ -31,15 +31,32 @@ Cut lean: #65 `copuppet serve`, Copilot as a text model for opencode (docs/model
 rule register and conformance gate; #74 the opencode 2.4.3 probe; context rules #70 rot signals, #71 head-and-tail
 observations, #72 duplicate-change guard. The rest moved to 0.1.6.
 
-## 0.1.6: rules and memory, real runs become tests, opencode with tools
-- #47 Personal rules (`~/.copuppet/AGENTS.md`) and Always memory in every chat (`/rules`, `/remember`, `/memory`).
-- #48 `remember` proposals (queued, capped, linted) and `recall` by topic (confirmed).
-- #49 Project rules from the work folder's `AGENTS.md`: trust on first use, sent as data; never run its commands.
-- #6 Record real runs as replay fixtures. #7 Resume a stopped drive from its ledger.
-- #8 The real recall ceiling. #9 Calibrate the off-screen and visible display modes.
-- #10 Progress and cancel for `copilot_drive` over MCP.
-- #66 Provider mode rung 2: tool calls for opencode, read-only by default, any other tool only when named at start.
-- #73 Hand-over brief v2. #79 Hidden memory checks. #76 The binding page script in CI, and the relay test flake.
+## 0.1.6 (released 2026-12-01): rules and memory, opencode with tools, the app, the Windows installer
+Personal rules and memory (#47, #48), project rules (#49), resume (#7), drive progress and cancel over MCP (#10),
+tool calls for opencode (#66), code actions in Python and PowerShell (#95, #96, #97), structured approvals (#117),
+the provider contract (#118), private and untrusted content kept apart (#121), the backend suite in real Edge
+(#116), `copuppet app` (#113), and `install.ps1` with `copuppet install` and `copuppet doctor` (#136).
+
+## 0.1.7 (released 2026-12-01): what the first clean installs and live runs found
+Installer fixes from a Windows Sandbox run (#141), the approval card tested in a browser (#135), the binding page
+script and the relay flake (#76), web-backed replies naming their sources (#132), aborted requests that cost no
+turn and the right reason when no answer starts (#129), and the app redesigned after Claude Code (#147).
+
+## 0.1.8: documents, provenance, updates
+What a fresh user expects of a modern assistant, borrowed from prior art (opencode, Claude Code, GitHub, Fluent 2,
+Microsoft's markitdown) after a red team of that prior art.
+- #151 Office and PDF documents: read, attach, produce and download docx, xlsx, pptx and PDF, with no Office needed.
+- #152 Data provenance: where each part of an answer came from, checked against the source; link warnings.
+- #153 Updates: a daily release check (notify only) and `copuppet update` with migrate, test and roll back.
+- #149 Diffs with word-level changes, split view and folded context. #150 Chips and badges on Fluent 2.
+- #154 A usage meter (chat fill, turns and characters left). #155 Undo a task's changes.
+- #138 The live end-to-end installer check, now with `copuppet update`.
+
+## 0.1.9: hardening and seams
+The evidence gaps and seam work carried from 0.1.6 and 0.1.7: #128 evidence gaps, #122 one ledger schema, #88 the
+ledger chain's key, #79 hidden memory checks, #127 the ports remainder, #125 the reference-client contract, #105
+tested front-end setups, #120 an ACP adapter, #119 the knowledge port, #106 CLI profiles, #107/#108 notes, #109 an
+MCP client, #110 neurokeeper engines, #73 hand-over brief v2, #6 replay fixtures, #8/#9 calibration.
 
 ## 0.2.0: Python end to end
 - #32 An own Edge backend over a CDP pipe, standard library only, replacing Playwright and its bundled Node.js;

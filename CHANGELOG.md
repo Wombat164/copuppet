@@ -1,6 +1,10 @@
 # Changelog
 
-## Unreleased (0.1.7)
+## 0.1.7 (2026-12-01)
+
+Upgrading: run the new `install.ps1` (it upgrades in place), or `py -m pip install --user -U "copuppet[edge,mcp]"`.
+Then run `copuppet install` once: if your skin was made by `copuppet setup`, it offers to add the line that lets
+copuppet recognise answers Copilot built from the web.
 
 - Installer fixes from a clean run in Windows Sandbox (#141): next steps now name the command that works on your PC
   (`copuppet ...` after `install.ps1`, where there is no `python`); `install.ps1 -Uninstall` removes copuppet, its
