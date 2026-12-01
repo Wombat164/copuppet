@@ -6,6 +6,9 @@
   (`copuppet ...` after `install.ps1`, where there is no `python`); `install.ps1 -Uninstall` removes copuppet, its
   Python and uv, and its PATH entry (your settings and sign-in stay in `~\.copuppet`); no more uv warnings during
   the install; the profile-lock check says "free" or "in use".
+- The app's approval card is tested in a real browser (#135). The test found that a card arriving while you were on
+  the chat screen could enable Allow without ever being on screen; it now counts only while it is on screen, and the
+  "Work on a folder" tab says when a card waits for your OK.
 
 ## 0.1.6 (2026-12-01)
 

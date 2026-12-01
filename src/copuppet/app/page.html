@@ -177,6 +177,13 @@ $("task-form").addEventListener("submit", async (e) => {
 });
 $("cancel").addEventListener("click", () => api("/api/cancel", {}));
 
+// the folder screen's tab says when a card waits for the person's OK (#135)
+function waiting() {
+  const n = [...document.querySelectorAll("#task-log .card button.plain")].filter(b => !b.disabled).length;
+  document.querySelector("nav button[data-screen=task]").textContent =
+    "Work on a folder" + (n ? " (" + n + " waiting for your OK)" : "");
+}
+
 // CM-56: a card's Allow works only after the whole content was scrolled to the end and visible for 700 ms
 function card(ev) {
   const c = el("div", "card");
@@ -196,8 +203,14 @@ function card(ev) {
   c.appendChild(row);
   let shownAt = 0;
   const check = () => {
-    const end = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 2;
-    if (end && !shownAt) shownAt = performance.now();
+    if (!c.isConnected) { clearInterval(timer); return; }
+    const r = pre.getBoundingClientRect();                // #135: a card on a hidden screen or off screen is not seen
+    const onScreen = pre.clientHeight > 0 && r.top >= 0 && r.bottom <= window.innerHeight &&
+                     document.visibilityState === "visible";
+    const end = onScreen && pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 2;
+    if (!end) shownAt = 0;
+    else if (!shownAt) shownAt = performance.now();
+    waiting();
     allow.disabled = !(end && shownAt && performance.now() - shownAt >= 700 && document.visibilityState === "visible");
   };
   pre.addEventListener("scroll", check);
@@ -207,6 +220,7 @@ function card(ev) {
     if (yes && allow.disabled) return;
     clearInterval(timer);
     allow.disabled = deny.disabled = true;
+    waiting();
     await api("/api/decide", {id: ev.id, sha: ev.sha, allow: yes});
   };
   deny.addEventListener("click", (e) => decide(false, e));
@@ -297,7 +311,7 @@ function handle(ev) {
   else if (ev.type === "step") { t.appendChild(el("div", "step", "Step " + ev.n + ": " + ev.text)); }
   else if (ev.type === "copilot") { say(t, "copilot", ev.text, false); }
   else if (ev.type === "card") { card(ev); }
-  else if (ev.type === "card-closed") { const x = $("card-" + ev.id); if (x) x.remove(); }
+  else if (ev.type === "card-closed") { const x = $("card-" + ev.id); if (x) x.remove(); waiting(); }
   else if (ev.type === "question") { question(ev); }
   else if (ev.type === "task-end") { t.appendChild(el("div", "note", "Finished (" + ev.status + ")" + (ev.reason ? ": " + ev.reason : ""))); if (ev.answer) say(t, "copilot", ev.answer, false); }
 }
