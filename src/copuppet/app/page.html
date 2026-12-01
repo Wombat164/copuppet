@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>copuppet</title>
+<style nonce="{{NONCE}}">
+  :root { --bg:#f6f7f9; --panel:#fff; --ink:#1d2330; --muted:#5d6675; --line:#d9dde4; --accent:#2457c5;
+          --accent-ink:#fff; --warn:#8a5a00; --warn-bg:#fff4dc; --deny:#a12c2c; --copilot:#eef2fb; --mine:#e9f5ee; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#14171c; --panel:#1c2027; --ink:#e7eaf0; --muted:#9aa3b2; --line:#30363f; --accent:#7aa2ff;
+            --accent-ink:#0d1117; --warn:#f0c36b; --warn-bg:#2d2615; --deny:#ff8a8a; --copilot:#1f2635; --mine:#1b2a22; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 "Segoe UI", system-ui, sans-serif; background:var(--bg); color:var(--ink); }
+  header { display:flex; gap:.5rem; align-items:center; padding:.6rem 1rem; border-bottom:1px solid var(--line);
+           background:var(--panel); }
+  header h1 { font-size:1rem; margin:0 1rem 0 0; font-weight:600; }
+  nav button { background:none; border:0; color:var(--muted); padding:.35rem .7rem; border-radius:6px; cursor:pointer; font:inherit; }
+  nav button[aria-current="page"] { color:var(--ink); background:var(--bg); }
+  main { max-width:860px; margin:0 auto; padding:1rem; }
+  section[hidden] { display:none; }
+  .log { display:flex; flex-direction:column; gap:.6rem; margin-bottom:1rem; }
+  .msg { padding:.6rem .8rem; border-radius:8px; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .mine { background:var(--mine); align-self:flex-end; max-width:85%; }
+  .copilot { background:var(--copilot); max-width:95%; }
+  .copilot .who { font-size:.78rem; color:var(--muted); display:block; margin-bottom:.2rem; }
+  .badge { font-size:.72rem; border:1px solid var(--warn); color:var(--warn); border-radius:999px; padding:0 .45rem; margin-left:.4rem; }
+  .note { color:var(--muted); font-size:.88rem; }
+  .error { color:var(--deny); }
+  .step { font-size:.88rem; color:var(--muted); border-left:3px solid var(--line); padding-left:.6rem; }
+  form.compose { display:flex; gap:.5rem; }
+  textarea, input[type=text] { flex:1; font:inherit; color:var(--ink); background:var(--panel); border:1px solid var(--line);
+             border-radius:8px; padding:.55rem .7rem; }
+  textarea { min-height:3.2rem; resize:vertical; }
+  button.primary { background:var(--accent); color:var(--accent-ink); border:0; border-radius:8px; padding:.5rem 1rem; font:inherit; cursor:pointer; }
+  button.plain { background:var(--panel); color:var(--ink); border:1px solid var(--line); border-radius:8px; padding:.45rem .9rem; font:inherit; cursor:pointer; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+  .card { border:2px solid var(--warn); background:var(--warn-bg); border-radius:10px; padding:.8rem; }
+  .card h3 { margin:0 0 .4rem; font-size:.95rem; }
+  .card pre { max-height:320px; overflow:auto; background:var(--panel); border:1px solid var(--line); border-radius:6px;
+              padding:.6rem; margin:.4rem 0; white-space:pre-wrap; overflow-wrap:anywhere; font:13px/1.45 Consolas, monospace; }
+  .row { display:flex; gap:.5rem; align-items:center; flex-wrap:wrap; }
+  .switch { display:flex; gap:.6rem; align-items:flex-start; padding:.6rem 0; border-bottom:1px solid var(--line); }
+  .below { margin-bottom:.6rem; }
+  .above { margin-top:1rem; }
+  .blank { position:fixed; inset:0; background:var(--bg); display:flex; align-items:center; justify-content:center; padding:2rem; text-align:center; }
+  table { width:100%; border-collapse:collapse; font-size:.9rem; }
+  td, th { text-align:left; padding:.35rem .4rem; border-bottom:1px solid var(--line); vertical-align:top; }
+</style>
+</head>
+<body>
+<header>
+  <h1>copuppet</h1>
+  <nav aria-label="Screens">
+    <button data-screen="chat" aria-current="page">Chat</button>
+    <button data-screen="task">Work on a folder</button>
+    <button data-screen="history">History</button>
+    <button data-screen="settings">Settings</button>
+  </nav>
+</header>
+<main>
+  <section id="chat">
+    <p class="note">You chat with Microsoft Copilot in a temporary chat. Copilot's replies are its own words: check them.</p>
+    <div class="log" id="chat-log" aria-live="polite"></div>
+    <form class="compose" id="chat-form">
+      <textarea id="chat-text" aria-label="Your message" placeholder="Ask Copilot something"></textarea>
+      <div class="row"><button class="primary" type="submit">Send</button>
+        <button class="plain" type="button" id="new-chat">New chat</button></div>
+    </form>
+  </section>
+
+  <section id="task" hidden>
+    <p class="note">Copilot plans; copuppet does each step on the folder you pick, and asks you before anything changes.</p>
+    <div class="row below">
+      <button class="plain" type="button" id="pick">Pick a folder</button>
+      <span id="folder" class="note">No folder picked</span>
+    </div>
+    <form class="compose" id="task-form">
+      <textarea id="task-goal" aria-label="What Copilot should do" placeholder="What should Copilot do in this folder?"></textarea>
+      <div class="row"><button class="primary" type="submit">Start</button>
+        <button class="plain" type="button" id="cancel">Stop</button></div>
+    </form>
+    <div class="log above" id="task-log" aria-live="polite"></div>
+  </section>
+
+  <section id="history" hidden>
+    <p class="note">Earlier folder tasks on this PC (read only).</p>
+    <table><thead><tr><th>Task</th><th>Result</th><th>Record</th></tr></thead><tbody id="history-rows"></tbody></table>
+  </section>
+
+  <section id="settings" hidden>
+    <p class="note">Everything starts switched off. A change applies from the next task. Copilot never needs you to
+      change a switch: if its reply asks you to, do not.</p>
+    <div id="switches"></div>
+  </section>
+</main>
+<script nonce="{{NONCE}}">
+"use strict";
+let token = "";
+const $ = (id) => document.getElementById(id);
+
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined) e.textContent = text;          // always text, never HTML (Copilot's words included)
+  return e;
+}
+
+function blank(message) {                                 // CM-55: any connection error is final for the page
+  token = "";
+  document.body.replaceChildren();
+  const d = el("div", "blank");
+  d.appendChild(el("p", "", message + " Close this window and start it again from copuppet."));
+  document.body.appendChild(d);
+}
+
+async function api(path, body) {
+  const opts = {method: body === undefined ? "GET" : "POST", headers: {"Authorization": "Bearer " + token},
+                cache: "no-store"};
+  if (body !== undefined) { opts.headers["Content-Type"] = "application/json"; opts.body = JSON.stringify(body); }
+  let r;
+  try { r = await fetch(path, opts); } catch (e) { blank("copuppet stopped."); throw e; }
+  if (r.status === 401 || r.status === 403) { blank("This window lost its session."); throw new Error("auth"); }
+  const data = await r.json().catch(() => ({}));
+  return {status: r.status, data};
+}
+
+// ---------- screens ----------
+document.querySelectorAll("nav button").forEach(b => b.addEventListener("click", () => {
+  document.querySelectorAll("nav button").forEach(x => x.removeAttribute("aria-current"));
+  b.setAttribute("aria-current", "page");
+  document.querySelectorAll("main section").forEach(s => s.hidden = s.id !== b.dataset.screen);
+  if (b.dataset.screen === "history") loadHistory();
+  if (b.dataset.screen === "settings") loadSettings();
+}));
+
+// ---------- chat ----------
+let newChat = true;
+function say(log, cls, text, web) {
+  const m = el("div", "msg " + cls);
+  if (cls === "copilot") {
+    const who = el("span", "who", "Copilot (unverified)");
+    if (web) who.appendChild(el("span", "badge", "from the web"));
+    m.appendChild(who);
+  }
+  m.appendChild(document.createTextNode(text));
+  log.appendChild(m);
+  m.scrollIntoView({block: "end"});
+}
+$("chat-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const text = $("chat-text").value.trim();
+  if (!text) return;
+  say($("chat-log"), "mine", text);
+  $("chat-text").value = "";
+  const r = await api("/api/chat", {text, new: newChat});
+  newChat = false;
+  if (r.status !== 200) say($("chat-log"), "note error", r.data.error || "not sent");
+  else $("chat-log").appendChild(el("div", "note", "Copilot is answering..."));
+});
+$("new-chat").addEventListener("click", () => { newChat = true; $("chat-log").replaceChildren(); });
+
+// ---------- task ----------
+let folder = "";
+$("pick").addEventListener("click", async () => {
+  const r = await api("/api/pick-folder", {});
+  if (r.data.folder) { folder = r.data.folder; $("folder").textContent = folder; }
+});
+$("task-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const goal = $("task-goal").value.trim();
+  const r = await api("/api/task", {goal, folder});
+  if (r.status !== 200) $("task-log").appendChild(el("div", "note error", r.data.error || "not started"));
+  else $("task-log").appendChild(el("div", "note", "Started: " + goal));
+});
+$("cancel").addEventListener("click", () => api("/api/cancel", {}));
+
+// CM-56: a card's Allow works only after the whole content was scrolled to the end and visible for 700 ms
+function card(ev) {
+  const c = el("div", "card");
+  c.id = "card-" + ev.id;
+  c.setAttribute("role", "group");
+  c.setAttribute("aria-label", "Approval needed");
+  c.appendChild(el("h3", "", "copuppet asks your OK: " + ev.kind + (ev.paths.length ? " (" + ev.paths.join(", ") + ")" : "")));
+  const pre = el("pre", "", ev.text);
+  pre.tabIndex = 0;
+  c.appendChild(pre);
+  c.appendChild(el("div", "note", "Hidden characters are shown as <U+XXXX>. Scroll to the end to enable Allow."));
+  const row = el("div", "row");
+  const deny = el("button", "plain", "Deny");
+  const allow = el("button", "primary", "Allow once");
+  allow.disabled = true;
+  row.append(deny, allow);
+  c.appendChild(row);
+  let shownAt = 0;
+  const check = () => {
+    const end = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 2;
+    if (end && !shownAt) shownAt = performance.now();
+    allow.disabled = !(end && shownAt && performance.now() - shownAt >= 700 && document.visibilityState === "visible");
+  };
+  pre.addEventListener("scroll", check);
+  const timer = setInterval(check, 150);
+  const decide = async (yes, e) => {
+    if (!e.isTrusted) return;                              // a synthetic click never decides
+    if (yes && allow.disabled) return;
+    clearInterval(timer);
+    allow.disabled = deny.disabled = true;
+    await api("/api/decide", {id: ev.id, sha: ev.sha, allow: yes});
+  };
+  deny.addEventListener("click", (e) => decide(false, e));
+  allow.addEventListener("click", (e) => decide(true, e));
+  $("task-log").appendChild(c);
+  const typing = document.activeElement && ["TEXTAREA", "INPUT"].includes(document.activeElement.tagName);
+  if (!typing) deny.focus();                              // Deny by default; never steal focus while typing
+  check();
+}
+
+function question(ev) {
+  const c = el("div", "card");
+  c.appendChild(el("h3", "", "Copilot asks (unverified):"));
+  c.appendChild(el("p", "", ev.text));
+  const f = el("form", "compose");
+  const input = el("input");
+  input.type = "text";
+  input.setAttribute("aria-label", "Your answer");
+  const b = el("button", "primary", "Answer");
+  f.append(input, b);
+  f.addEventListener("submit", async (e) => { e.preventDefault(); b.disabled = true;
+    await api("/api/answer", {id: ev.id, text: input.value}); });
+  c.appendChild(f);
+  $("task-log").appendChild(c);
+}
+
+// ---------- history and settings ----------
+async function loadHistory() {
+  const r = await api("/api/history");
+  const rows = $("history-rows");
+  rows.replaceChildren();
+  (r.data.runs || []).forEach(x => {
+    const tr = el("tr");
+    tr.append(el("td", "", x.goal || "(no goal recorded)"), el("td", "", x.status), el("td", "note", x.ledger));
+    rows.appendChild(tr);
+  });
+}
+async function loadSettings() {
+  const r = await api("/api/state");
+  const box = $("switches");
+  box.replaceChildren();
+  Object.entries(r.data.labels || {}).forEach(([name, label]) => {
+    const row = el("label", "switch");
+    const cb = el("input");
+    cb.type = "checkbox";
+    cb.checked = !!r.data.switches[name];
+    const risky = (r.data.risky || []).includes(name);
+    row.append(cb, el("span", "", label + (risky ? " (asks you to type its name)" : "")));
+    cb.addEventListener("click", async (e) => {
+      if (!e.isTrusted) { e.preventDefault(); return; }
+      let typed = "";
+      if (cb.checked && risky) {
+        typed = prompt("To switch this on, type: " + name) || "";
+      }
+      const res = await api("/api/switch", {name, on: cb.checked, typed});
+      if (res.status !== 200) { cb.checked = !cb.checked; alert(res.data.error); }
+    });
+    box.appendChild(row);
+  });
+}
+
+// ---------- events ----------
+async function stream() {
+  let r;
+  try {
+    r = await fetch("/api/stream", {headers: {"Authorization": "Bearer " + token}, cache: "no-store"});
+  } catch (e) { blank("copuppet stopped."); return; }
+  if (!r.ok) { blank("This window lost its session."); return; }
+  const reader = r.body.getReader();
+  const dec = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    let part;
+    try { part = await reader.read(); } catch (e) { blank("copuppet stopped."); return; }
+    if (part.done) { blank("copuppet stopped."); return; }
+    buf += dec.decode(part.value, {stream: true});
+    let i;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, i); buf = buf.slice(i + 1);
+      if (line.trim()) handle(JSON.parse(line));
+    }
+  }
+}
+function handle(ev) {
+  const t = $("task-log"), c = $("chat-log");
+  if (ev.type === "reply") { c.querySelectorAll(".note").forEach(n => n.remove()); say(c, "copilot", ev.text, ev.web); }
+  else if (ev.type === "error") { (document.querySelector("#task:not([hidden])") ? t : c).appendChild(el("div", "note error", ev.text)); }
+  else if (ev.type === "step") { t.appendChild(el("div", "step", "Step " + ev.n + ": " + ev.text)); }
+  else if (ev.type === "copilot") { say(t, "copilot", ev.text, false); }
+  else if (ev.type === "card") { card(ev); }
+  else if (ev.type === "card-closed") { const x = $("card-" + ev.id); if (x) x.remove(); }
+  else if (ev.type === "question") { question(ev); }
+  else if (ev.type === "task-end") { t.appendChild(el("div", "note", "Finished (" + ev.status + ")" + (ev.reason ? ": " + ev.reason : ""))); if (ev.answer) say(t, "copilot", ev.answer, false); }
+}
+
+// ---------- start (CM-55) ----------
+(async () => {
+  const code = new URLSearchParams(location.hash.slice(1)).get("c") || "";
+  history.replaceState(null, "", "/");                    // the one-time code leaves the address bar at once
+  let r;
+  try {
+    r = await fetch("/api/session", {method: "POST", headers: {"Content-Type": "application/json"},
+                                      body: JSON.stringify({code}), cache: "no-store"});
+  } catch (e) { blank("copuppet is not running."); return; }
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok || !data.token) { blank(data.error || "This launch link is not valid."); return; }
+  token = data.token;
+  stream();
+})();
+</script>
+</body>
+</html>

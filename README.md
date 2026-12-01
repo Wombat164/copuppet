@@ -194,6 +194,12 @@ work account, for example, its data-protection badge) and copuppet refuses to ru
 `COPUPPET_SKIN` to your skin folder to drop the `--skin` flag. If Edge refuses a remote-debugging port on your PC,
 that does not matter: copuppet and `copuppet discover` launch Edge through Playwright, not through a port.
 
+## The app: a window for Copilot
+
+`python -m copuppet app` opens a small window (Microsoft Edge in app mode, no install) where you chat with Copilot
+or let it work on a folder you pick. Every change it proposes appears as a card with the whole content; nothing
+happens without your Allow, and what Copilot may do at all starts switched off in Settings. Close the window to stop.
+
 ## Using copuppet as an MCP server
 
 Install with the MCP extra (`pip install --user "copuppet[edge,mcp]"`), then register the stdio command in your MCP

@@ -176,7 +176,7 @@ def test_a_refusal_that_is_not_a_decline_says_why(tmp_path):
 
 # ---------- CM-60: wire adapters hold no policy ----------
 SRC = Path(__file__).resolve().parents[1] / "src" / "copuppet"
-WIRE = ("cli.py", "mcp_server.py", "api.py", "serve.py")
+WIRE = ("cli.py", "mcp_server.py", "api.py", "serve.py", "app/server.py", "app/launch.py")
 POLICY_MODULES = {"policy", "codegate", "psgate", "edits", "actions", "rules", "driver", "session", "ledger",
                   "tools", "protocol", "provider"}
 ALLOWED_INTO = {"serve.py": {"provider"}}     # the /v1 adapter talks to the provider service, its ModelService
