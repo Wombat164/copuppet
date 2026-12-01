@@ -148,6 +148,15 @@ def main(argv=None) -> int:
                                     "(selectors for a skin); `copuppet discover --help` for its options")
     sub.add_parser("setup", help="the guided way to a working skin: sign in once, answer a few yes/no questions "
                                  "(`copuppet setup --help`)")
+    ins = sub.add_parser("install", help="set copuppet up on this PC, or repair it: checks, asks, fixes (run it again "
+                                         "any time)")
+    ins.add_argument("--dry-run", action="store_true", help="only show what would be done")
+    ins.add_argument("--change", action="store_true", help="choose the front end again")
+    ins.add_argument("--uninstall", action="store_true", help="remove what this wizard created")
+    ins.add_argument("--revoke", metavar="APP", help="remove an app's key for serve (e.g. chatbox)")
+    doc = sub.add_parser("doctor", help="check copuppet on this PC and say what to fix (changes nothing)")
+    doc.add_argument("--json", action="store_true", help="machine-readable report (for IT)")
+    doc.add_argument("--offline", action="store_true", help="do not look up the newest version")
     win = sub.add_parser("app", help="a small window to chat with Copilot and let it work on a folder, with your OK")
     win.add_argument("--skin", help="skin folder (default: the configured one)")
     win.add_argument("--display", choices=("auto", "headless", "offscreen", "visible"), default=None)
@@ -188,6 +197,12 @@ def main(argv=None) -> int:
         return init_skin(a.dir)
     if a.cmd == "relay":
         return relay_cmd(a)
+    if a.cmd == "install":
+        from .install import install
+        return install(a)
+    if a.cmd == "doctor":
+        from .install import doctor
+        return doctor(a)
     if a.cmd == "app":
         from .app.launch import main as app_main
         from .runner import RunConfig, Runner

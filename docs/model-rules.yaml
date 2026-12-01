@@ -419,6 +419,18 @@ rules:
     seam: core
     statement: The ledger record schema is versioned with one validator used by runs verify and replay.
     issue: 122
+  - id: CM-71
+    kind: rule
+    status: partial
+    seam: core
+    statement: The Windows installer is user scope and idempotent - install.ps1 (ASCII, pinned uv checked by SHA-256, no remote script execution, no policy change, no autostart) hands over to copuppet install, which runs the same checks as copuppet doctor (read only, --json with stable ids, exit 0/1/2), applies a fix only after the person's yes, records what it created and uninstalls only that, under its own folders.
+    gap: Tested offline (checks, dry run, uninstall, the script parsed and self-tested on Windows); the end-to-end run on a clean user and Chatbox's import of the link are verified after the release.
+    issue: 138
+  - id: CM-72
+    kind: rule
+    status: enforced
+    seam: provider
+    statement: A GUI app gets its own stable key for serve (only its hash is stored; a new key replaces the old; revocable), while serve's own token still rotates at every start.
   # ---------------- hypotheses: tests of the model itself ----------------
   - id: H-1
     kind: hypothesis

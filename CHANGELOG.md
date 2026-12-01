@@ -2,6 +2,10 @@
 
 ## Unreleased (0.1.6)
 
+- Windows installer and wizard: `install.ps1` gets everything in your user account and starts `copuppet install`,
+  which checks, asks and repairs (run it again any time), lets you choose the terminal, the app or Chatbox, and
+  connects Chatbox with its own key. `copuppet doctor` reports what is wrong and how to fix it, and changes nothing
+  (#136).
 - `copuppet app`: a small window (Microsoft Edge in app mode, nothing to install) to chat with Copilot and let it
   work on a folder you pick. You see each step, answer Copilot's questions and approve every change on a card that
   shows the whole content; everything Copilot may do starts switched off in Settings (#113).

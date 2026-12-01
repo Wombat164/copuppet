@@ -95,6 +95,20 @@ A drive that stopped (step budget, format errors, a closed window, Ctrl+C) can g
 the steps already done in a fresh chat; no recorded step runs again, and a change that was started but not
 confirmed is never repeated blindly.
 
+## Install on Windows
+
+Download `install.ps1` from the latest release, then in the folder you saved it to:
+
+```
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+It installs everything in your user account (no admin, nothing runs at startup), asks before each download, and
+then starts the wizard: it checks what is needed, sets up your Copilot page once, and lets you choose how to use
+copuppet (in the terminal, in its own small window, or in Chatbox). Run it again, or `copuppet install`, to repair;
+`copuppet doctor` checks everything and changes nothing. If your organisation blocks scripts, the same works with
+Python: `py -m pip install --user "copuppet[edge,mcp]"`, then `py -m copuppet install`.
+
 ## From Python
 
 ```python
