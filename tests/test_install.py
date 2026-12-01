@@ -188,3 +188,12 @@ def test_install_ps1_parses_and_its_self_test_runs():
     out = subprocess.run([ps, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script,
                           "-SelfTest"], capture_output=True, text=True, timeout=120, check=False)
     assert out.returncode == 0 and "self-test: language FullLanguage" in out.stdout, out.stdout + out.stderr
+
+
+@pytest.mark.model("CM-71")
+def test_install_ps1_installs_the_version_of_this_package():
+    import re
+
+    from copuppet import __version__
+    m = re.search(r'\[string\]\$Version = "([0-9.]+)"', (ROOT / "install.ps1").read_text(encoding="ascii"))
+    assert m and m.group(1) == __version__, "bump install.ps1's $Version with the package (RELEASING.md)"

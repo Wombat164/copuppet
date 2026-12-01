@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (0.1.6)
+## 0.1.6 (2026-12-01)
 
 - Windows installer and wizard: `install.ps1` gets everything in your user account and starts `copuppet install`,
   which checks, asks and repairs (run it again any time), lets you choose the terminal, the app or Chatbox, and
