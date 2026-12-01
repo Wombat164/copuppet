@@ -1,0 +1,16 @@
+{
+ "client": "Copilot for Obsidian",
+ "version": "4.1.0",
+ "expect": "local-title",
+ "note": "recorded 2026-11-30 from a scratch profile with synthetic content",
+ "body": {
+  "model": "copilot",
+  "stream": true,
+  "messages": [
+   {
+    "role": "user",
+    "content": "Generate a concise title (max 5 words) for this conversation based on its content. Return only the title without any explanation or quotes.\n\nConversation:\nuser: Name two ITIL practices."
+   }
+  ]
+ }
+}

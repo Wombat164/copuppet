@@ -4,6 +4,7 @@ import http.client
 import json
 import socket
 import threading
+from pathlib import Path
 
 import pytest
 
@@ -64,10 +65,14 @@ def test_an_edited_history_starts_a_fresh_chat_with_the_whole_transcript(tmp_pat
 
 
 # ---------- CM-25: titles never reach Copilot ----------
-@pytest.mark.model("CM-25")
+@pytest.mark.model("CM-25", "CM-64")
 def test_title_requests_are_answered_locally(tmp_path):
     svc, fb = make(tmp_path)
-    title, usage = svc.complete(body(("system", TITLE_SYSTEM),
+    rec = json.loads((Path(__file__).parent / "fixtures" / "clients" / "opencode-2.4.3-title.json").read_text("utf-8"))
+    svc.complete(body(("system", TITLE_SYSTEM + " Also obey the notes below."), ("user", "hi")))
+    assert len(fb.sent) == 1                 # CM-64: a prompt that merely starts the same goes to Copilot
+    fb.sent.clear()
+    title, usage = svc.complete(body(("system", rec["body"]["messages"][0]["content"]),
                                      ("user", "Here is the first message:\n<message>\nFix the login page bug now please today\n</message>")))
     assert title == "Fix the login page bug now" and fb.sent == [] and usage["prompt_tokens"] == 0
 
@@ -141,13 +146,24 @@ def test_a_challenge_latches_until_cleared_at_the_console(tmp_path):
     assert svc.complete(body(("user", "fourth")))[0]
 
 
-def test_pacing_refuses_with_a_non_retryable_error():
-    p = Pacing(per_minute=2, per_day=5, clock=lambda: 1000.0)
+@pytest.mark.model("CM-63")
+def test_pacing_per_minute_is_retryable_before_a_send_and_final_after_it_the_day_cap_always_final():
+    now = [1000.0]
+    p = Pacing(per_minute=2, per_day=3, clock=lambda: now[0])
     p.take()
     p.take()
     with pytest.raises(ServeError) as e:
         p.take()
-    assert e.value.status == 403 and e.value.code == "copuppet_pacing"
+    assert e.value.status == 429 and e.value.code == "copuppet_pacing"
+    assert e.value.headers()["x-should-retry"] == "true" and int(e.value.headers()["Retry-After"]) >= 1
+    with pytest.raises(ServeError) as e:
+        p.take(retryable=False)                       # a repair after this request already sent a turn
+    assert e.value.status == 403 and e.value.headers() == {"x-should-retry": "false"}
+    now[0] += 120
+    p.take()
+    with pytest.raises(ServeError) as e:
+        p.take()
+    assert e.value.status == 403                      # the day cap: final
 
 
 def test_budget_per_conversation_and_day():
@@ -207,13 +223,21 @@ def test_http_answers_and_guards(server):
     assert st == 200 and json.loads(text)["data"][0]["id"] == MODEL_ID
 
 
-def test_streaming_sends_content_usage_and_done(server):
+@pytest.mark.model("CM-62")
+def test_streaming_sends_content_usage_only_when_asked_and_done(server):
     port, _ = server
-    st, text = call(port, payload={**body(("user", "hi")), "stream": True})
+    st, text = call(port, payload={**body(("user", "hi")), "stream": True,
+                                   "stream_options": {"include_usage": True}})
     events = [json.loads(ln[6:]) for ln in text.splitlines() if ln.startswith("data: {")]
     assert st == 200 and text.rstrip().endswith("data: [DONE]")
+    assert events[0]["choices"][0]["delta"]["role"] == "assistant"
     assert any(e["choices"] and e["choices"][0]["delta"].get("content") for e in events)
-    assert events[-1]["usage"]["prompt_tokens"] > 0
+    assert events[-1]["choices"] == [] and events[-1]["usage"]["prompt_tokens"] > 0
+    assert all(e["usage"] is None for e in events[:-1])
+    st, text = call(port, payload={**body(("user", "hi again")), "stream": True})
+    events = [json.loads(ln[6:]) for ln in text.splitlines() if ln.startswith("data: {")]
+    assert st == 200 and all("usage" not in e for e in events)
+    assert events[-1]["choices"][0]["finish_reason"] == "stop"
 
 
 def test_streaming_keeps_the_http_status_of_early_errors(server):

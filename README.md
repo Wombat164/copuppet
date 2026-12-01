@@ -239,6 +239,11 @@ own instructions (including your global instruction files) are listed in serve's
 only after you type yes. serve listens on this computer only, paces itself (6 turns a minute, 200 a day by default)
 and stops on any Copilot challenge until you type `clear`. Details: docs/model.md, Provider mode.
 
+Other OpenAI-compatible apps (Chatbox, Copilot for Obsidian with Enable CORS on and agent mode off) work the same
+way with base URL `http://127.0.0.1:18470/v1` and the token as key. Their title requests are answered on your PC;
+if an app lets you pick a separate model for titles or other background tasks, choose `copilot-local`, which never
+sends anything to Copilot.
+
 ## Use it responsibly
 
 copuppet automates a product through its user interface. Check the terms of the Copilot service you use and,
