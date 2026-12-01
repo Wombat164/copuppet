@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased (0.1.7.1)
+## 0.1.7.1 (2026-12-01)
+
+Upgrading: as for 0.1.7. If calibration stopped for you on 0.1.7, run `copuppet calibrate` three times again.
 
 - Calibration finishes again (#157). In 0.1.7 it stopped at the step where Microsoft 365 Copilot does not send a
   very long prompt, so recall was never measured and `serve` kept asking for calibration. The summary now says

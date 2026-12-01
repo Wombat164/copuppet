@@ -42,6 +42,9 @@ Installer fixes from a Windows Sandbox run (#141), the approval card tested in a
 script and the relay flake (#76), web-backed replies naming their sources (#132), aborted requests that cost no
 turn and the right reason when no answer starts (#129), and the app redesigned after Claude Code (#147).
 
+## 0.1.7.1 (released 2026-12-01)
+Calibration finishes again on Microsoft 365 Copilot (#157), and setup asks which skin is the default.
+
 ## 0.1.8: documents, provenance, updates
 What a fresh user expects of a modern assistant, borrowed from prior art (opencode, Claude Code, GitHub, Fluent 2,
 Microsoft's markitdown) after a red team of that prior art.
