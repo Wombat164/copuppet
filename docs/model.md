@@ -650,6 +650,48 @@ questions and ends the run; one app per person by a PID lock (CM-58; doctor's Ed
 Live (2026-12-01, real Copilot): the page loaded, the code left the address bar, a chat answered, the settings
 showed every switch off.
 
+## Skills and documents (2026-12-01, #151)
+Goal: Copilot reads and produces PDF, Word, Excel and PowerPoint files in a task, with no Office needed, without
+widening what an untrusted model can do.
+
+**Prior art (2026-12-01; sources in the private record).** Anthropic's Agent Skills (a folder with SKILL.md and
+scripts, progressive disclosure) and its document skills (Apache-2.0); opencode and Claude Code attachments; Microsoft
+markitdown (rejected: its dependency tree fetches and is large), pypdf, python-docx, python-pptx, openpyxl, Typst;
+Microsoft's guidance against unattended Office automation (KB 257757).
+
+**Red team 18 (2026-12-01; details in the private record).** Direct libraries instead of markitdown; parsing in a
+contained process with no network; zip, page and size caps; never resolve external relationships; document text
+labels the session and is shown before it is sent; produced files: values as values, links checked, the output
+folder only, Mark-of-the-Web.
+
+**Decisions (operator, 2026-12-01).** Skills after the Agent Skills approach, but copuppet chooses and runs them:
+Copilot gets instructions and supplies content, never the code that reads or builds a file; a skill only narrows a
+run. All four formats in and out; PDF through Typst; edits in place after approval with a backup; any formula,
+listed on the card; Office automation when installed and approved, also on the person's own files with a warning.
+
+**Built so far (slices S0 and S1).** The shared containment module; the skill loader with a hashed manifest; the
+contained document worker (job object, guards, zip precheck); the Word reader; `read_document` with the
+document-send card, neutralising, passage ids and the per-run source register; `use_skill`; the guide index in the
+brief. The rest follows slice by slice (the design spec is in the private repository).
+
+- **CM-73** (partial): Skill text is read only from the package (and, later, from ~/.copuppet/skills); nothing in a document, an observation, a reply, memory or project rules is ever loaded as a skill; Copilot can name only offered skills.
+- **CM-74** (partial): Shipped skills carry a manifest of hashes (line endings normalised) checked in CI and at run time; a mismatch turns skills and document actions off with the reason; shipped names cannot be shadowed.
+- **CM-75** (planned): A user skill is trusted by the hash of its folder path and contents after the person saw its full text (hidden characters shown); any change asks again; with nobody to ask it is not offered; its text goes in as fenced preferences; nothing in its folder is run.
+- **CM-76** (enforced): A skill never widens a run: requires only narrows, the catalog is filtered before skills are read, and no skill field adds an action, effect, path, host or switch.
+- **CM-77** (planned): The brief carries one index line per offered skill and never a part; a part is sent whole with one step, charged to the prompt and bytes-out budgets; with default limits and every switch on the brief stays within I5 and the largest step prompt within max_prompt_chars; after a rotation the brief names the skills in use.
+- **CM-78** (partial): Documents are parsed only in the contained worker: job object (memory, CPU time, one process, kill on close), environment of SYSTEMROOT only, a temporary cwd, bytes on stdin, no bytecode written, audit-hook guards against network, processes and writes outside its folder; uncontained means not run.
+- **CM-79** (partial): Before any library parses a file the worker checks size, type and, for zip formats, entry count, sizes, ratios, names, encryption and macros; external relationships are counted and never resolved; DTDs and entities refuse the file; nested archives are never opened.
+- **CM-80** (enforced): Document text reaches Copilot only after a trusted person's approval that shows the exact characters, the file's hash and where it goes; every part sent is a slice of an approved window; a decline is final for the task; without a front end that can give the approval the action is not offered.
+- **CM-81** (partial): Document text is neutralised before it is shown or sent: hidden characters marked, copuppet's markers, passage ids and action shapes defused, links through CM-68, secrets redacted; every line carries its passage id; a document labels the session (private by default, untrusted when the person's labels or the file's internet zone say so) and CM-69 applies.
+- **CM-82** (enforced): Each source handed to Copilot is registered with per-run numbered passages and hashes, and recorded in the ledger without its text; a citation is recorded as Copilot's claim only.
+- **CM-83** (planned): Copilot supplies document content as JSON that passes the format's schema; copuppet's shipped code builds the file; unknown keys, images, macros, raw XML and fields are refused; strings are stored as text; formulas are listed on the card and those that reach outside the file are flagged; links pass the link policy with the host visible.
+- **CM-84** (planned): A produced or edited file is written only after approval of a card bound to the sha256 of the file's bytes, with a preview read back from those bytes and shown whole; exactly those bytes are written (an edit keeps a backup), then marked as from the internet.
+- **CM-85** (planned): Office is automated only when installed, switched on and approved by a trusted person, through copuppet's fixed script: macros force-disabled, alerts off, read-only opens, a wall clock that ends the script and the Office process it started, objects released; on the person's own files the card warns that Protected View is skipped.
+- **CM-86** (planned): App documents: attachments are uploaded with a size cap into copuppet's own folder under a random name; a dropped file never navigates the window; the card shows what will be sent; downloads are single-use tickets for files this session produced, served as attachments with nosniff after a hash re-check.
+- **CM-87** (planned): Doctor reports, read only and with stable ids, whether each format works in the contained worker, the reviewed versions, the mark-of-the-web support and Office; a missing extra is a supported state with a next step.
+- **H-10** (open): line marking with passage ids lowers how often Copilot follows instructions inside a document.
+- **H-11** (open): Copilot's content JSON passes the format schemas at least 80% of the time at uncalibrated limits.
+
 ## Installer, wizard and doctor (2026-12-01, Windows)
 Goal: a fresh person on a possibly managed Windows PC gets from nothing to a working copuppet with the front end they
 chose, in user scope, with few but informed decisions; running it again repairs.

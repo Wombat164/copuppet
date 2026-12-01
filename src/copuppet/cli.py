@@ -106,6 +106,9 @@ def main(argv=None) -> int:
         d.add_argument("--code", action="append", choices=("python", "powershell"), default=[],
                        help="python: short scripts that only compute over files Copilot names (run without asking); "
                             "powershell: short read-only scripts you approve one by one")
+        d.add_argument("--docs", action="append", choices=("read",), default=[],
+                       help="read: Copilot may read .docx files in the folder; you see each document's exact text "
+                            "before it is sent (more formats and writing follow)")
         d.add_argument("--system-read", action="append", default=[],
                        choices=("services", "processes", "eventlog", "hotfixes", "network"),
                        help="let PowerShell code actions read this part of the system (local only); what they read "
@@ -449,7 +452,8 @@ def drive_or_serve(a) -> int:
         print("copuppet: --person relay is for development runs with --backend relay only", file=sys.stderr)
         return 2
     cfg = RunConfig(skin=a.skin, backend=a.backend, display=a.display, verbose=a.verbose, root=a.root,
-                    allow_writes=a.allow_writes, allow_edits=a.allow_edits, code=tuple(a.code), keep_text=a.keep_text,
+                    allow_writes=a.allow_writes, allow_edits=a.allow_edits, code=tuple(a.code), docs=tuple(getattr(a, "docs", []) or []),
+                    keep_text=a.keep_text,
                     keep_links=a.keep_reply_links, allow_web=a.allow_web_search,
                     system_read=tuple(getattr(a, "system_read", []) or []),
                     allow_kept_chats=a.allow_kept_chats,

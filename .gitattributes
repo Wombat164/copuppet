@@ -1,1 +1,2 @@
 tests/fixtures/** -text
+src/copuppet/skills/** text eol=lf

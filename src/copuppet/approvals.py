@@ -36,6 +36,7 @@ KINDS = {
     "memory-keep": frozenset({"approve", "trusted"}),
     "project-rules": frozenset({"approve", "trusted"}),
     "mix": frozenset({"approve", "trusted"}),            # CM-69: untrusted and private sources in one session
+    "document-send": frozenset({"approve", "exact", "hidden", "trusted"}),   # #151: document text leaves the PC
 }
 TTL_S = 600            # an approval not answered in ten minutes is refused
 SLEEP_GAP_S = 60       # wall clock and monotonic clock disagreeing by this much means the PC slept meanwhile
