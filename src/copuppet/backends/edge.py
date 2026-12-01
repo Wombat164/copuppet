@@ -25,6 +25,7 @@ from .edge_common import (
     join_blocks,
     mark_clean_exit,
     may_resubmit,
+    no_start_reason,
     normalise,
     parse_sources,
     release_lock,
@@ -559,7 +560,7 @@ class EdgeBackend:
                 continue
             break
         if started is None:
-            raise BackendError("no answer started after submitting; next: re-run tools/discover_edge.py --probe")
+            raise BackendError(self._no_start(user_sel))
         complete, last_text, stable_since = False, None, None
         done_sel = f"{fresh_sel} {self.sel['done']}" if self.sel.get("done") else ""
         while time.time() - t_sent < timeout:
@@ -615,6 +616,18 @@ class EdgeBackend:
                      prompt_chars_accepted=len(accepted), type_s=round(type_s, 2),
                      first_token_s=round(first_token - t_sent, 2), gen_s=round(t_done - first_token, 2),
                      markers=after.markers, model_label=after.model_label, sources=sources)
+
+    def _no_start(self, user_sel: str) -> str:
+        """#129: what the page shows when no answer started, and the next step that fits."""
+        try:
+            users_new = self.page.locator(user_sel).count() if user_sel else None
+            editor = len(self._editor_text())
+            notices = [n.get("text") or n.get("aria_label") or "" for n in visible_notices(self.page)]
+        except Exception:  # noqa: BLE001 - the reason must never hide the stop itself
+            users_new, editor, notices = None, 0, []
+        reason = no_start_reason(users_new, editor, notices)
+        self.log("no answer started: " + reason)
+        return reason
 
     def _hide_citations(self) -> list[str]:
         """#132: the citation chips inside this turn's reply nodes: their labels (or text), and hidden while the

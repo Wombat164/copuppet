@@ -376,7 +376,7 @@ rules:
     kind: rule
     status: enforced
     seam: provider
-    statement: Caps and the latch are final (403); 429 only when nothing was sent, with Retry-After and retry-after-ms; worst-case latency stated and an over-limit queue wait refused.
+    statement: Caps and the latch are final (403); 429 only when nothing was sent, with Retry-After and retry-after-ms; worst-case latency stated and an over-limit queue wait refused; a request whose client disconnected while it waited is dropped before it is paced, charged or sent, and the ledger records it.
   - id: CM-64
     kind: rule
     status: enforced

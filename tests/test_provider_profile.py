@@ -236,7 +236,7 @@ def test_openai_python_talks_to_serve_and_retries_only_what_may_be_retried(serve
         client.chat.completions.create(model=MODEL_ID, messages=[{"role": "user", "content": "x"}], n=2)
     calls = []
     real = svc.complete
-    svc.complete = lambda body, on_send=None: calls.append(1) or real(body, on_send)
+    svc.complete = lambda body, on_send=None, gone=None: calls.append(1) or real(body, on_send, gone)
     svc.latched = "challenge"
     with pytest.raises(openai.PermissionDeniedError):
         client.chat.completions.create(model=MODEL_ID, messages=[{"role": "user", "content": "x"}])

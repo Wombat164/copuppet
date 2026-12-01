@@ -505,6 +505,7 @@ class Service:
         self.console.on_clear = self.clear
         self.unknown_fields: set = set()        # CM-62: each unknown request field is logged once
         self.local_titles = 0                   # CM-64: title requests answered without Copilot
+        self.cancelled = 0                      # #129: requests whose client left before anything was sent
 
     def clear(self) -> None:
         if self.latched:
@@ -521,8 +522,10 @@ class Service:
         if self.latched:
             raise ServeError(403, "copuppet_paused", self.latched)
 
-    def complete(self, body: dict, on_send=None) -> tuple[str, dict]:
-        """on_send, if given, is called on the worker right before anything goes to Copilot (all checks passed)."""
+    def complete(self, body: dict, on_send=None, gone=None) -> tuple[str, dict]:
+        """on_send, if given, is called on the worker right before anything goes to Copilot (all checks passed).
+        gone, if given, says the client has disconnected: checked on the worker before anything is charged or sent
+        (#129: an aborted stream spent a whole Copilot turn)."""
         check_request(body, self.unknown_fields, self.log)          # CM-62
         msgs = normalise(body.get("messages"))
         if not msgs or msgs[-1][0] not in ("user", "tool"):
@@ -552,7 +555,7 @@ class Service:
             from .tools import offered
             specs = (offered(body.get("tools"), self.allowed_tools)
                      if self.allowed_tools and body.get("tool_choice") != "none" else [])
-            return self.worker.submit(self._complete, msgs, system_text(msgs), mark, specs).result()
+            return self.worker.submit(self._complete, msgs, system_text(msgs), mark, specs, gone).result()
         except ServeError as e:
             if e.status in RETRYABLE and sent.is_set():              # CM-63: the may_resubmit proof is gone
                 raise e.final() from None
@@ -564,8 +567,9 @@ class Service:
         finally:
             self.slots.release()
 
-    def _complete(self, msgs, system, on_send, specs=()) -> tuple[str, dict]:
+    def _complete(self, msgs, system, on_send, specs=(), gone=None) -> tuple[str, dict]:
         self._specs = list(specs)
+        self._gone = gone
         self._paused()                                   # RT-3: a challenge while this request waited (I12)
         try:
             return self._attempt(msgs, system, on_send, allow_continue=True)
@@ -599,6 +603,12 @@ class Service:
             from .tools import contract
             prompt += "\n\n" + contract(self._specs, nonce, full=fresh)
         prompt = self.redact(prompt)
+        if getattr(self, "_gone", None) and self._gone():       # #129: the client went away while this waited
+            self.cancelled += 1
+            c.session.ledger.append("cancelled", reason="the client disconnected before the request was sent",
+                                    chars=len(prompt))
+            self.log("the client went away before its request was sent; nothing was sent to Copilot")
+            raise ServeError(499, "client_closed_request", "the client disconnected; nothing was sent to Copilot")
         self.pacing.take()                               # RT-7: a refused request is not charged
         self.budget.charge(c.sent, len(prompt))
         on_send()
