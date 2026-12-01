@@ -553,6 +553,22 @@ them, so `serve`, MCP, the CLI and drives get the same behaviour.
   image and a link with `?d=SECRET42` came back without the query. Copilot's own page showed the image Markdown as
   text, not as a loaded image (seen in the extracted reply; not proven by network capture).
 
+**Built (2026-12-01, #116): the backend suite (CM-59).** `tests/test_backend_suite.py` holds one set of
+obligations run against every backend through a small world that can change the page state; obligations are
+declared per backend kind, never skipped: every backend (fake, relay, edge) keeps the contract shapes, refuses a
+stale chat handle and a changed model label (I9); backends with page state (fake, edge) refuse to send when signed
+out, no longer temporary (I7) or under a challenge (I12); the backend that reads a page (edge) joins an answer
+rendered as two nodes (I8), resubmits once only with proof that nothing was sent and never after a sent prompt
+(I10), marks a reply unbound when a node appears before this turn's message and stays bound through re-rendered
+and virtualised earlier answers (I11), reads code blocks with their lines, completes without the done marker
+once the text is stable, and reports the web citation marker for the last answer only (CM-68); a relay run
+replays and a diverging prompt is refused. The Edge backend runs for real (headless Edge, a throwaway profile)
+against `tests/fixtures/edge/sim.html`, a stand-in built from the recorded DOM behaviour with generic selectors
+(no skin involved); in CI it must run (`CI` set: a missing Playwright fails the build), so I8, I10 and I11 are
+enforced (#76's page-script half). Found by the suite: the fake backend sent under a visible challenge marker
+(Edge refused), and Edge refused that case with a plain error, so `serve` answered `copuppet_error` instead of
+latching; both now raise the challenge error with I12 and `serve` latches.
+
 **Open WebUI as a reference client (decision, person, 2026-12-01).** Open WebUI was tested live against `serve`
 and real Copilot. It installs in user space (`uvx --python 3.12 open-webui`, about 2.7 GB), lists `copilot` and
 `copilot-local`, and calls `serve` from its own server process. By default one message costs four Copilot turns

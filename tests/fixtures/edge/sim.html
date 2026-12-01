@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Copilot simulator (copuppet backend suite)</title>
+<style>
+  body { font-family: sans-serif; margin: 1rem; }
+  #chat > div { margin: .3rem 0; }
+  .hidden { display: none; }
+  .done-mark { display: inline-block; width: 8px; height: 8px; }
+  .code-text .line { white-space: pre; }
+</style>
+</head>
+<body>
+<!--
+  A stand-in for Copilot's page, built from the DOM behaviour recorded live (docs/model.md, Backend contract and
+  Reply binding). The Edge backend runs against it in CI (CM-59) with the generic selectors in
+  tests/test_backend_suite.py; it holds no real Copilot selectors. Behaviour for the next turn is set from the test
+  through window.sim.flags; replies through window.sim.queue.
+-->
+<div id="account">Test person, Personal account</div>
+<button id="model">Sim model</button>
+<button id="temp" aria-pressed="false">Temporary chat</button>
+<button id="stop" aria-label="Stop generating" class="hidden">Stop</button>
+<div id="challenge" class="hidden">Please verify you are human</div>
+<div id="chat"></div>
+<div id="editor-wrap"><div id="editor" contenteditable="true" role="textbox"></div></div>
+<button id="send" aria-label="Send">Send</button>
+<script>
+window.sim = {queue: [], turn: 0, delay: 250, flags: {}, submits: 0};
+const chat = document.getElementById("chat");
+const stop = document.getElementById("stop");
+
+function editor() { return document.getElementById("editor"); }
+
+function rerenderEditor() {           // Copilot re-renders the editor after a chat switch
+  const wrap = document.getElementById("editor-wrap");
+  wrap.innerHTML = '<div id="editor" contenteditable="true" role="textbox"></div>';
+  bindEditor();
+}
+
+function node(cls, text) {
+  const d = document.createElement("div");
+  d.className = cls;
+  d.textContent = text;
+  return d;
+}
+
+function replyNode(text, opts) {
+  const d = node("reply", "");
+  const parts = text.split("```");
+  parts.forEach((p, i) => {
+    if (i % 2 === 0) {
+      if (p) d.appendChild(document.createTextNode(p));
+    } else {
+      const body = p.includes("\n") ? p.slice(p.indexOf("\n") + 1) : p;
+      const g = document.createElement("div");
+      g.className = "code";
+      g.setAttribute("role", "group");
+      const label = node("lang", "json");
+      const t = document.createElement("div");
+      t.className = "code-text";
+      t.setAttribute("role", "textbox");
+      body.replace(/\n$/, "").split("\n").forEach(line => t.appendChild(node("line", line)));
+      g.appendChild(label);
+      g.appendChild(t);
+      d.appendChild(g);
+    }
+  });
+  if (opts && opts.citation) {
+    const c = document.createElement("span");
+    c.setAttribute("aria-label", "Citation: example - Example source");
+    c.textContent = "example";
+    d.appendChild(c);
+  }
+  return d;
+}
+
+function nextText(prompt) {
+  sim.turn += 1;
+  return sim.queue.length ? sim.queue.shift() : `answer ${sim.turn}: ${prompt.slice(0, 40)}`;
+}
+
+function submit() {
+  const text = editor().innerText.replace(/\n+$/, "");
+  if (!text.trim()) return;
+  sim.submits += 1;
+  const f = sim.flags;
+  if (f.drop) { f.drop = false; return; }                            // nothing sent (I10 may resubmit)
+  editor().innerHTML = "";
+  if (f.stray) {                                                      // a node before this turn's message
+    chat.appendChild(node("reply", "a stray answer from somewhere else"));
+    f.stray = false;
+  }
+  chat.appendChild(node("umsg", text));
+  if (f.userOnly) { f.userOnly = false; return; }                     // sent, but no answer ever starts
+  stop.classList.remove("hidden");
+  const reply = nextText(text);
+  const citation = !!f.citation; f.citation = false;
+  const split = !!f.split; f.split = false;
+  const rerender = !!f.rerender; f.rerender = false;
+  const virtualise = !!f.virtualise; f.virtualise = false;
+  const noDone = !!f.noDone; f.noDone = false;
+  setTimeout(() => {
+    document.querySelectorAll("[data-last]").forEach(e => e.removeAttribute("data-last"));
+    let nodes;
+    if (split) {                                                      // one answer rendered as two nodes (I8)
+      const half = Math.floor(reply.length / 2);
+      nodes = [replyNode(reply.slice(0, half)), replyNode(reply.slice(half), {citation})];
+    } else {
+      nodes = [replyNode(reply.slice(0, Math.max(1, Math.floor(reply.length / 3))))];
+    }
+    nodes.forEach(n => { n.setAttribute("data-last", "1"); chat.appendChild(n); });
+    setTimeout(() => {                                                // streaming: the text grows, then settles
+      if (!split) {
+        const full = replyNode(reply, {citation});
+        full.setAttribute("data-last", "1");
+        nodes[0].replaceWith(full);
+        nodes = [full];
+      }
+      if (rerender) {                                                 // an earlier answer re-rendered as a copy
+        const old = [...chat.querySelectorAll(".reply")].find(e => !e.hasAttribute("data-last"));
+        if (old) old.replaceWith(replyNode(old.innerText));
+      }
+      if (virtualise) {                                               // the oldest answer leaves the DOM
+        const oldest = chat.querySelector(".reply");
+        if (oldest && !oldest.hasAttribute("data-last")) oldest.remove();
+      }
+      stop.classList.add("hidden");
+      if (!noDone) {
+        const last = nodes[nodes.length - 1];
+        const done = node("done-mark", "");
+        done.setAttribute("aria-label", "Copy");
+        last.appendChild(done);
+      }
+    }, sim.delay);
+  }, sim.delay);
+}
+
+function bindEditor() {
+  editor().addEventListener("keydown", e => {
+    if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); }
+  });
+}
+bindEditor();
+document.getElementById("send").addEventListener("click", submit);
+document.getElementById("temp").addEventListener("click", e => {
+  const b = e.currentTarget;
+  b.setAttribute("aria-pressed", b.getAttribute("aria-pressed") === "true" ? "false" : "true");
+  setTimeout(rerenderEditor, 150);
+});
+</script>
+</body>
+</html>

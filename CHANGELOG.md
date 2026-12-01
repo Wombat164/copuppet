@@ -2,6 +2,9 @@
 
 ## Unreleased (0.1.6)
 
+- A backend test suite runs the Edge backend for real against a simulated Copilot page in CI: reply binding,
+  resubmits, code blocks and the safety preconditions are now tested on every change, not only live. It found
+  that `serve` did not pause when a Copilot challenge was already visible before sending; it now does (#116).
 - Copilot's replies can no longer leak data through what renders them: remote images are removed and links lose
   their query string before any app sees the reply (`--keep-reply-links` to keep them). A reply Copilot built from
   a web search counts as untrusted; if the run already holds your private data, it stops. You can label folders
