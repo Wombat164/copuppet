@@ -1,0 +1,16 @@
+{
+ "client": "Chatbox",
+ "version": "1.24.7",
+ "expect": "local-title",
+ "note": "recorded 2026-11-30 from a scratch profile with synthetic content",
+ "body": {
+  "model": "copilot",
+  "messages": [
+   {
+    "role": "user",
+    "content": "Based on the chat history, give this conversation a name.\nKeep it short - 10 words max, no quotes.\nUse English.\nJust provide the name, nothing else.\n\nHere's the conversation:\n\n```\nName two ITIL practices.\n\n---------\n\nprobe answer 49969\n```\n\nName this conversation in 10 words or less.\nUse English.\nOnly give the name, nothing else.\n\nThe name is:"
+   }
+  ],
+  "stream": true
+ }
+}

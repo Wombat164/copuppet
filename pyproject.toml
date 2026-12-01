@@ -15,7 +15,7 @@ dependencies = ["pyyaml>=6.0"]
 edge = ["playwright>=1.40"]
 winapp = ["pywinauto>=0.6.8"]
 mcp = ["mcp>=2.0"]
-dev = ["pytest>=8.0", "ruff>=0.6"]
+dev = ["pytest>=8.0", "ruff>=0.6", "openai>=1.40"]
 
 [project.scripts]
 copuppet = "copuppet.cli:main"

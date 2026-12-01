@@ -485,6 +485,30 @@ ModelService (ask, chat) and AgentRun (run or resume, approvals, cancel across t
 the Python API use them and import no policy module (a test checks). Gap: `serve.py` still holds the /v1 adapter
 and the provider service together; they are split with the field table (#118).
 
+**Built (2026-12-01, #118).** `serve.py` is now only the /v1 wire adapter (HTTP, guards, response shapes, token,
+opencode config); the provider service lives in `provider.py` and the dependency test covers `serve.py` too
+(CM-60 enforced). CM-62: the request profile is a field table (`FIELDS`, pinned to OpenAI's Chat Completions
+reference as of 2026-11-30): accepted, ignored (temperature, seeds, token limits, stop and the like have no effect
+on Copilot) or refused with a 400 naming the param (n above 1, JSON response formats, log probabilities, audio, web
+search, legacy functions, a forced named tool); unknown fields are ignored and logged once; an unknown model is
+404 `model_not_found`. Every refusal, guards included, has OpenAI's shape (message, type, param, code). Both
+`/v1/models` and `/v1/models/{id}` answer for `copilot` and `copilot-local`; `/v1/responses` is 404. A streamed
+reply carries a usage chunk only when `stream_options.include_usage` asks for it (opencode does; Chatbox and the
+Obsidian plugin do not), with `usage: null` on the other chunks then. CM-63: 429 is sent only when nothing went
+to Copilot (a full queue: Retry-After 30 s; the per-minute pace: the real wait), with `Retry-After`,
+`retry-after-ms` and `x-should-retry: true`; anything after a send is final (403, `x-should-retry: false`): a
+retryable refusal raised after this request's first send is turned into a final one, and repair prompts pace as
+final. The daily caps, the budget and the latch are final. Worst-case latency before an answer: the first start
+(about 15 s), one queued request ahead (a turn, up to the backend timeout) and a rotation (a fresh chat with the
+whole transcript); a request that would wait behind more than that is refused with 429 at once. CM-64: title
+requests are answered locally only on exact recorded templates (opencode 2.4.3 by the sha256 of its system prompt,
+Chatbox 1.24.7 and Copilot for Obsidian 4.1.0 by their whole user template); anything else, a prefix included,
+goes to Copilot. The latch applies (SX-11). `copilot-local` answers title-shaped requests locally and refuses
+everything else (400 `copuppet_local_only`). CM-65 (partial, #125): six fixtures recorded from scratch profiles
+with synthetic content (`tests/fixtures/clients`) replay against a fake Copilot; a scrub gate fails on home paths,
+this PC's user or host name and token shapes; openai-python runs against `serve` in CI (shapes, a 429 retried
+after Retry-After, a 403 never retried).
+
 ## The app (2026-11-30): a minimal desktop window for people without opencode
 Goal: `copuppet app` opens a desktop-looking window (Edge app mode, the Edge copuppet already needs) where a person
 chats with Copilot, works on a folder with live steps and approval cards, flips capability switches and sees run

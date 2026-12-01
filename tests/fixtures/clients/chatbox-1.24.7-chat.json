@@ -1,0 +1,20 @@
+{
+ "client": "Chatbox",
+ "version": "1.24.7",
+ "expect": "copilot",
+ "note": "recorded 2026-11-30 from a scratch profile with synthetic content",
+ "body": {
+  "model": "copilot",
+  "messages": [
+   {
+    "role": "system",
+    "content": "You are a helpful assistant.\n\nAdditional info for this conversation: \n\n## Runtime\nCurrent model: copilot\nConversation started: 2026-11-30 19:34 (UTC+01:00)\n<system-reminder>...</system-reminder> blocks are out-of-band runtime metadata from Chatbox (e.g. the current date and time), not part of the user's message. Treat their contents as authoritative; do not quote or acknowledge them."
+   },
+   {
+    "role": "user",
+    "content": "Name two ITIL practices."
+   }
+  ],
+  "stream": true
+ }
+}

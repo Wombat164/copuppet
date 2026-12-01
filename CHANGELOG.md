@@ -2,6 +2,13 @@
 
 ## Unreleased (0.1.6)
 
+- `copuppet serve` follows OpenAI's contract more closely: unsupported request fields (more than one answer, JSON
+  response formats, audio, web search...) are refused with a clear 400 that names the field, every error has
+  OpenAI's shape, and `/v1/models/{id}` answers. A client is told to retry (429 with Retry-After) only when
+  nothing reached Copilot yet, so a retry never repeats a Copilot turn; everything else is final. Title requests
+  from opencode, Chatbox and Copilot for Obsidian are answered locally only when they match the exact recorded
+  request, and a second model `copilot-local` answers title requests locally for clients that can route them
+  there (#118).
 - Approvals are structured: every OK copuppet asks for (writes, edits, scripts, memory, project rules, resume)
   carries an id and the hash of exactly what you were shown, expires after ten minutes, on cancel, when the PC
   slept or when the run ends, and is recorded in the ledger. Each front end states what it can guarantee: scripts
