@@ -291,3 +291,20 @@ def test_the_window_counts_as_closed_when_its_stream_is_gone(monkeypatch):
         app.stream_open, app.stream_left = 0, time.monotonic()
     t.join(5)
     assert app.closing.is_set() and Srv.stopped
+
+
+def test_steps_reach_the_page_with_what_they_did(running, tmp_path):
+    work = tmp_path / "w"
+    work.mkdir()
+    (work / "a.md").write_text("hello", encoding="utf-8")
+    app = running([planner([("set_plan", {"steps": ["read a.md", "finish"]}), ("read_file", {"path": "a.md"}),
+                            ("read_file", {"path": "../x.md"})])] * 20)
+    token = session(app)
+    q = events(app, token)
+    call(app, "POST", "/api/task", {"goal": "g", "folder": str(work)}, token=token)
+    infos = []
+    while len(infos) < 3:
+        infos.append(wait_for(q, "step")["info"])
+    assert infos[0]["action"] == "set_plan" and infos[0]["plan"] == ["read a.md", "finish"]
+    assert infos[1] == {**infos[1], "action": "read_file", "target": "a.md", "ok": True, "chars": infos[1]["chars"]}
+    assert infos[2]["ok"] is False and "refused" in infos[2]["detail"]
