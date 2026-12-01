@@ -338,10 +338,8 @@ rules:
     statement: The app's launch and auth - a one-time launch code redeemed for an in-memory session token, a fresh Edge profile per launch deleted on exit, exact Host, Sec-Fetch-Site same-origin (none only for GET /), Origin absent or exactly its own, the token in an Authorization header, an authenticated fetch stream instead of EventSource, a nonce CSP with frame-ancestors none, connection errors final, Edge killed when the server exits.
   - id: CM-56
     kind: rule
-    status: partial
-    statement: App approvals are structured and bound - kind, run, step, capability, paths and content hash, an HMAC card id, execution only if the hash still matches, one decision per card, cards die with their run, whole content shown with hidden characters marked, Allow enabled only after scrolling to the end and 700 ms visible and focused, trusted clicks only, Deny by default.
-    gap: The server side (HMAC card ids, hash echo, one decision per card, cards die with the run) is tested; the page side (Allow only after scrolling to the end and 700 ms visible, trusted clicks, Deny focused) has no browser test yet.
-    issue: 135
+    status: enforced
+    statement: App approvals are structured and bound - kind, run, step, capability, paths and content hash, an HMAC card id, execution only if the hash still matches, one decision per card, cards die with their run, whole content shown with hidden characters marked, Allow enabled only after scrolling to the end and 700 ms on screen (a card on a hidden screen or off screen does not count), trusted clicks only, Deny by default and never taking the focus while the person types; the folder screen's tab says when a card waits.
   - id: CM-57
     kind: rule
     status: enforced
