@@ -21,6 +21,8 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 
+from . import command
+
 HOME = Path.home() / ".copuppet"
 ACKS_FILE = HOME / "serve-acks.json"
 MODEL_ID = "copilot"
@@ -771,8 +773,8 @@ def prepare(args):
     limits = known_limits(runner.skin.name)
     if limits is None:
         raise StartError(f"serve needs calibrated limits for the skin '{runner.skin.name}' (opencode's instructions "
-                         "alone are longer than the uncalibrated prompt limit). Next: python -m copuppet calibrate "
-                         "(three runs), then start serve again")
+                         "alone are longer than the uncalibrated prompt limit). Next: "
+                         f"{command()} calibrate (three runs), then start serve again")
     return runner, limits, expand(getattr(args, "allow_tool", None))      # #66: nothing offered unless named
 
 

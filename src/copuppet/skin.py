@@ -13,6 +13,8 @@ from pathlib import Path
 
 import yaml
 
+from . import command
+
 FORMAT = 1
 BACKENDS = ("edge", "winapp")
 REQUIRED = {
@@ -80,8 +82,8 @@ def resolve(explicit: str | None = None) -> tuple[Path, str]:
     if len(found) > 1:
         names = ", ".join(p.name for p in found)
         raise SkinError(f"several skins in {SKINS} ({names}); choose one: --skin DIR, or once: "
-                        f"python -m copuppet config set skin {found[0]}")
-    raise SkinError(f"no skin found yet. The easy way: python -m copuppet setup (sign in once, answer a few yes/no "
+                        f"{command()} config set skin {found[0]}")
+    raise SkinError(f"no skin found yet. The easy way: {command()} setup (sign in once, answer a few yes/no "
                     f"questions). Or pass --skin DIR, set COPUPPET_SKIN, or put one in {SKINS} (init-skin, discover).")
 
 

@@ -10,6 +10,7 @@ from __future__ import annotations
 import re
 import sys
 
+from . import command
 from .backend import BackendError
 
 HELP = """commands:
@@ -30,7 +31,7 @@ _CTRL = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\
 FILES_HINT = "\n".join([
     "(about files: Copilot cannot see your computer. /file PATH gives it a .md or .txt file to read here.",
     " To let it create or change files, use driver mode, where you approve every change, for example:",
-    '   python -m copuppet drive "Write a summary.md of my notes" --root C:\\path\\to\\folder --allow-edits)',
+    f'   {command()} drive "Write a summary.md of my notes" --root C:\\path\\to\\folder --allow-edits)',
 ])
 _FILE_WORDS = re.compile(r"(?i)\b(files?|folders?|bestand(en)?|map(pen)?|documents?|my computer|local disk|"
                          r"c:\\)|\.md\b|\.txt\b")      # file nouns only: "write two sentences" is not about files
@@ -97,7 +98,7 @@ def run(runner, *, brief: str = "", out=print, read=input) -> int:
     skin_note = getattr(runner, "skin_source", "")
     out(f"copuppet chat: skin '{runner.skin.name}'{f' ({skin_note})' if skin_note else ''}. /help for commands.")
     out("Copilot answers here as text; /file PATH gives it a file to read. Creating or editing files: "
-        "python -m copuppet drive --help")
+        f"{command()} drive --help")
     session = None
     ask_memory_ok(runner, out, read)
     hinted = False

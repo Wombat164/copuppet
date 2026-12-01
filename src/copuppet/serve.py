@@ -23,6 +23,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 # the provider service (CM-60); re-exported names keep `from copuppet.serve import ...` working
+from . import command
 from .provider import (  # noqa: F401
     HOME,
     MODEL_ID,
@@ -310,7 +311,7 @@ def main(args) -> int:
         f"{'temporary' if temporary else 'KEPT in your history'}\n"
         "  What leaves this PC: everything opencode sends in a conversation goes to Copilot (redacted for secrets);\n"
         "  opencode's own instructions are shown here for your OK the first time.\n"
-        "  opencode setup (once): python -m copuppet serve --print-config, merge it into opencode.json,\n"
+        f"  opencode setup (once): {command()} serve --print-config, merge it into opencode.json,\n"
         "  then pick the agent 'copuppet'. Type clear here after a Copilot challenge; Ctrl+C stops.")
     try:
         srv.serve_forever()

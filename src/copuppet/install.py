@@ -24,10 +24,11 @@ import webbrowser
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from . import __version__
+from . import __version__, command
 
 OK, WARN, FAIL = "ok", "warning", "problem"
-STATE = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "copuppet" / "install-state.json"
+INSTALL_ROOT = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "copuppet"   # install.ps1
+STATE = INSTALL_ROOT / "install-state.json"
 START_MENU = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "Microsoft" / "Windows" / \
     "Start Menu" / "Programs" / "copuppet"
 MARKER = ".copuppet-created"
@@ -199,7 +200,9 @@ def diagnose(*, online: bool = True) -> Report:
         except (OSError, ValueError, IndexError):
             stale = True
     rep.add(Check("lock", "Edge profile lock", "Only one copuppet may drive Copilot at a time.",
-                  WARN if stale else OK, "a lock left by a process that ended" if stale else "free or in use",
+                  WARN if stale else OK,
+                  "a lock left by a process that ended" if stale else
+                  ("in use by a running copuppet" if lock.exists() else "free"),
                   "remove the stale lock" if stale else ""))
     try:
         path, _ = resolve(None)
@@ -337,7 +340,7 @@ def install(args, *, ask=input, out=print) -> int:
         return default if not a else a in ("y", "yes")
 
     if getattr(args, "uninstall", False):
-        return uninstall(ask=ask, out=out)
+        return uninstall(ask=(lambda q: "y") if getattr(args, "yes", False) else ask, out=out)
     if getattr(args, "revoke", None):
         ok = ClientTokens().revoke(args.revoke)
         out(f"the key for {args.revoke} was {'removed' if ok else 'not found'}")
@@ -359,11 +362,11 @@ def install(args, *, ask=input, out=print) -> int:
         out("Next: the guided setup opens Copilot in a visible Edge window; you sign in once and answer a few yes/no "
             "questions so copuppet knows the page.")
         if dry or not yes("Start the guided setup now?"):
-            out("Later: python -m copuppet setup")
+            out(f"Later: {command()} setup")
             return 1
         from .setup import main as setup_main
         if setup_main([]) != 0:
-            out("The guided setup did not finish; run python -m copuppet install again to continue.")
+            out(f"The guided setup did not finish; run {command()} install again to continue.")
             return 1
     cfg = read_config()
     current = cfg.get("frontend")
@@ -405,7 +408,7 @@ def _setup_chatbox(*, dry, yes, ask, out) -> int:
             webbrowser.open(CHATBOX_SITE)
         ask("Press Enter when Chatbox is installed (or Ctrl+C to stop; run this again later) ")
         if not chatbox_installed():
-            out("Chatbox is still not listed as installed; run python -m copuppet install again once it is.")
+            out(f"Chatbox is still not listed as installed; run {command()} install again once it is.")
             return 1
     try:
         calibrated = known_limits(resolve(None)[0].name) is not None
@@ -415,7 +418,7 @@ def _setup_chatbox(*, dry, yes, ask, out) -> int:
         out("Chatbox talks to copuppet serve, which needs Copilot's measured limits: three short calibration runs, "
             "about 3 minutes, a few Copilot messages.")
         if dry or not yes("Calibrate now?"):
-            out("Later: python -m copuppet calibrate (three times)")
+            out(f"Later: {command()} calibrate (three times)")
             return 1
         for i in range(3):
             out(f"calibration run {i + 1} of 3 ...")
@@ -438,10 +441,12 @@ def _setup_chatbox(*, dry, yes, ask, out) -> int:
 
 
 def _next_steps(front: str) -> str:
-    common = ("Also: python -m copuppet ask \"your question\" for one answer in the terminal, and "
-              "python -m copuppet doctor to check everything again.")
+    pm = command()
+    new = " (in a new terminal, so it finds copuppet)" if pm == "copuppet" else ""
+    common = (f"Also{new}: {pm} ask \"your question\" for one answer in the terminal, and "
+              f"{pm} doctor to check everything again.")
     if front == "app":
-        return ("Ready. Start 'copuppet' from the Start menu (or: python -m copuppet app). You can chat with Copilot, "
+        return (f"Ready. Start 'copuppet' from the Start menu (or: {pm} app). You can chat with Copilot, "
                 "or pick a folder and let it work there; every change asks your OK first. " + common)
     if front == "chatbox":
         return ("Ready. Start 'copuppet serve (for Chatbox)' from the Start menu, keep its window open, then pick the "
@@ -474,9 +479,20 @@ def uninstall(*, ask=input, out=print) -> int:
         (START_MENU / MARKER).unlink()
         START_MENU.rmdir()
     STATE.unlink(missing_ok=True)
-    out("Removed. copuppet itself stays installed: uv tool uninstall copuppet (or pip uninstall copuppet) removes it; "
-        "Chatbox, if you installed it, is removed in Windows Settings > Apps.")
+    out("Removed. " + removal_hint())
     return 0
+
+
+def removal_hint() -> str:
+    """How copuppet itself goes away, for the way it was installed (#141)."""
+    if os.environ.get("COPUPPET_INSTALL_PS1") == "uninstall":
+        return "install.ps1 now removes copuppet itself."
+    if INSTALL_ROOT.resolve() in Path(sys.executable).resolve().parents:     # a hint only: no strict checks
+        how = (f"copuppet itself, its Python and uv stay in {INSTALL_ROOT}; to remove them, run install.ps1 -Uninstall "
+               "(from the release page if you no longer have it).")
+    else:
+        how = "copuppet itself stays installed: python -m pip uninstall copuppet removes it."
+    return how + " Chatbox, if you installed it, is removed in Windows Settings > Apps."
 
 
 def main_install(args) -> int:

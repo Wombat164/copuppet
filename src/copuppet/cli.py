@@ -14,12 +14,12 @@ import secrets
 import sys
 from pathlib import Path
 
-from . import __version__
+from . import __version__, command
 from .backend import BackendError
 from .backends import make
 from .skin import SkinError, load
 
-PM = "python -m copuppet"
+PM = command()
 EXAMPLES = {
     "check": [f"{PM} check", f"{PM} check --skin C:\\path\\to\\skin"],
     "ask": [f'{PM} ask "Summarise ITIL in one sentence."', f'{PM} ask "List three risks." --json'],
@@ -153,6 +153,7 @@ def main(argv=None) -> int:
     ins.add_argument("--dry-run", action="store_true", help="only show what would be done")
     ins.add_argument("--change", action="store_true", help="choose the front end again")
     ins.add_argument("--uninstall", action="store_true", help="remove what this wizard created")
+    ins.add_argument("--yes", action="store_true", help="with --uninstall: remove without asking")
     ins.add_argument("--revoke", metavar="APP", help="remove an app's key for serve (e.g. chatbox)")
     doc = sub.add_parser("doctor", help="check copuppet on this PC and say what to fix (changes nothing)")
     doc.add_argument("--json", action="store_true", help="machine-readable report (for IT)")
