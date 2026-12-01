@@ -73,6 +73,7 @@ class DriverResult:
     reason: str = ""
 
 
+UNTRUSTED_WORD = "untrusted"
 APPROVAL_KIND = {"write_file": "write-output", "create_file": "edit", "replace_in_file": "edit",
                  "edit_with_python": "edit", "run_powershell": "script", "remember": "memory-keep",
                  "recall": "memory-read"}
@@ -115,6 +116,7 @@ class Driver:
         self.code_rejects = 0
         self.proposals: list = []     # CM-40: Copilot's remember proposals, settled at the end of the run
         self.recalled: set = set()    # CM-40: topics the person allowed in this run
+        self.mixed: set = set()       # CM-69: sources the person allowed into a task holding the other label
         self.recalls = 0
         self.files_read: list = []
         self.resume = resume                                     # CM-33: continue the last task in session.ledger
@@ -420,7 +422,8 @@ class Driver:
                 elif action.name in ("remember", "recall"):
                     result = self._memory_action(action)
                 else:
-                    result = A.run(action, self.policy, plan=self.plan, confirm=self.confirm, ask=self.ask)
+                    result = A.run(action, self.policy, plan=self.plan, confirm=self.confirm, ask=self.ask,
+                                   admit=self._admit)
                 if action.name == "read_file" and result["ok"] and action.args["path"] not in self.files_read:
                     self.files_read.append(action.args["path"])
             except PermissionError as e:
@@ -468,6 +471,9 @@ class Driver:
                 f = self.policy.resolve(str(rel))
             except PermissionError as e:
                 return {"ok": False, "observation": f"input {rel!r} refused by policy: {e}; nothing ran"}
+            if not self._admit(f.relative_to(self.policy.root).as_posix(), True):           # CM-69
+                return {"ok": False, "observation": f"input {rel!r} was not allowed into this task (labels); "
+                                                    "nothing ran"}
             if not f.is_file() or f.suffix.lower() not in A.TEXT_EXTS or f.stat().st_size > self.policy.max_file_bytes:
                 return {"ok": False, "observation": f"input {rel!r} is not a readable text file; nothing ran"}
             inputs[str(rel)] = self.policy.redact_lines(f.read_text(encoding="utf-8", errors="replace"))
@@ -521,6 +527,26 @@ class Driver:
         note = f"\n({out['reason']})" if out.get("reason") else ""
         return {"ok": True, "observation": "Script output:\n" + (out["output"].strip() or "(nothing printed)") + note}
 
+    # ---------- labels (CM-69) ----------
+    def _admit(self, rel: str, ask: bool, label: str | None = None) -> bool:
+        """Whether a source may enter this task's chats; with ask, the person may allow mixing (once per source)."""
+        from .trifecta import label_of, other
+        label = label or label_of(rel, getattr(self.policy, "labels", {}) or {})
+        s = self.session
+        if s.admit(label, rel) or rel in self.mixed:
+            return True
+        if not ask:
+            return False
+        held = s.labels.get(other(label), "")
+        ok = self.approvals.request(
+            "mix", f"Copilot asks to bring {rel} ({label}) into a task that already holds {other(label)} data "
+                   f"({held}). With both in one chat, text in the {UNTRUSTED_WORD} source could steer Copilot to "
+                   "send the private data out. Allow this source for this task", paths=[rel], capability="labels")
+        if ok:
+            s.mark(label, rel, allowed_by_person=True)
+            self.mixed.add(rel)
+        return bool(ok)
+
     # ---------- memory (CM-40) ----------
     def _memory_action(self, action) -> dict:
         from .rules import lint_proposal
@@ -543,6 +569,9 @@ class Driver:
         body = personal.topics().get(topic.casefold())
         if body is None:                         # topic names are never listed unprompted
             return {"ok": False, "observation": f"the person keeps no memory topic called {topic!r}"}
+        if not self._admit(f"memory topic {topic}", True, label="private"):          # CM-69
+            return {"ok": False, "observation": "not recalled: this task already holds untrusted content and the "
+                                                "person did not allow adding private memory"}
         if topic.casefold() not in self.recalled:
             if not self.approvals.request("memory-read", f"Copilot asks to read your memory topic {topic!r} "
                                                          f"({len(body)} characters). Allow for this task",

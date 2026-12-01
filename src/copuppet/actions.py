@@ -45,7 +45,7 @@ def _clip(text: str, limit: int) -> str:
     return data[:limit].decode("utf-8", "ignore") + f"\n[... clipped at {limit} bytes]"
 
 
-def run(action, policy, *, plan: list, confirm, ask) -> dict:
+def run(action, policy, *, plan: list, confirm, ask, admit=None) -> dict:
     """Execute one validated Action. Returns {"ok", "observation", "done"?, "answer"?}. Never raises for a policy
     refusal: the refusal is the observation, so Copilot can adjust."""
     a = action.args
@@ -67,6 +67,10 @@ def run(action, policy, *, plan: list, confirm, ask) -> dict:
         return {"ok": True, "observation": "\n".join(rows) or "(empty)"}
     if action.name == "read_file":
         f = policy.resolve(a["path"])
+        if admit is not None and not admit(f.relative_to(policy.root).as_posix(), True):     # CM-69
+            return {"ok": False, "observation": f"{a['path']} was not read: it is labelled for a different kind "
+                                                "of source than this task already holds, and the person did not "
+                                                "allow mixing them"}
         if not f.is_file():
             return {"ok": False, "observation": f"not a file: {a['path']}"}
         if f.suffix.lower() not in TEXT_EXTS:
@@ -85,6 +89,7 @@ def run(action, policy, *, plan: list, confirm, ask) -> dict:
         pattern = a.get("glob") or "*"
         q = a["query"].lower()
         hits = []
+        withheld = set()
         for f in sorted(d.rglob("*")):
             if len(hits) >= 100:
                 break
@@ -100,12 +105,17 @@ def run(action, policy, *, plan: list, confirm, ask) -> dict:
             text = f.read_text(encoding="utf-8", errors="replace")
             if q not in text.lower():
                 continue
+            if admit is not None and not admit(rel, False):                   # CM-69: never asked per hit
+                withheld.add(rel)
+                continue
             for n, line in enumerate(policy.redact_lines(text).splitlines(), 1):   # RD-12: redact, then clip
                 if q in line.lower():
                     hits.append(f"{rel}:{n}: {line.strip()[:200]}")
                     if len(hits) >= 100:
                         break
-        return {"ok": True, "observation": _clip("\n".join(hits) or "(no matches)", policy.max_read_bytes)}
+        note = (f"\n[matches in {len(withheld)} file(s) withheld: labelled for a different kind of source than "
+                "this task already holds; read_file one of them to ask the person]" if withheld else "")
+        return {"ok": True, "observation": _clip("\n".join(hits) or "(no matches)", policy.max_read_bytes) + note}
     if action.name == "write_file":
         policy.allow_effect("write-local")
         target = policy.resolve(a["path"], for_write=True)

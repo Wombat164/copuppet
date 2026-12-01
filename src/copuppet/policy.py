@@ -94,6 +94,7 @@ class Policy:
     effects: tuple = ("read",)                  # allowed side-effect classes; "write-local" adds writes
     max_read_bytes: int = 60_000                # per observation
     max_file_bytes: int = 2_000_000             # larger files are not read or searched
+    labels: dict = field(default_factory=dict)  # CM-69: {private: [...], untrusted: [...]} folders or globs
     bytes_out_budget: int = 400_000             # per run
     sent: int = 0
     redactions: list = field(default_factory=list)

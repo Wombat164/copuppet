@@ -37,6 +37,8 @@ class RunConfig:
     max_chat_turns: int | None = None
     allow_kept_chats: bool = False       # #19: accept a Copilot without temporary chats (chats stay in history)
     personal: bool = True                # #47: send ~/.copuppet/AGENTS.md and Always memory in every chat
+    keep_links: bool = False             # CM-68: do not neutralise links and images in Copilot's replies
+    allow_web: bool = False              # CM-68: run even when the skin shows Copilot's web search switched on
 
 
 def check_resumable(path: Path, runs: Path | None = None) -> None:
@@ -116,7 +118,7 @@ class Runner:
         is retried once in a fresh chat, then raises), the calibrated limits; files are fed first."""
         from .policy import redact_text
         self._session = None                  # ask opens its own chat: a session's handle would be stale
-        s = Session(self.backend, self.ledger("ask"), limits=Limits(), adopt=self._adopt, oneshot=not files,
+        s = Session(self.backend, self.ledger("ask"), **self._reply_rules(), limits=Limits(), adopt=self._adopt, oneshot=not files,
                     temporary=self.temporary())
         for name, text in files:
             s.feed(name, text)
@@ -149,11 +151,15 @@ class Runner:
             out["recall_chars"] = got["recall_chars"]
         return out
 
+    def _reply_rules(self) -> dict:
+        """CM-68: the person's opt-outs for every Session this runner makes."""
+        return {"keep_links": self.cfg.keep_links, "allow_web": self.cfg.allow_web}
+
     def session(self, *, reset: bool = False, brief: str = "") -> Session:
         if reset or self._session is None:
             if self.personal is not None:
                 self.personal.project = None          # a chat has no work folder: no project rules (CM-41)
-            self._session = Session(self.backend, self.ledger("session"), limits=Limits(), temporary=self.temporary(),
+            self._session = Session(self.backend, self.ledger("session"), **self._reply_rules(), limits=Limits(), temporary=self.temporary(),
                                     brief=(lambda: brief) if brief else None, adopt=self._adopt,
                                     personal=self.personal)
         return self._session
@@ -162,7 +168,11 @@ class Runner:
         if not self.cfg.root:
             raise PermissionError("driver mode needs a work folder; start copuppet with --root DIR")
         effects = ("read",) + (("write-local",) if self.cfg.allow_writes else ()) +             (("edit-text",) if self.cfg.allow_edits else ())
-        return Policy(Path(self.cfg.root), effects=effects)
+        from .skin import read_config
+        labels = read_config().get("labels") or {}                     # CM-69: the person's folder labels
+        return Policy(Path(self.cfg.root), effects=effects,
+                      labels={k: list(v or []) for k, v in labels.items() if k in ("private", "untrusted")}
+                      if isinstance(labels, dict) else {})
 
     def driver(self, goal: str = "", *, confirm=None, ask=None, show=None, resume: str | None = None,
                progress=None, cancelled=None, person_ask=None, approvers=None) -> Driver:
@@ -189,7 +199,7 @@ class Runner:
             ask_rules = ((lambda q: bool(broker.request("project-rules", q, paths=["AGENTS.md"], step="start")))
                          if broker.can("project-rules") else None)
             self.personal.project = ProjectRules(policy.root, ask=ask_rules)
-        s = Session(self.backend, led, limits=limits, adopt=self._adopt, temporary=self.temporary(),
+        s = Session(self.backend, led, **self._reply_rules(), limits=limits, adopt=self._adopt, temporary=self.temporary(),
                     personal=self.personal)
         return Driver(s, policy, goal=goal, max_steps=self.cfg.max_steps, max_seconds=self.cfg.max_seconds,
                       confirm=confirm, ask=ask, show=show, resume=bool(resume), progress=progress,

@@ -62,8 +62,13 @@ class SessionStop(BackendError):
 
 class Session:
     def __init__(self, backend, ledger, *, limits: Limits | None = None, brief=None, rule_probe=None, adopt=None,
-                 oneshot: bool = False, temporary: bool = True, personal=None):
+                 oneshot: bool = False, temporary: bool = True, personal=None, keep_links: bool = False,
+                 allow_web: bool = False):
         self.personal = personal              # #47: the person's AGENTS.md and Always memory (rules.Personal)
+        self.keep_links = keep_links          # CM-68: the person opted out of neutralising reply links
+        self.allow_web = allow_web            # CM-68: the person allowed a skin's web-search toggle to be on
+        self.labels: dict = {}                # CM-69: label -> its first source; kept across rotations (the brief
+        #                                       carries notes from earlier chats)
         self.temporary = temporary            # False only when the skin has no temporary chat and the run allows it
         self.oneshot = oneshot                # one question, no brief: no canary planting turn (#26)
         self.adopt = adopt                    # (model_label, display) -> {measure: value}; calibrated Limits (P2)
@@ -116,6 +121,7 @@ class Session:
         self.chat = ChatState(handle=handle)
         self.ledger.append("chat", chat_id=handle.chat_id, reason=reason, model_label=handle.model_label,
                            temporary=self.temporary)
+        self._check_web(getattr(self.backend.probe(), "markers", []) if hasattr(self.backend, "probe") else [])
         from .policy import redact_text
         planted, ack = [], ""
         if not self.oneshot:                            # drawn before the brief: the seeded token order (and so every
@@ -132,6 +138,8 @@ class Session:
                                rules_chars=len(loaded.rules), memory_chars=len(loaded.memory),
                                withheld=loaded.memory_withheld, warnings=len(loaded.warnings))
             opening = compose(opening, loaded)
+            if loaded.rules.strip() or loaded.memory.strip():
+                self.mark("private", "your rules and Always memory")        # CM-69
         opening = redact_text(opening)                  # #45/#31: the brief (goal, notes, rules) is redacted
         if self.oneshot and not opening:
             return                                      # a single question: nothing to remember, nothing to check
@@ -237,7 +245,40 @@ class Session:
             raise _Unusable(kind, reply)
         if "challenge_marker" in reply.markers:
             raise SessionStop("a challenge or throttle marker appeared; stopping, never retrying through it (I12)")
+        self._check_web(reply.markers)
+        if "web_citation" in reply.markers:                 # CM-68, CM-69: the web entered this chat
+            if "private" in self.labels:
+                self.ledger.append("label", label="untrusted", source="web search", refused=True)
+                raise SessionStop("Copilot answered from the web in a chat that holds private data ("
+                                  f"{self.labels['private']}); untrusted web content and private data must not mix "
+                                  "(CM-69), so the run stops. Next: ask again in a run without private data, or "
+                                  "phrase the task so Copilot does not need to search")
+            self.mark("untrusted", "web search")
         return reply
+
+    def _check_web(self, markers) -> None:
+        """CM-68: a skin that can show Copilot's web-search toggle stops the run when it is on."""
+        if "web_on" in markers and not self.allow_web:
+            raise SessionStop("Copilot's web search is switched on; replies could be steered to fetch pages with "
+                              "your data in the address (CM-68). Next: switch web search off in Copilot, or start "
+                              "the run with --allow-web-search")
+
+    # ---------- labels (CM-69) ----------
+    def admit(self, label, source: str) -> bool:
+        """True when a source with this label may enter the chats of this session; False when the other kind is
+        already in (the caller asks the person, then calls mark). Unlabelled sources always pass."""
+        if not label:
+            return True
+        other = "untrusted" if label == "private" else "private"
+        if other in self.labels:
+            return False
+        self.mark(label, source)
+        return True
+
+    def mark(self, label: str, source: str, *, allowed_by_person: bool = False) -> None:
+        if label not in self.labels or allowed_by_person:
+            self.labels.setdefault(label, source)
+            self.ledger.append("label", label=label, source=source[:200], person=allowed_by_person)
 
     def _track_latency(self, kind: str, first_token_s: float) -> None:
         hist = self._latency.setdefault(kind, [])
@@ -304,7 +345,7 @@ class Session:
         retried = False
         while True:
             try:
-                return self._turn_once(prompt)
+                return self._neutralised(self._turn_once(prompt))
             except _Unusable as u:
                 self.ledger.append("unusable", turn_kind=u.kind, complete=u.reply.complete,
                                    bound=getattr(u.reply, "bound", True), notes=u.reply.notes)
@@ -313,6 +354,18 @@ class Session:
                                       f"{'; '.join(u.reply.notes) or 'incomplete'}") from None
                 retried = True
                 self.rotate(f"unusable {u.kind} reply")
+
+    def _neutralised(self, reply):
+        """CM-68: what any renderer sees has no remote images and no link queries (code blocks, which the driver
+        executes on, are left as Copilot wrote them)."""
+        if self.keep_links:
+            return reply
+        from .trifecta import neutralise
+        text, hosts = neutralise(reply.text)
+        if not hosts:
+            return reply
+        self.ledger.append("neutralised", count=len(hosts), hosts=sorted(set(hosts))[:10])
+        return dataclasses.replace(reply, text=text)
 
     def _turn_once(self, prompt: str):
         if self.chat is None:

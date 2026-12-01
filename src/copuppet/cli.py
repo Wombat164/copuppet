@@ -115,6 +115,10 @@ def main(argv=None) -> int:
         d.add_argument("--allow-writes", action="store_true",
                        help="allow write_file into ROOT/_copuppet_out, each write confirmed")
         d.add_argument("--keep-text", action="store_true", help="keep prompt and reply text in the run ledger")
+        d.add_argument("--keep-reply-links", action="store_true",
+            help="leave links and images in Copilot's replies as they are (default: remote images removed, link queries stripped)")
+        d.add_argument("--allow-web-search", action="store_true",
+            help="run even when the skin shows Copilot's web search switched on")
         d.add_argument("--max-chat-turns", type=int, help="development: move to a fresh chat after N turns")
         d.add_argument("--skin")
         d.add_argument("--backend", default="edge", choices=("edge", "winapp", "relay"))
@@ -156,6 +160,10 @@ def main(argv=None) -> int:
     sv.add_argument("--allow-kept-chats", action="store_true",
                     help="accept a Copilot without temporary chats (chats stay in your history)")
     sv.add_argument("--keep-text", action="store_true", help="keep prompt and reply text in the run ledger")
+    sv.add_argument("--keep-reply-links", action="store_true",
+        help="leave links and images in Copilot's replies as they are (default: remote images removed, link queries stripped)")
+    sv.add_argument("--allow-web-search", action="store_true",
+        help="run even when the skin shows Copilot's web search switched on")
     sv.add_argument("--skin")
     sv.add_argument("--display", choices=("auto", "headless", "offscreen", "visible"))
     sv.add_argument("--verbose", action="store_true")
@@ -399,6 +407,7 @@ def drive_or_serve(a) -> int:
         return 2
     cfg = RunConfig(skin=a.skin, backend=a.backend, display=a.display, verbose=a.verbose, root=a.root,
                     allow_writes=a.allow_writes, allow_edits=a.allow_edits, code=tuple(a.code), keep_text=a.keep_text,
+                    keep_links=a.keep_reply_links, allow_web=a.allow_web_search,
                     system_read=tuple(getattr(a, "system_read", []) or []),
                     allow_kept_chats=a.allow_kept_chats,
                     max_steps=getattr(a, "max_steps", 25), max_chat_turns=a.max_chat_turns)

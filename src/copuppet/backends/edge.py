@@ -209,7 +209,8 @@ class EdgeBackend:
 
     def probe(self) -> Probe:
         self._open()
-        markers = [k for k in ("limit_marker", "error_marker", "challenge_marker") if self._visible(k)]
+        markers = [k for k in ("limit_marker", "error_marker", "challenge_marker", "web_on", "web_citation")
+                   if self._visible(k)]
         if any(h in self._host() for h in LOGIN_HOSTS):
             markers.append("login_page")
         try:
