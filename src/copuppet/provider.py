@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import collections
 import hashlib
+import hmac
 import json
 import math
 import queue
@@ -402,6 +403,60 @@ class Acks:
         tmp.replace(self.path)
 
 
+CLIENTS_FILE = HOME / "serve-clients.json"
+
+
+class ClientTokens:
+    """Decision 2026-12-01 (installer D1): a GUI app such as Chatbox stores its key once, so it gets its own stable
+    token, separate from serve's own token that rotates at every start. Only a hash is kept; `copuppet doctor` lists
+    them and `copuppet install --revoke NAME` removes one."""
+
+    def __init__(self, path: Path = CLIENTS_FILE):
+        self.path = path
+
+    def _load(self) -> dict:
+        try:
+            data = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def _save(self, data: dict) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        tmp = self.path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(data, indent=1), encoding="utf-8")
+        tmp.replace(self.path)
+
+    def register(self, name: str) -> str:
+        """A new token for this app (any older one for the same name stops working); returned once."""
+        token = "cpc-" + secrets.token_urlsafe(32)
+        data = self._load()
+        data[name] = {"sha256": hashlib.sha256(token.encode()).hexdigest(), "created": time.strftime("%Y-%m-%d %H:%M")}
+        self._save(data)
+        return token
+
+    def revoke(self, name: str) -> bool:
+        data = self._load()
+        if data.pop(name, None) is None:
+            return False
+        self._save(data)
+        return True
+
+    def names(self) -> dict:
+        return {k: v.get("created", "") for k, v in self._load().items()}
+
+    def matches(self, token: str) -> str:
+        """The app's name when the token is one of the registered ones, else ""; every entry is compared."""
+        if not token.startswith("cpc-"):
+            return ""
+        digest = hashlib.sha256(token.encode()).hexdigest()
+        found = ""
+        for name, entry in self._load().items():
+            if hmac.compare_digest(digest, str(entry.get("sha256", ""))):
+                found = name
+        return found
+
+
 class _Redo(Exception):
     """A continued conversation could not be answered in its own chat: answer it again in a fresh one."""
 
@@ -422,7 +477,7 @@ class Service:
 
     def __init__(self, make_session, limits, *, console: Console | None = None, acks: Acks | None = None,
                  pacing: Pacing | None = None, budget: Budget | None = None, waiters: int = 2,
-                 redact=None, log=None, allowed_tools=frozenset()):
+                 redact=None, log=None, allowed_tools=frozenset(), clients: ClientTokens | None = None):
         self.make_session = make_session          # brief_fn -> Session
         self.limits = limits                      # calibrated Limits (max_prompt_chars, recall_chars)
         self.console = console or Console(interactive=False)
@@ -431,6 +486,7 @@ class Service:
         self.budget = budget or Budget()
         self.redact = redact or (lambda s: s)
         self.log = log or (lambda s: None)
+        self.clients = clients or ClientTokens()     # installer D1: stable per-app tokens
         self.allowed_tools = frozenset(allowed_tools)  # #66: tools the person named at start; nothing else is offered
         self._specs: list = []
         self.worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="copuppet-copilot")

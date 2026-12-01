@@ -105,7 +105,8 @@ def make_handler(service: Service, token: str, port: int):
                 return False
             auth = self.headers.get("Authorization", "")
             given = auth[7:] if auth.startswith("Bearer ") else ""
-            if not token or not hmac.compare_digest(given.encode(), token.encode()):
+            own = bool(token) and hmac.compare_digest(given.encode(), token.encode())
+            if not own and not service.clients.matches(given):           # or a GUI app's own token (D1)
                 self._error(ServeError(401, "copuppet_token", "missing or wrong token; opencode reads it "
                                                 "from ~/.copuppet/serve-token, rotated at every start"))
                 return False

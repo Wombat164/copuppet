@@ -1,0 +1,488 @@
+"""`copuppet install` (the wizard) and `copuppet doctor` (the report), Windows first (#136).
+
+Decided 2026-12-01 (installer red team 17, decide loop):
+- Re-running repairs: every check looks before it acts; a fix runs only after the person's yes; `doctor` never
+  changes anything (`--json` for IT, stable check ids, exit code 0 fine / 1 warnings / 2 problems).
+- Front ends offered: none (terminal and MCP), the copuppet app, Chatbox. Open WebUI and opencode stay recipes.
+- A GUI app gets its own stable token (ClientTokens), listed and revocable; serve's own token still rotates.
+- Calibration only when serve is needed (Chatbox).
+- User scope only: no admin, no services, no autostart, no policy changes. What the wizard creates is listed in a
+  state file; `--uninstall` removes only those, and only under copuppet's own folders.
+- Downloads: none happen without being shown first. Chatbox has no verifiable pinned download, so the wizard opens
+  its official site and waits; it never fetches the installer itself.
+"""
+from __future__ import annotations
+
+import base64
+import json
+import os
+import subprocess
+import sys
+import urllib.parse
+import urllib.request
+import webbrowser
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+from . import __version__
+
+OK, WARN, FAIL = "ok", "warning", "problem"
+STATE = Path(os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local") / "copuppet" / "install-state.json"
+START_MENU = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "Microsoft" / "Windows" / \
+    "Start Menu" / "Programs" / "copuppet"
+MARKER = ".copuppet-created"
+FRONT_ENDS = {
+    "none": "No window: you use copuppet in the terminal or from an MCP client.",
+    "app": "The copuppet app: a small window (Edge, nothing to install) to chat and let Copilot work on a folder.",
+    "chatbox": "Chatbox: a chat app you install yourself from chatboxai.app; copuppet connects it to Copilot.",
+}
+CHATBOX_SITE = "https://chatboxai.app/"
+EDGE_POLICY_KEYS = ("RemoteDebuggingAllowed", "BrowserSignin", "URLBlocklist", "DeveloperToolsAvailability")
+
+
+@dataclass
+class Check:
+    id: str
+    title: str
+    why: str
+    state: str = OK
+    detail: str = ""
+    fix: str = ""                      # what install would do, in one sentence ("" when nothing to fix)
+
+
+@dataclass
+class Report:
+    version: str = __version__
+    checks: list = field(default_factory=list)
+
+    def add(self, c: Check) -> Check:
+        self.checks.append(c)
+        return c
+
+    def code(self) -> int:
+        states = {c.state for c in self.checks}
+        return 2 if FAIL in states else 1 if WARN in states else 0
+
+
+# ---------- checks (read only) ----------
+def _alive(pid: int) -> bool:
+    from .app.server import _alive as alive
+    return alive(pid)
+
+
+def edge_policies() -> dict:
+    """Edge policies set by the organisation (HKLM, HKCU) that matter for driving Copilot."""
+    out = {}
+    if sys.platform != "win32":
+        return out
+    import winreg
+    for hive, label in ((winreg.HKEY_LOCAL_MACHINE, "machine"), (winreg.HKEY_CURRENT_USER, "user")):
+        try:
+            key = winreg.OpenKey(hive, r"Software\Policies\Microsoft\Edge")
+        except OSError:
+            continue
+        with key:
+            for name in EDGE_POLICY_KEYS:
+                try:
+                    out[name] = (winreg.QueryValueEx(key, name)[0], label)
+                except OSError:
+                    pass
+            try:
+                sub = winreg.OpenKey(key, "URLBlocklist")
+                with sub:
+                    i, items = 0, []
+                    while True:
+                        try:
+                            items.append(str(winreg.EnumValue(sub, i)[1]))
+                        except OSError:
+                            break
+                        i += 1
+                    if items:
+                        out["URLBlocklist"] = (items, label)
+            except OSError:
+                pass
+    return out
+
+
+def chatbox_installed() -> str:
+    """Chatbox's install folder when Windows lists it for this person, else ""."""
+    if sys.platform != "win32":
+        return ""
+    import winreg
+    for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+        try:
+            root = winreg.OpenKey(hive, r"Software\Microsoft\Windows\CurrentVersion\Uninstall")
+        except OSError:
+            continue
+        with root:
+            i = 0
+            while True:
+                try:
+                    name = winreg.EnumKey(root, i)
+                except OSError:
+                    break
+                i += 1
+                try:
+                    with winreg.OpenKey(root, name) as k:
+                        display = str(winreg.QueryValueEx(k, "DisplayName")[0])
+                        if display.lower().startswith("chatbox"):
+                            try:
+                                return str(winreg.QueryValueEx(k, "InstallLocation")[0]) or display
+                            except OSError:
+                                return display
+                except OSError:
+                    continue
+    return ""
+
+
+def latest_version(timeout: float = 4) -> str:
+    try:
+        with urllib.request.urlopen("https://pypi.org/pypi/copuppet/json", timeout=timeout) as r:
+            return str(json.load(r)["info"]["version"])
+    except Exception:  # noqa: BLE001 - offline or blocked: not a problem, just unknown
+        return ""
+
+
+def diagnose(*, online: bool = True) -> Report:
+    from .provider import ClientTokens, known_limits
+    from .skin import HOME, SkinError, read_config, resolve
+    rep = Report()
+    v = sys.version_info
+    rep.add(Check("python", "Python", "copuppet runs on Python 3.10 or newer.",
+                  OK if v >= (3, 10) else FAIL, f"{v.major}.{v.minor}.{v.micro} at {sys.executable}",
+                  "" if v >= (3, 10) else "install Python 3.10+ (install.ps1 does this with uv)"))
+    c = rep.add(Check("copuppet", "copuppet version", "Newer releases carry fixes; copuppet never updates itself.",
+                      detail=__version__))
+    if online:
+        newest = latest_version()
+        if newest and newest != __version__:
+            c.state, c.detail = WARN, f"{__version__} installed, {newest} available"
+            c.fix = "run install.ps1 again, or: uv tool upgrade copuppet"
+    try:
+        import playwright  # noqa: F401
+        rep.add(Check("playwright", "Playwright", "It lets copuppet drive Edge.", detail="installed"))
+    except ImportError:
+        rep.add(Check("playwright", "Playwright", "It lets copuppet drive Edge.", FAIL, "not installed",
+                      'pip install --user "copuppet[edge]"'))
+    from .app.launch import find_edge
+    edge = find_edge()
+    rep.add(Check("edge", "Microsoft Edge", "Copilot runs in Edge; copuppet needs no other browser.",
+                  OK if edge else FAIL, edge or "not found", "" if edge else "install Microsoft Edge"))
+    pol = edge_policies()
+    problems = []
+    if pol.get("RemoteDebuggingAllowed", (1,))[0] == 0:
+        problems.append("RemoteDebuggingAllowed=0 (automation of Edge is blocked)")
+    blocked = [u for u in (pol.get("URLBlocklist", ([], ""))[0] or []) if "copilot" in u.lower() or u == "*"]
+    if blocked:
+        problems.append("URLBlocklist blocks " + ", ".join(blocked[:3]))
+    notes = [f"{k}={v[0]} ({v[1]})" for k, v in pol.items() if k in ("BrowserSignin", "DeveloperToolsAvailability")]
+    rep.add(Check("edge-policy", "Edge policies", "Your organisation can block automation or Copilot in Edge.",
+                  FAIL if problems else WARN if notes else OK,
+                  "; ".join(problems + notes) or "no relevant policies",
+                  "ask IT: copuppet needs Edge automation and Copilot allowed" if problems else ""))
+    writable = True
+    try:
+        HOME.mkdir(parents=True, exist_ok=True)
+        probe = HOME / ".write-test"
+        probe.write_text("x", encoding="utf-8")
+        probe.unlink()
+    except OSError:
+        writable = False
+    rep.add(Check("home", "copuppet folder", "Settings, ledgers and the Edge profile live here.",
+                  OK if writable else FAIL, str(HOME), "" if writable else "make the folder writable"))
+    lock = HOME / "edge-profile" / "copuppet.lock"
+    stale = False
+    if lock.exists():
+        try:
+            pid = int(lock.read_text(encoding="utf-8").split()[0])
+            stale = not _alive(pid)
+        except (OSError, ValueError, IndexError):
+            stale = True
+    rep.add(Check("lock", "Edge profile lock", "Only one copuppet may drive Copilot at a time.",
+                  WARN if stale else OK, "a lock left by a process that ended" if stale else "free or in use",
+                  "remove the stale lock" if stale else ""))
+    try:
+        path, _ = resolve(None)
+        if not (path / "skin.yaml").is_file():
+            raise FileNotFoundError(path)
+        rep.add(Check("skin", "Skin", "A skin tells copuppet where Copilot's controls are.", detail=str(path)))
+    except (SkinError, FileNotFoundError, OSError):
+        rep.add(Check("skin", "Skin", "A skin tells copuppet where Copilot's controls are.", FAIL,
+                      "none set up", "run the guided setup (copuppet setup): sign in once, a few yes/no questions"))
+    front = (read_config().get("frontend") or "none")
+    rep.add(Check("frontend", "Front end", "How you use copuppet.", detail=f"{front}: {FRONT_ENDS.get(front, '?')}"))
+    if front == "chatbox":
+        where = chatbox_installed()
+        rep.add(Check("chatbox", "Chatbox", "The chat app you chose.", OK if where else FAIL, where or "not installed",
+                      "" if where else f"install it from {CHATBOX_SITE}, then run copuppet install again"))
+        names = ClientTokens().names()
+        rep.add(Check("chatbox-token", "Chatbox key", "Chatbox needs its own key for copuppet serve.",
+                      OK if "chatbox" in names else FAIL, f"created {names['chatbox']}" if "chatbox" in names
+                      else "missing", "" if "chatbox" in names else "create the key and import it into Chatbox"))
+        try:
+            skin_name = resolve(None)[0].name
+            calibrated = known_limits(skin_name) is not None
+        except (SkinError, FileNotFoundError, OSError):
+            calibrated = False
+        rep.add(Check("calibration", "Calibration", "serve needs Copilot's measured limits (three short runs).",
+                      OK if calibrated else FAIL, "measured" if calibrated else "not yet",
+                      "" if calibrated else "run copuppet calibrate three times (about 3 minutes)"))
+    clients = ClientTokens().names()
+    if clients:
+        rep.add(Check("clients", "App keys for serve", "Each app that talks to serve has its own key.",
+                      detail=", ".join(f"{k} ({v})" for k, v in clients.items())))
+    return rep
+
+
+def render(rep: Report) -> str:
+    mark = {OK: "ok     ", WARN: "check  ", FAIL: "PROBLEM"}
+    lines = [f"copuppet {rep.version}: doctor"]
+    for c in rep.checks:
+        lines.append(f"  {mark[c.state]} {c.title}: {c.detail}")
+        if c.state != OK:
+            lines.append(f"          why: {c.why}")
+            if c.fix:
+                lines.append(f"          fix: {c.fix}")
+    lines.append({0: "Everything looks fine.", 1: "Works, with warnings.",
+                  2: "Something blocks copuppet; see the fixes above (copuppet install applies them with your OK)."}
+                 [rep.code()])
+    return "\n".join(lines)
+
+
+def doctor(args) -> int:
+    rep = diagnose(online=not getattr(args, "offline", False))
+    if getattr(args, "json", False):
+        print(json.dumps({"version": rep.version, "status": rep.code(), "checks": [asdict(c) for c in rep.checks]},
+                         indent=1))
+    else:
+        print(render(rep))
+    return rep.code()
+
+
+# ---------- state (what the wizard created) ----------
+def _load_state() -> dict:
+    try:
+        data = json.loads(STATE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"created": []}
+    return data if isinstance(data, dict) and isinstance(data.get("created"), list) else {"created": []}
+
+
+def _remember(kind: str, value: str) -> None:
+    data = _load_state()
+    item = {"kind": kind, "value": value}
+    if item not in data["created"]:
+        data["created"].append(item)
+    data["version"] = __version__
+    STATE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = STATE.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    tmp.replace(STATE)
+
+
+def _inside(path: Path, root: Path) -> bool:
+    """RT17-12: only a real path under the root (no links on the way) may be removed."""
+    try:
+        real = path.resolve(strict=True)
+    except OSError:
+        return False
+    if path.is_symlink() or any(p.is_symlink() for p in path.parents if p != p.parent):
+        return False
+    return root.resolve() in real.parents
+
+
+def shortcut(name: str, target: str, arguments: str, description: str) -> Path:
+    """A Start-menu shortcut in copuppet's own folder (user scope); no autostart."""
+    START_MENU.mkdir(parents=True, exist_ok=True)
+    (START_MENU / MARKER).write_text("created by copuppet install\n", encoding="utf-8")
+    lnk = START_MENU / f"{name}.lnk"
+    ps = ("$s = (New-Object -ComObject WScript.Shell).CreateShortcut($env:CP_LNK); $s.TargetPath = $env:CP_TARGET; "
+          "$s.Arguments = $env:CP_ARGS; $s.Description = $env:CP_DESC; $s.Save()")
+    env = dict(os.environ, CP_LNK=str(lnk), CP_TARGET=target, CP_ARGS=arguments, CP_DESC=description)
+    subprocess.run([_powershell(), "-NoProfile", "-NonInteractive", "-Command", ps], env=env, check=True,
+                   capture_output=True, timeout=60)
+    _remember("shortcut", str(lnk))
+    return lnk
+
+
+def _powershell() -> str:
+    root = os.environ.get("SystemRoot", r"C:\Windows")
+    return str(Path(root) / "System32" / "WindowsPowerShell" / "v1.0" / "powershell.exe")
+
+
+def _pythonw() -> str:
+    w = Path(sys.executable).with_name("pythonw.exe")
+    return str(w if w.exists() else sys.executable)
+
+
+def chatbox_link(token: str, port: int = 18470) -> str:
+    """Chatbox's provider import deep link (Chatbox 1.15.1+): an OpenAI-compatible provider pointing at serve."""
+    config = {"id": "copuppet", "name": "Copilot (copuppet)", "type": "openai",
+              "iconUrl": "", "urls": {"website": "https://github.com/Wombat164/copuppet"},
+              "settings": {"apiHost": f"http://127.0.0.1:{port}", "apiPath": "/v1/chat/completions",
+                           "apiKey": token, "models": [{"modelId": "copilot", "nickname": "Copilot", "type": "chat"},
+                                                       {"modelId": "copilot-local", "nickname": "Titles (local)",
+                                                        "type": "chat"}]}}
+    blob = base64.b64encode(json.dumps(config, separators=(",", ":")).encode()).decode()
+    return "chatbox://provider/import?config=" + urllib.parse.quote(blob, safe="")
+
+
+# ---------- the wizard ----------
+def install(args, *, ask=input, out=print) -> int:
+    from .provider import ClientTokens
+    from .skin import read_config, write_config
+
+    def yes(question: str, default: bool = True) -> bool:
+        a = ask(f"{question} [{'Y/n' if default else 'y/N'}] ").strip().lower()
+        return default if not a else a in ("y", "yes")
+
+    if getattr(args, "uninstall", False):
+        return uninstall(ask=ask, out=out)
+    if getattr(args, "revoke", None):
+        ok = ClientTokens().revoke(args.revoke)
+        out(f"the key for {args.revoke} was {'removed' if ok else 'not found'}")
+        return 0 if ok else 1
+    dry = getattr(args, "dry_run", False)
+    out(f"copuppet {__version__}: setup. copuppet drives Microsoft Copilot through its own web page, in your user "
+        "account only (no admin, nothing runs at startup). This wizard checks what is needed and asks before it "
+        "changes anything; run it again any time to repair." + (" (dry run: nothing is changed)" if dry else ""))
+    rep = diagnose()
+    out(render(rep))
+    by = {c.id: c for c in rep.checks}
+    if by["python"].state == FAIL or by["edge"].state == FAIL or by["edge-policy"].state == FAIL:
+        out("copuppet cannot work on this PC until the problems above are solved; the fix lines say what is needed.")
+        return 2
+    if by["lock"].state == WARN and not dry and yes("Remove the stale Edge profile lock?"):
+        from .skin import HOME
+        (HOME / "edge-profile" / "copuppet.lock").unlink(missing_ok=True)
+    if by["skin"].state == FAIL:
+        out("Next: the guided setup opens Copilot in a visible Edge window; you sign in once and answer a few yes/no "
+            "questions so copuppet knows the page.")
+        if dry or not yes("Start the guided setup now?"):
+            out("Later: python -m copuppet setup")
+            return 1
+        from .setup import main as setup_main
+        if setup_main([]) != 0:
+            out("The guided setup did not finish; run python -m copuppet install again to continue.")
+            return 1
+    cfg = read_config()
+    current = cfg.get("frontend")
+    if not current or getattr(args, "change", False):
+        out("How do you want to use copuppet?")
+        keys = list(FRONT_ENDS)
+        for i, k in enumerate(keys, 1):
+            out(f"  {i}. {FRONT_ENDS[k]}")
+        pick = ask(f"Choose 1-{len(keys)} [2]: ").strip() or "2"
+        choice = keys[int(pick) - 1] if pick.isdigit() and 1 <= int(pick) <= len(keys) else "app"
+        if not dry:
+            cfg["frontend"] = choice
+            write_config(cfg)
+        current = choice
+    if current == "app" and not dry:
+        lnk = START_MENU / "copuppet.lnk"
+        if not lnk.exists() and yes("Add copuppet to your Start menu (a shortcut, nothing runs at startup)?"):
+            shortcut("copuppet", _pythonw(), "-m copuppet app", "Chat with Copilot through copuppet")
+            out(f"Start menu: copuppet ({lnk})")
+    if current == "chatbox":
+        rc = _setup_chatbox(dry=dry, yes=yes, ask=ask, out=out)
+        if rc:
+            return rc
+    out("")
+    out(_next_steps(current))
+    return 0
+
+
+def _setup_chatbox(*, dry, yes, ask, out) -> int:
+    from .provider import ClientTokens, known_limits
+    from .skin import resolve
+    if not chatbox_installed():
+        out(f"Chatbox is not installed. Its official site is {CHATBOX_SITE}; download the Windows installer there "
+            "and run it (it installs for you only). copuppet does not download it for you: Chatbox publishes no "
+            "checksum copuppet could verify.")
+        if dry:
+            return 1
+        if yes("Open chatboxai.app in your browser now?"):
+            webbrowser.open(CHATBOX_SITE)
+        ask("Press Enter when Chatbox is installed (or Ctrl+C to stop; run this again later) ")
+        if not chatbox_installed():
+            out("Chatbox is still not listed as installed; run python -m copuppet install again once it is.")
+            return 1
+    try:
+        calibrated = known_limits(resolve(None)[0].name) is not None
+    except Exception:  # noqa: BLE001
+        calibrated = False
+    if not calibrated:
+        out("Chatbox talks to copuppet serve, which needs Copilot's measured limits: three short calibration runs, "
+            "about 3 minutes, a few Copilot messages.")
+        if dry or not yes("Calibrate now?"):
+            out("Later: python -m copuppet calibrate (three times)")
+            return 1
+        for i in range(3):
+            out(f"calibration run {i + 1} of 3 ...")
+            subprocess.run([sys.executable, "-m", "copuppet", "calibrate"], check=False)
+    if dry:
+        return 0
+    tokens = ClientTokens()
+    if "chatbox" not in tokens.names() or yes("Create a new key for Chatbox (the old one stops working)?",
+                                               default=False):
+        token = tokens.register("chatbox")
+        _remember("client", "chatbox")
+        out("Chatbox will now ask you to import the provider 'Copilot (copuppet)'; accept it. The key is passed "
+            "directly to Chatbox and is not shown here.")
+        os.startfile(chatbox_link(token)) if sys.platform == "win32" else webbrowser.open(chatbox_link(token))
+    lnk = START_MENU / "copuppet serve (for Chatbox).lnk"
+    if not lnk.exists() and yes("Add 'copuppet serve (for Chatbox)' to your Start menu? Chatbox needs it running."):
+        shortcut("copuppet serve (for Chatbox)", sys.executable, "-m copuppet serve",
+                 "Copilot for Chatbox: keep this window open while you chat")
+    return 0
+
+
+def _next_steps(front: str) -> str:
+    common = ("Also: python -m copuppet ask \"your question\" for one answer in the terminal, and "
+              "python -m copuppet doctor to check everything again.")
+    if front == "app":
+        return ("Ready. Start 'copuppet' from the Start menu (or: python -m copuppet app). You can chat with Copilot, "
+                "or pick a folder and let it work there; every change asks your OK first. " + common)
+    if front == "chatbox":
+        return ("Ready. Start 'copuppet serve (for Chatbox)' from the Start menu, keep its window open, then pick the "
+                "model 'Copilot' in Chatbox. Chatbox's titles are made on your PC, not by Copilot. " + common)
+    return "Ready. " + common
+
+
+def uninstall(*, ask=input, out=print) -> int:
+    """Removes only what the wizard recorded, only under copuppet's own folders; never Chatbox or your files."""
+    from .provider import ClientTokens
+    items = _load_state()["created"]
+    if not items:
+        out("The wizard created nothing on this PC (no state file).")
+        return 0
+    out("copuppet install created:")
+    for it in items:
+        out(f"  {it['kind']}: {it['value']}")
+    if ask("Remove these? [y/N] ").strip().lower() not in ("y", "yes"):
+        return 1
+    for it in items:
+        if it["kind"] == "shortcut":
+            p = Path(it["value"])
+            if _inside(p, START_MENU) and (START_MENU / MARKER).exists():
+                p.unlink(missing_ok=True)
+            else:
+                out(f"  left alone (outside copuppet's folder or changed): {p}")
+        elif it["kind"] == "client":
+            ClientTokens().revoke(it["value"])
+    if START_MENU.exists() and [x.name for x in START_MENU.iterdir()] == [MARKER]:
+        (START_MENU / MARKER).unlink()
+        START_MENU.rmdir()
+    STATE.unlink(missing_ok=True)
+    out("Removed. copuppet itself stays installed: uv tool uninstall copuppet (or pip uninstall copuppet) removes it; "
+        "Chatbox, if you installed it, is removed in Windows Settings > Apps.")
+    return 0
+
+
+def main_install(args) -> int:
+    return install(args)
+
+
+def main_doctor(args) -> int:
+    return doctor(args)
+

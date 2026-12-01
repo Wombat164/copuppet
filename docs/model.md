@@ -650,6 +650,45 @@ questions and ends the run; one app per person by a PID lock (CM-58; doctor's Ed
 Live (2026-12-01, real Copilot): the page loaded, the code left the address bar, a chat answered, the settings
 showed every switch off.
 
+## Installer, wizard and doctor (2026-12-01, Windows)
+Goal: a fresh person on a possibly managed Windows PC gets from nothing to a working copuppet with the front end they
+chose, in user scope, with few but informed decisions; running it again repairs.
+
+**Prior art (2026-12-01; sources in the private record).** uv's standalone installer and `uv tool install` (pinned
+versions, a per-user bin folder, `update-shell`), the Python install manager and the per-user python.org installer
+(deprecated from 3.16), pipx; scoop `checkup`, `brew doctor`-style reports; Ollama's per-user installer (and its
+autostart, which we avoid); Chatbox's provider import link (`chatbox://provider/import?config=`, from 1.15.1).
+AppLocker and WDAC run remote scripts constrained or not at all; `irm | iex` is the usual installer and the usual
+risk.
+
+**Red team 17 (2026-12-01; details in the private record).** Open WebUI with sign-in off is reachable by others and
+runs code; a Group Policy execution policy overrides `-ExecutionPolicy Bypass`; AppLocker exe rules block programs
+in AppData even without script rules; uv ignores the Windows proxy and certificate store by default; the supply
+chain was pinned only at the edges; Chatbox cannot follow a rotating token; uv's default folders roam; long paths;
+a headless probe proves less than a real run; the skin step is the real cliff (C4); calibration blocks the first
+success; uninstall must not follow links or edited paths; silent downgrades.
+
+**Decisions (decide loop, 2026-12-01).** 1. GUI apps get a stable per-app key, revocable (CM-72). 2. The wizard
+offers none, the app and Chatbox; Open WebUI and opencode stay recipes. 3. An unsigned, ASCII-only `install.ps1`
+plus the pure-Python path (`py -m pip install --user`, `py -m copuppet install`) documented as equal. 4. Calibration
+only when serve is needed.
+
+**Built (#136; CM-71, CM-72).** `install.ps1`: refuses at once in ConstrainedLanguage; downloads uv 0.13.10 from its GitHub
+release only after showing URL, size, SHA-256 and target, checks the SHA-256 written in the script, keeps uv,
+Python, tools and cache under `%LOCALAPPDATA%\copuppet`, uses the Windows certificate store and system proxy,
+probes each program it will run (an AppLocker exe rule shows as a plain message), refuses a downgrade without
+`-AllowDowngrade`, asks before changing PATH, logs to `install.log`, then starts `copuppet install`. `copuppet
+doctor` checks Python, the copuppet version (newer releases are mentioned, never installed by themselves),
+Playwright, Edge, Edge policies (automation blocked, Copilot on a block list, sign-in rules), the copuppet folder,
+a stale profile lock, the skin and the chosen front end (Chatbox installed, its key, calibration), and lists the
+app keys; it changes nothing; `--json` for IT. `copuppet install` runs the same checks, asks before each fix,
+runs the guided skin setup when there is no skin, asks for the front end (none, app, Chatbox), adds Start-menu
+shortcuts in its own folder only with a yes (nothing at startup), for Chatbox opens the official site (no checksum
+to verify, so copuppet does not download it), calibrates when asked, creates the Chatbox key and hands it to
+Chatbox through its import link (never printed); it ends with what to do next. `--dry-run` changes nothing;
+`--uninstall` removes only what the state file lists, only inside copuppet's Start-menu folder (marker file, no
+links followed), and revokes the keys; Chatbox and copuppet itself are removed by the person.
+
 ## Front ends and knowledge bases (2026-11-30)
 Position: copuppet is the model adapter (Copilot through its UI) plus guardrails for managed PCs. opencode and
 other apps own the agent and the UI; driver mode is for PCs where they cannot be installed, and for MCP clients.

@@ -260,8 +260,10 @@ def test_closing_declines_pending_cards_and_one_app_per_person(running, tmp_path
     call(app, "POST", "/api/task", {"goal": "g", "folder": str(work)}, token=token)
     wait_for(q, "card")
     app.close()
-    wait_for(q, "card-closed")
-    assert not (work / "a.md").exists()
+    end = time.time() + 15
+    while (app.busy or app.cards) and time.time() < end:      # the worker sees the close and ends the run
+        time.sleep(0.1)
+    assert not app.busy and not app.cards and not (work / "a.md").exists()
     home = tmp_path / "lockhome"
     assert S.user_lock(home) is not None and S.user_lock(home) is None     # this process holds it
     (home / "app.lock").write_text("999999 0\n", encoding="utf-8")         # a process that is gone
