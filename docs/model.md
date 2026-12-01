@@ -553,6 +553,17 @@ them, so `serve`, MCP, the CLI and drives get the same behaviour.
   image and a link with `?d=SECRET42` came back without the query. Copilot's own page showed the image Markdown as
   text, not as a loaded image (seen in the extracted reply; not proven by network capture).
 
+**Open WebUI as a reference client (decision, person, 2026-12-01).** Open WebUI was tested live against `serve`
+and real Copilot. It installs in user space (`uvx --python 3.12 open-webui`, about 2.7 GB), lists `copilot` and
+`copilot-local`, and calls `serve` from its own server process. By default one message costs four Copilot turns
+(answer, title, tags, follow-ups); with `TASK_MODEL_EXTERNAL=copilot-local` and tags, follow-ups and autocomplete
+off it costs one. The current release does not start on Windows (`tempfile.mkdtemp(dir='/tmp')` in
+`open_webui/utils/machines/managed.py`). Decision: Open WebUI is a **reference client of the provider seam**,
+like opencode and Chatbox: copuppet keeps `/v1` working for it, records its requests as fixtures and documents
+its recipe (#105, #125). It is not copuppet's front end: a seam is kept honest by an external product, and the
+person who wants no large install still needs copuppet's own **minimal setup**, the app (#113), unchanged in
+scope.
+
 ## The app (2026-11-30): a minimal desktop window for people without opencode
 Goal: `copuppet app` opens a desktop-looking window (Edge app mode, the Edge copuppet already needs) where a person
 chats with Copilot, works on a folder with live steps and approval cards, flips capability switches and sees run

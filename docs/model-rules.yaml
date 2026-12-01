@@ -395,7 +395,7 @@ rules:
     kind: rule
     status: partial
     seam: provider
-    statement: Pinned reference clients (opencode, Chatbox); fixtures from synthetic profiles with a scrub gate; replay against a fake Copilot; openai-python in CI; AI SDK retries recorded once as data; drift opens an issue; the Obsidian recipe sets Enable CORS on and agent mode off; known text tool-call protocols in system prompts refused.
+    statement: Pinned reference clients (opencode, Chatbox, Open WebUI); fixtures from synthetic profiles with a scrub gate; replay against a fake Copilot; openai-python in CI; AI SDK retries recorded once as data; drift opens an issue; the Obsidian recipe sets Enable CORS on and agent mode off; known text tool-call protocols in system prompts refused.
     gap: Built - pinned fixtures from synthetic profiles with a scrub gate, replay against a fake Copilot, openai-python against serve in CI. Open - opencode chat fixtures, the AI SDK's retry behaviour as data, the scheduled drift re-record, refusing known text tool-call protocols.
     issue: 125
   - id: CM-66
