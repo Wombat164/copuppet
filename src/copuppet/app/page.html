@@ -336,10 +336,22 @@ function show(name) {
   document.querySelectorAll("main section").forEach(s => s.hidden = s.id !== name);
   if (name === "history") loadHistory();
   if (name === "settings") loadSettings();
-  if (name === "task") loadAllowed();
+  if (name === "task") {
+    loadAllowed();
+    const waitingCard = [...document.querySelectorAll("#task-log .card:not(.q)")].pop();
+    if (waitingCard) reveal(waitingCard);                 // coming back to a card that waits for you
+  }
 }
 document.querySelectorAll("nav button").forEach(b => b.addEventListener("click", () => show(b.dataset.screen)));
 $("to-settings").addEventListener("click", () => show("settings"));
+
+// a waiting card is brought fully into view, between the top bar and the input dock
+function reveal(c) {
+  const dock = c.closest(".column").querySelector(".dock").offsetHeight;
+  document.documentElement.style.scrollPaddingBottom = (dock + 16) + "px";
+  document.documentElement.style.scrollPaddingTop = (document.querySelector(".bar").offsetHeight + 16) + "px";
+  c.scrollIntoView({block: "nearest"});
+}
 
 // ---------- status line ----------
 const status = {chat: {t0: 0}, task: {t0: 0}};
@@ -616,11 +628,8 @@ function card(ev) {
   push($("task-log"), c);
   const typing = document.activeElement && ["TEXTAREA", "INPUT"].includes(document.activeElement.tagName);
   if (!typing) {                                          // Deny by default; never steal focus while typing
-    const dock = c.closest(".column").querySelector(".dock").offsetHeight;
-    document.documentElement.style.scrollPaddingBottom = (dock + 16) + "px";
-    document.documentElement.style.scrollPaddingTop = (document.querySelector(".bar").offsetHeight + 16) + "px";
     deny.focus({preventScroll: true});
-    c.scrollIntoView({block: "nearest"});
+    reveal(c);
   }
   check();
 }
