@@ -273,10 +273,11 @@ def test_a_sent_prompt_without_an_answer_is_never_resubmitted(edge_world):
     b = edge_world.backend
     chat = b.new_chat(temporary=True)
     edge_world.flags(userOnly=True)
-    with pytest.raises(BackendError, match="received the message but started no answer") as e:
+    from copuppet.backend import NotStarted
+    with pytest.raises(NotStarted, match="received the message but started no answer") as e:
         b.send(chat, "sent but unanswered")
     assert edge_world.submits() == 1                         # proof of a send: never typed in twice
-    assert "probe will not help" in str(e.value)            # #129: the next step fits what the page showed
+    assert "probe will not help" in str(e.value) and e.value.sent is True   # #129: the next step fits
 
 
 @pytest.mark.model("CM-59", "I11")
@@ -287,6 +288,20 @@ def test_a_node_before_this_turns_message_makes_the_reply_unbound(edge_world):
     edge_world.flags(stray=True)
     r = b.send(chat, "with a stray node")
     assert r.bound is False
+
+
+@pytest.mark.model("CM-59", "I10")
+def test_a_message_that_stays_in_the_editor_is_a_typed_not_started(edge_world):
+    from copuppet.backend import NotStarted
+    b = edge_world.backend
+    chat = b.new_chat(temporary=True)
+    edge_world.flags(stuck=True)
+    try:
+        with pytest.raises(NotStarted) as e:
+            b.send(chat, "this one stays in the editor")
+        assert e.value.sent is False and "still in Copilot's editor" in str(e.value)
+    finally:
+        edge_world.flags(stuck=False)
 
 
 @pytest.mark.model("CM-59", "I11")

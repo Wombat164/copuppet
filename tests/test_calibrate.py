@@ -84,12 +84,47 @@ def test_store_adopts_the_minimum_only_from_three_samples(tmp_path):
 
 
 def test_a_submit_that_never_starts_counts_as_unanswered():
-    from copuppet.backend import BackendError
+    from copuppet.backend import NotStarted
 
-    class Refusing(FakeBackend):
+    class Refusing(FakeBackend):                         # #157: M365 pastes a 256k prompt and never sends it
         def send(self, chat, prompt, **kw):
             if len(prompt) > 100000:
-                raise BackendError("no answer started after submitting; next: re-run tools/discover_edge.py --probe")
+                raise NotStarted("the message was not sent: it is still in Copilot's editor", sent=False)
             return super().send(chat, prompt, **kw)
     res = Calibrator(Refusing([copilot()] * 200), log=lambda m: None, skin_name="t", pace=(0, 0), budget=40).run()
     assert 64000 <= res.max_prompt_chars <= 100000 and not res.stopped.startswith("backend")
+    assert res.recall_chars_passed or res.recall_chars_failed            # it went on to measure recall
+
+
+def test_the_unanswered_decision_does_not_depend_on_the_wording():
+    from copuppet.backend import BackendError
+
+    class Broken(FakeBackend):
+        def send(self, chat, prompt, **kw):
+            if len(prompt) > 100000:
+                raise BackendError("no answer started (old wording, but a different error)")
+            return super().send(chat, prompt, **kw)
+    res = Calibrator(Broken([copilot()] * 200), log=lambda m: None, skin_name="t", pace=(0, 0), budget=40).run()
+    assert res.stopped.startswith("backend error")
+
+
+def test_serve_says_which_measurements_are_missing_and_setup_asks_about_the_default(tmp_path, monkeypatch):
+    import yaml
+
+    import copuppet.calibrate as C
+    import copuppet.skin
+    from copuppet.provider import calibration_gap, known_limits
+    from copuppet.setup import choose_default
+    store = tmp_path / "calibration.yaml"
+    monkeypatch.setattr(C, "STORE", store)
+    store.write_text(yaml.safe_dump({"m365|Auto|headless": [{"method": C.METHOD, "max_prompt_chars": 127960}] * 3}),
+                     encoding="utf-8")
+    assert known_limits("m365") is None
+    assert calibration_gap("m365") == "samples so far: longest prompt 3 of 3, recall 0 of 3"
+    monkeypatch.setattr(copuppet.skin, "HOME", tmp_path / "home")
+    monkeypatch.setattr(copuppet.skin, "CONFIG", tmp_path / "home" / "config.yaml")
+    copuppet.skin.write_config({"skin": "C:/old"})
+    said = choose_default("C:/new", ask=lambda q: "n")
+    assert "default stays C:/old" in said and "config set skin C:/new" in said
+    assert "made the default" in choose_default("C:/new", ask=lambda q: "")
+    assert copuppet.skin.read_config()["skin"] == "C:/new"

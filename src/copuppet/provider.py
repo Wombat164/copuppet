@@ -745,6 +745,24 @@ def other_users() -> list[str] | None:
         return None
 
 
+def calibration_gap(skin_name: str) -> str:
+    """What calibration still lacks for this skin, in words (#157)."""
+    import yaml
+
+    from .calibrate import METHOD, STORE
+    try:
+        data = yaml.safe_load(STORE.read_text(encoding="utf-8")) or {}
+    except OSError:
+        data = {}
+    count = {"max_prompt_chars": 0, "recall_chars": 0}
+    for key, samples in data.items():
+        if key.split("|")[0] == skin_name:
+            for name in count:
+                count[name] += sum(1 for s in samples or [] if s.get("method") == METHOD and s.get(name))
+    return (f"samples so far: longest prompt {min(count['max_prompt_chars'], 3)} of 3, recall "
+            f"{min(count['recall_chars'], 3)} of 3")
+
+
 def known_limits(skin_name: str):
     """The calibrated Limits for this skin (the minimum over its calibrated models and displays), or None."""
     import dataclasses
@@ -794,7 +812,8 @@ def prepare(args):
         raise StartError(str(e)) from None
     limits = known_limits(runner.skin.name)
     if limits is None:
-        raise StartError(f"serve needs calibrated limits for the skin '{runner.skin.name}' (opencode's instructions "
+        raise StartError(f"serve needs calibrated limits for the skin '{runner.skin.name}' ({calibration_gap(runner.skin.name)}; "
+                         f"another skin: --skin DIR or {command()} config set skin DIR) (opencode's instructions "
                          "alone are longer than the uncalibrated prompt limit). Next: "
                          f"{command()} calibrate (three runs), then start serve again")
     return runner, limits, expand(getattr(args, "allow_tool", None))      # #66: nothing offered unless named
