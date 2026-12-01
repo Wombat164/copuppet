@@ -14,12 +14,12 @@ import secrets
 import sys
 from pathlib import Path
 
-from . import __version__
+from . import __version__, command
 from .backend import BackendError
 from .backends import make
 from .skin import SkinError, load
 
-PM = "python -m copuppet"
+PM = command()
 EXAMPLES = {
     "check": [f"{PM} check", f"{PM} check --skin C:\\path\\to\\skin"],
     "ask": [f'{PM} ask "Summarise ITIL in one sentence."', f'{PM} ask "List three risks." --json'],

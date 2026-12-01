@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased (0.1.7)
+
+- Installer fixes from a clean run in Windows Sandbox (#141): next steps now name the command that works on your PC
+  (`copuppet ...` after `install.ps1`, where there is no `python`); `install.ps1 -Uninstall` removes copuppet, its
+  Python and uv, and its PATH entry (your settings and sign-in stay in `~\.copuppet`); no more uv warnings during
+  the install; the profile-lock check says "free" or "in use".
+
 ## 0.1.6 (2026-12-01)
 
 - Windows installer and wizard: `install.ps1` gets everything in your user account and starts `copuppet install`,

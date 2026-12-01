@@ -21,6 +21,7 @@ from pathlib import Path
 
 import yaml
 
+from . import command
 from .backends.edge_common import BROWSER_ARGS, ProfileBusy, acquire_lock, mark_clean_exit, release_lock
 
 SEEDS = {   # public hints for consumer Copilot (C4 amended: hints only); every one is verified on the live page
@@ -367,5 +368,5 @@ def main(argv=None) -> int:
         cfg["skin"] = str(folder)
         write_config(cfg)
     print(f"skin written to {folder}" + (" and made the default" if cfg.get("skin") == str(folder) else ""))
-    print("next: python -m copuppet   (a chat with your Copilot)")
+    print(f"next: {command()}   (a chat with your Copilot)")
     return 0

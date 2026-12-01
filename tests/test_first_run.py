@@ -33,7 +33,8 @@ def test_init_skin_copies_once(tmp_path):
 
 def test_no_skin_error_names_the_way_forward():
     r = run("check")
-    assert r.returncode == 2 and "init-skin" in r.stderr and "python -m copuppet" in r.stderr
+    from copuppet import command
+    assert r.returncode == 2 and "init-skin" in r.stderr and f"{command()} setup" in r.stderr
 
 
 def test_discover_is_in_the_package():

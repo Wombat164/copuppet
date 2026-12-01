@@ -197,3 +197,70 @@ def test_install_ps1_installs_the_version_of_this_package():
     from copuppet import __version__
     m = re.search(r'\[string\]\$Version = "([0-9.]+)"', (ROOT / "install.ps1").read_text(encoding="ascii"))
     assert m and m.group(1) == __version__, "bump install.ps1's $Version with the package (RELEASING.md)"
+
+
+# ---------- found in the Windows Sandbox run of v0.1.6 (#141) ----------
+@pytest.mark.model("CM-71")
+def test_next_steps_name_the_command_that_works_here(monkeypatch):
+    import shutil
+
+    import copuppet
+    monkeypatch.setattr(shutil, "which", lambda name: r"C:\x\copuppet.exe" if name == "copuppet" else None)
+    assert copuppet.command() == "copuppet"
+    text = I._next_steps("app")
+    assert "python -m" not in text and "copuppet app" in text and "new terminal" in text
+    monkeypatch.setattr(shutil, "which", lambda name: None)
+    assert copuppet.command() == "python -m copuppet" and "python -m copuppet doctor" in I._next_steps("none")
+
+
+@pytest.mark.model("CM-71")
+def test_the_lock_check_says_free_or_in_use(isolated):
+    assert by_id(I.diagnose(online=False))["lock"].detail == "free"
+    lock = isolated / "home" / "edge-profile" / "copuppet.lock"
+    lock.parent.mkdir(parents=True)
+    lock.write_text(f"{os.getpid()} 0\n", encoding="utf-8")
+    assert by_id(I.diagnose(online=False))["lock"].detail == "in use by a running copuppet"
+
+
+@pytest.mark.model("CM-71")
+def test_uninstall_points_to_the_removal_that_fits_the_install(isolated, monkeypatch):
+    import sys
+    monkeypatch.setattr(I, "INSTALL_ROOT", isolated / "local")
+    monkeypatch.setattr(sys, "executable", str(isolated / "local" / "tools" / "copuppet" / "Scripts" / "python.exe"))
+    assert "install.ps1 -Uninstall" in I.removal_hint() and "uv tool" not in I.removal_hint()
+    monkeypatch.setenv("COPUPPET_INSTALL_PS1", "uninstall")
+    assert "install.ps1 -Uninstall" not in I.removal_hint()
+    monkeypatch.delenv("COPUPPET_INSTALL_PS1")
+    monkeypatch.setattr(sys, "executable", str(isolated / "venv" / "python.exe"))
+    assert "pip uninstall copuppet" in I.removal_hint()
+
+
+@pytest.mark.model("CM-71")
+def test_install_ps1_uses_current_uv_settings_and_finds_its_own_bin():
+    s = (ROOT / "install.ps1").read_text(encoding="ascii")
+    assert "UV_SYSTEM_CERTS" in s and "UV_NATIVE_TLS =" not in s
+    assert '$env:PATH = "$Bin;$env:PATH"' in s
+    assert "[switch]$Uninstall" in s and "Remove-Item -Recurse" not in s and 'rmdir /s /q' in s
+
+
+@windows
+def test_install_ps1_uninstall_removes_its_folders_and_never_follows_a_link(tmp_path):
+    ps = str(Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "WindowsPowerShell" / "v1.0" /
+             "powershell.exe")
+    local = tmp_path / "local app data"                    # a user name with a space
+    root = local / "copuppet"
+    for d in ("bin", "tools", "python", "cache", "uv"):
+        (root / d).mkdir(parents=True)
+        (root / d / "f.txt").write_text("x", encoding="utf-8")
+    (root / "install.log").write_text("log", encoding="utf-8")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "keep.txt").write_text("keep", encoding="utf-8")
+    subprocess.run(["cmd", "/c", "mklink", "/J", str(root / "python" / "link"), str(outside)], check=True,
+                   capture_output=True)
+    out = subprocess.run([ps, "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File",
+                          str(ROOT / "install.ps1"), "-Uninstall", "-Yes"], capture_output=True, text=True,
+                         env=dict(os.environ, LOCALAPPDATA=str(local)), timeout=120, check=False)
+    assert out.returncode == 0, out.stdout + out.stderr
+    assert not root.exists() and (outside / "keep.txt").read_text(encoding="utf-8") == "keep"
+    assert "copuppet is removed" in out.stdout
