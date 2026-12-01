@@ -345,10 +345,29 @@ def run(url: str, name: str, *, confirm, out=print, minutes: float = 10, profile
     return folder
 
 
+def choose_default(folder, ask=input) -> str:
+    """#157: a new skin becomes the default when there is none, or when the person says so; otherwise say which
+    skin commands keep using and how to switch."""
+    from .skin import read_config, write_config
+    cfg = read_config()
+    current = cfg.get("skin")
+    if current and current != str(folder):                # commands kept using the old default silently
+        a = ask(f"Your default skin is {current}. Use the new one by default? [Y/n] ").strip().lower()
+        if a in ("", "y", "yes", "j", "ja", "o", "oui"):
+            current = None
+    if not current:
+        cfg["skin"] = str(folder)
+        write_config(cfg)
+    if cfg.get("skin") == str(folder):
+        return f"skin written to {folder} and made the default"
+    return (f"skin written to {folder}; the default stays {cfg.get('skin')} "
+            f"(switch: {command()} config set skin {folder})")
+
+
 def main(argv=None) -> int:
     import argparse
 
-    from .skin import SkinError, load, read_config, write_config
+    from .skin import SkinError, load
     ap = argparse.ArgumentParser(prog="copuppet setup", description="a guided skin for your Copilot")
     ap.add_argument("--url", default="https://copilot.microsoft.com/", help="your Copilot's address")
     ap.add_argument("--name", default="", help="name of the skin folder (default: from the address)")
@@ -367,10 +386,6 @@ def main(argv=None) -> int:
         print('copuppet setup: Playwright is not installed; next: python -m pip install --user "copuppet[edge]"',
               file=sys.stderr)
         return 2
-    cfg = read_config()
-    if not cfg.get("skin"):
-        cfg["skin"] = str(folder)
-        write_config(cfg)
-    print(f"skin written to {folder}" + (" and made the default" if cfg.get("skin") == str(folder) else ""))
+    print(choose_default(folder))
     print(f"next: {command()}   (a chat with your Copilot)")
     return 0

@@ -49,6 +49,16 @@ class BackendError(RuntimeError):
     """The backend could not do its job, with a reason a person can act on."""
 
 
+class NotStarted(BackendError):
+    """No answer started after a submit. `sent` is True when the message reached the chat, False when it stayed
+    in the editor, None when that cannot be seen. Callers decide by this type, never by the message's wording
+    (calibration broke when the wording changed in #129)."""
+
+    def __init__(self, reason: str, sent: bool | None = None):
+        super().__init__(reason)
+        self.sent = sent
+
+
 class Backend(Protocol):
     name: str
 

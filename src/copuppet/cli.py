@@ -424,10 +424,17 @@ def calibrate(a) -> int:
         runner.close()
     n = save(res)
     print(f"max prompt: {res.max_prompt_chars} chars {('(' + res.max_prompt_note + ')') if res.max_prompt_note else ''}")
-    print(f"recall: passed at {res.recall_chars_passed} chars / {res.recall_turns_passed} turns; "
-          f"failed at {res.recall_chars_failed}")
-    print(f"prompts sent: {res.prompts}; stopped: {res.stopped or 'no'}; sample {n} for this key "
-          f"(measured limits apply from 3: {measured(res.key) or 'not yet'})")
+    if res.recall_chars_passed or res.recall_chars_failed:
+        print(f"recall: passed at {res.recall_chars_passed} chars / {res.recall_turns_passed} turns"
+              + (f"; failed at {res.recall_chars_failed}" if res.recall_chars_failed else ""))
+    else:
+        print("recall: not measured" + (f" (stopped: {res.stopped})" if res.stopped else ""))
+    got = measured(res.key)
+    missing = [k for k in ("max_prompt_chars", "recall_chars") if k not in (got or {})]
+    print(f"prompts sent: {res.prompts}; stopped: {res.stopped or 'no'}; sample {n} for skin '{runner.skin.name}'")
+    print("calibrated: serve can start" if not missing else
+          "not calibrated yet: " + ", ".join(k.replace("_chars", "").replace("_", " ") for k in missing) +
+          " needs 3 samples; run calibrate again")
     return 0 if not res.stopped or "budget" in res.stopped else 1
 
 

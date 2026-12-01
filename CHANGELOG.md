@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased (0.1.7.1)
+
+- Calibration finishes again (#157). In 0.1.7 it stopped at the step where Microsoft 365 Copilot does not send a
+  very long prompt, so recall was never measured and `serve` kept asking for calibration. The summary now says
+  what is measured and what is still missing, and `serve` names the skin, the samples it still needs and how to
+  use another skin. `copuppet setup` asks whether a new skin should become the default, and says which skin your
+  commands use.
+
 ## 0.1.7 (2026-12-01)
 
 Upgrading: run the new `install.ps1` (it upgrades in place), or `py -m pip install --user -U "copuppet[edge,mcp]"`.

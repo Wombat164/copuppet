@@ -11,7 +11,7 @@ import sys
 import time
 from pathlib import Path
 
-from ..backend import BackendError, ChatHandle, Probe, Reply
+from ..backend import BackendError, ChatHandle, NotStarted, Probe, Reply
 from .edge_common import (
     BROWSER_ARGS,
     DIALOG_SELECTOR,
@@ -560,7 +560,8 @@ class EdgeBackend:
                 continue
             break
         if started is None:
-            raise BackendError(self._no_start(user_sel))
+            reason, sent = self._no_start(user_sel)
+            raise NotStarted(reason, sent)
         complete, last_text, stable_since = False, None, None
         done_sel = f"{fresh_sel} {self.sel['done']}" if self.sel.get("done") else ""
         while time.time() - t_sent < timeout:
@@ -617,7 +618,7 @@ class EdgeBackend:
                      first_token_s=round(first_token - t_sent, 2), gen_s=round(t_done - first_token, 2),
                      markers=after.markers, model_label=after.model_label, sources=sources)
 
-    def _no_start(self, user_sel: str) -> str:
+    def _no_start(self, user_sel: str) -> tuple[str, bool | None]:
         """#129: what the page shows when no answer started, and the next step that fits."""
         try:
             users_new = self.page.locator(user_sel).count() if user_sel else None
@@ -627,7 +628,7 @@ class EdgeBackend:
             users_new, editor, notices = None, 0, []
         reason = no_start_reason(users_new, editor, notices)
         self.log("no answer started: " + reason)
-        return reason
+        return reason, (None if users_new is None else users_new > 0)
 
     def _hide_citations(self) -> list[str]:
         """#132: the citation chips inside this turn's reply nodes: their labels (or text), and hidden while the

@@ -87,6 +87,7 @@ function submit() {
   sim.submits += 1;
   const f = sim.flags;
   if (f.drop) { f.drop = false; return; }                            // nothing sent (I10 may resubmit)
+  if (f.stuck) return;                                                // never sent: the text stays (M365, 256k)
   editor().innerHTML = "";
   if (f.stray) {                                                      // a node before this turn's message
     chat.appendChild(node("reply", "a stray answer from somewhere else"));

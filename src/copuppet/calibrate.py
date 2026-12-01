@@ -24,7 +24,7 @@ from pathlib import Path
 
 import yaml
 
-from .backend import BackendError
+from .backend import BackendError, NotStarted
 from .backends.edge_common import THROTTLE  # one throttle pattern for calibration and the backend
 
 STORE = Path.home() / ".copuppet" / "limits.yaml"
@@ -111,8 +111,8 @@ class Calibrator:
             m = re.search(r"editor holds (\d+) characters where (\d+)", str(e))
             if m:
                 return "cap", int(m.group(1))
-            if "no answer started" in str(e):
-                return "unanswered", len(prompt)      # live: a 256k prompt was pasted but never submitted
+            if isinstance(e, NotStarted):             # live: a 256k prompt is pasted but never sent (M365)
+                return "unanswered", len(prompt)
             raise
         return ("ok" if tok in r.text and r.complete else "unanswered"), len(prompt)
 
