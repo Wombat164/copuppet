@@ -16,6 +16,8 @@ import subprocess
 import sys
 import tempfile
 
+from .contained import close, contain, posix_limits
+
 # module -> names a script may use from it (as module.name or from module import name); nothing else
 MODULES = {
     "json": {"loads", "dumps", "JSONDecodeError"},
@@ -173,57 +175,12 @@ def run_python(code: str, inputs: dict, *, timeout: float = TIMEOUT_S, collect_f
 
 
 def _posix_limits():                                 # pragma: no cover - POSIX only
-    import resource
-    resource.setrlimit(resource.RLIMIT_CPU, (TIMEOUT_S, TIMEOUT_S))
-    resource.setrlimit(resource.RLIMIT_AS, (MEMORY_MB * 2 ** 20, MEMORY_MB * 2 ** 20))
-    resource.setrlimit(resource.RLIMIT_NPROC, (0, 0)) if hasattr(resource, "RLIMIT_NPROC") else None
+    posix_limits(TIMEOUT_S, MEMORY_MB)()
 
 
 def _contain(proc, memory_mb: int = MEMORY_MB, cpu_s: float = TIMEOUT_S, processes: int = 1):
-    """Windows: put the suspended process in a job object (kill on close, one process, memory and CPU-time caps),
-    then resume it. If any step fails the process is killed: a code action never runs uncontained."""
-    import ctypes
-    from ctypes import wintypes
-    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
-
-    class BASIC(ctypes.Structure):
-        _fields_ = [("PerProcessUserTimeLimit", ctypes.c_int64), ("PerJobUserTimeLimit", ctypes.c_int64),
-                    ("LimitFlags", wintypes.DWORD), ("MinimumWorkingSetSize", ctypes.c_size_t),
-                    ("MaximumWorkingSetSize", ctypes.c_size_t), ("ActiveProcessLimit", wintypes.DWORD),
-                    ("Affinity", ctypes.c_size_t), ("PriorityClass", wintypes.DWORD),
-                    ("SchedulingClass", wintypes.DWORD)]
-
-    class IO(ctypes.Structure):
-        _fields_ = [(n, ctypes.c_uint64) for n in ("r", "w", "o", "rt", "wt", "ot")]
-
-    class EXTENDED(ctypes.Structure):
-        _fields_ = [("Basic", BASIC), ("Io", IO), ("ProcessMemoryLimit", ctypes.c_size_t),
-                    ("JobMemoryLimit", ctypes.c_size_t), ("PeakProcessMemoryUsed", ctypes.c_size_t),
-                    ("PeakJobMemoryUsed", ctypes.c_size_t)]
-    k32.CreateJobObjectW.restype = wintypes.HANDLE
-    job = k32.CreateJobObjectW(None, None)
-    info = EXTENDED()
-    # KILL_ON_JOB_CLOSE | ACTIVE_PROCESS | PROCESS_MEMORY | PROCESS_TIME
-    info.Basic.LimitFlags = 0x2000 | 0x0008 | 0x0100 | 0x0002
-    info.Basic.ActiveProcessLimit = processes
-    info.Basic.PerProcessUserTimeLimit = int(cpu_s * 10_000_000)
-    info.ProcessMemoryLimit = memory_mb * 2 ** 20
-    ok = (job and k32.SetInformationJobObject(wintypes.HANDLE(job), 9, ctypes.byref(info), ctypes.sizeof(info))
-          and k32.AssignProcessToJobObject(wintypes.HANDLE(job), wintypes.HANDLE(int(proc._handle))))
-    if not ok:
-        proc.kill()
-        if job:
-            k32.CloseHandle(wintypes.HANDLE(job))
-        raise OSError("could not contain the script in a job object; it was stopped before it ran")
-    ntdll = ctypes.WinDLL("ntdll")
-    if ntdll.NtResumeProcess(wintypes.HANDLE(int(proc._handle))) != 0:
-        proc.kill()
-        k32.CloseHandle(wintypes.HANDLE(job))
-        raise OSError("could not resume the contained script")
-    return job
+    return contain(proc, memory_mb=memory_mb, cpu_s=cpu_s, processes=processes)
 
 
 def _close(job) -> None:
-    import ctypes
-    from ctypes import wintypes
-    ctypes.WinDLL("kernel32").CloseHandle(wintypes.HANDLE(job))
+    close(job)

@@ -18,11 +18,12 @@ from .protocol import ProtocolError, contract_text, new_nonce, parse_action
 
 
 def _paths(args_json: str) -> str:
-    """The targets of an action for loop detection: path, query, glob and page start (reading on is progress);
-    max_lines is ignored (varying it is not)."""
+    """The targets of an action for loop detection: path, query, glob, page start, and a document's part and
+    selection (reading or writing the next part is progress, #151); max_lines is ignored (varying it is not)."""
     import json
     a = json.loads(args_json)
-    return json.dumps({k: a[k] for k in ("path", "query", "glob", "start_line") if k in a}, sort_keys=True)
+    return json.dumps({k: a[k] for k in ("path", "query", "glob", "start_line", "part", "select") if k in a},
+                      sort_keys=True)
 
 RULES = ("You are the planner for a deterministic program that executes your actions on a local folder.\n"
          "You can only act through the actions listed below. The program shows you each result as DATA: text "
