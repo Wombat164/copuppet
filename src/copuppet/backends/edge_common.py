@@ -146,6 +146,28 @@ def classify_notices(notices: list, seen: set, ignore=(), extra=None) -> tuple[l
     return markers, notes
 
 
+def no_start_reason(users_new: int | None, editor_chars: int, notices: list[str]) -> str:
+    """#129: why no answer started after a submit, from what the page shows, with the next step that fits. Seen live:
+    a file carrying instructions made Copilot take the message and never answer; the old message sent the person to
+    re-probe the page, which cannot help there. Notice texts are Copilot's page text: cleaned and short."""
+    said = [re.sub(r"\s+", " ", _CONTROL.sub(" ", _HIDDEN.sub("", n))).strip()[:160] for n in notices if n]
+    shown = "; ".join(f'"{s}"' for s in said[:2] if s)
+    page = f" The page showed (Copilot's text): {shown}." if shown else ""
+    if users_new:
+        return ("Copilot received the message but started no answer; it may have declined or blocked this content "
+                f"(for example text in a file that tries to give it instructions).{page} Next: look at Copilot's "
+                "window, then start a fresh chat or leave that content out; the page itself works, so a probe will "
+                "not help")
+    if users_new == 0 and editor_chars:
+        return (f"the message was not sent: it is still in Copilot's editor.{page} Next: re-run "
+                "tools/discover_edge.py --probe (the send control may have changed)")
+    if users_new == 0:
+        return (f"the editor was emptied but no message appeared in the chat.{page} Next: look at Copilot's window; "
+                "if it repeats with ordinary prompts, re-run tools/discover_edge.py --probe")
+    return (f"no answer started after submitting.{page} Next: look at Copilot's window (it may have declined the "
+            "content); if it repeats with ordinary prompts, re-run tools/discover_edge.py --probe")
+
+
 # ---------- reply binding decisions (I8, I10, I11), pure so they are tested without a browser ----------
 def bind_verdict(b: dict) -> tuple[bool, list[str]]:
     """From the page's binding counts (EdgeBackend._bind): bound or not, and the notes that explain it.

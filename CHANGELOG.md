@@ -12,6 +12,10 @@
 - Web-backed replies name their sources (#132): Copilot's citation chips are read as names and titles (never links),
   shown as a badge in the app, as a line `[web sources: ...]` in the terminal, `copuppet serve` and MCP, as a
   `copuppet` field on serve's completion, and in the run ledger. The source name no longer leaks into the answer.
+- Findings of the live red team of 2026-12-01 (#129): a client that hangs up while its request waits (opencode's
+  abort) no longer spends a Copilot turn: the request is dropped before anything is paced, charged or sent, and the
+  ledger records it. When Copilot takes a message but starts no answer (seen with instructions hidden in a file), the
+  stop says so, quotes any notice the page showed, and no longer sends you to re-probe the page.
 
 ## 0.1.6 (2026-12-01)
 

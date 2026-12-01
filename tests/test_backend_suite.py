@@ -273,9 +273,10 @@ def test_a_sent_prompt_without_an_answer_is_never_resubmitted(edge_world):
     b = edge_world.backend
     chat = b.new_chat(temporary=True)
     edge_world.flags(userOnly=True)
-    with pytest.raises(BackendError, match="no answer started"):
+    with pytest.raises(BackendError, match="received the message but started no answer") as e:
         b.send(chat, "sent but unanswered")
     assert edge_world.submits() == 1                         # proof of a send: never typed in twice
+    assert "probe will not help" in str(e.value)            # #129: the next step fits what the page showed
 
 
 @pytest.mark.model("CM-59", "I11")

@@ -15,6 +15,7 @@ import hmac
 import json
 import os
 import secrets
+import select
 import socket
 import sys
 import threading
@@ -148,7 +149,7 @@ def make_handler(service: Service, token: str, port: int):
             if body.get("stream"):
                 return self._stream(body)
             try:
-                text, usage = service.complete(body)
+                text, usage = service.complete(body, gone=self._client_gone)
             except ServeError as e:
                 return self._error(e)
             except Exception as e:                                # noqa: BLE001 - SX14-1: an answer, never a drop
@@ -161,7 +162,7 @@ def make_handler(service: Service, token: str, port: int):
 
             def work():
                 try:
-                    result["ok"] = service.complete(body, on_send=sending.set)
+                    result["ok"] = service.complete(body, on_send=sending.set, gone=self._client_gone)
                 except ServeError as e:
                     result["err"] = e
                 except Exception as e:                       # noqa: BLE001 - reported to the client, in-stream
@@ -215,6 +216,14 @@ def make_handler(service: Service, token: str, port: int):
                 self.wfile.flush()
             except OSError:                                   # the client went away: never reuse that chat
                 service.drop()
+
+        def _client_gone(self) -> bool:
+            """#129: True when the client closed its connection (a readable socket with nothing to read)."""
+            try:
+                readable, _, _ = select.select([self.connection], [], [], 0)
+                return bool(readable) and self.connection.recv(1, socket.MSG_PEEK) == b""
+            except OSError:
+                return True
 
         def _event(self, obj):
             self.wfile.write(f"data: {json.dumps(obj)}\n\n".encode())
