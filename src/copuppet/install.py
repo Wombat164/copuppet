@@ -340,7 +340,7 @@ def install(args, *, ask=input, out=print) -> int:
         return default if not a else a in ("y", "yes")
 
     if getattr(args, "uninstall", False):
-        return uninstall(ask=ask, out=out)
+        return uninstall(ask=(lambda q: "y") if getattr(args, "yes", False) else ask, out=out)
     if getattr(args, "revoke", None):
         ok = ClientTokens().revoke(args.revoke)
         out(f"the key for {args.revoke} was {'removed' if ok else 'not found'}")

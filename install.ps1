@@ -55,6 +55,13 @@ function Stop-WithHelp([string]$Why, [string]$Next) {
     exit 2
 }
 
+function Stop-Removal([string]$Why, [string]$Next) {
+    Say ""
+    Say "copuppet could not be removed completely: $Why"
+    Say "Next: $Next"
+    exit 2
+}
+
 # ---------- where we are ----------
 if ($ExecutionContext.SessionState.LanguageMode -ne "FullLanguage") {
     Stop-WithHelp "PowerShell runs in $($ExecutionContext.SessionState.LanguageMode) mode here (an AppLocker or WDAC policy)." `
@@ -84,12 +91,17 @@ if ($SelfTest) {
 if ($Uninstall) {
     if (-not (Test-Path $Root)) { Say "copuppet is not installed in $Root; nothing to remove."; exit 0 }
     Say "This removes copuppet, its Python and uv from $Root, its Start-menu shortcuts and app keys, and the PATH entry."
+    $ErrorActionPreference = "Continue"                         # PowerShell 5.1 turns a tool's stderr into a stop
+    $running = @(Get-Process | Where-Object { $_.Path -and $_.Path.StartsWith($Root, [StringComparison]::OrdinalIgnoreCase) })
+    if ($running) {
+        Stop-Removal "copuppet is still running ($(($running | ForEach-Object { $_.Name }) -join ', '))." `
+                      "close the copuppet app, serve or chat windows, then run this again."
+    }
     if (-not (Ask "Remove them?")) { Say "Nothing was removed."; exit 1 }
     $env:COPUPPET_INSTALL_PS1 = "uninstall"                      # the wizard then does not point back to this script
     if (Test-Path $exe) {
-        if ($Yes) { "y" | & $exe install --uninstall } else { & $exe install --uninstall }
+        if ($Yes) { & $exe install --uninstall --yes } else { & $exe install --uninstall }
     }
-    if (Test-Path $Uv) { & $Uv tool uninstall copuppet 2>&1 | Out-Null }
     $userPath = [Environment]::GetEnvironmentVariable("Path", "User")
     if ($userPath -and (($userPath -split ";") -contains $Bin)) {      # touched only when our entry is there
         $kept = ($userPath -split ";" | Where-Object { $_ -ne $Bin }) -join ";"
@@ -100,6 +112,11 @@ if ($Uninstall) {
         if (Test-Path -LiteralPath $p) { cmd /c "rmdir /s /q `"$p`"" }
     }
     foreach ($f in "install.log", "install-state.json") { Remove-Item -LiteralPath (Join-Path $Root $f) -Force -ErrorAction SilentlyContinue }
+    $left = @("bin", "tools", "python", "cache", "uv" | Where-Object { Test-Path -LiteralPath (Join-Path $Root $_) })
+    if ($left) {
+        Stop-Removal "some files in $Root could not be removed ($($left -join ', ')); a program may still use them." `
+                      "close copuppet's windows (or sign out and in again), then run this again."
+    }
     if (-not (Get-ChildItem -LiteralPath $Root -Force)) { Remove-Item -LiteralPath $Root -Force }
     if (Test-Path $Root) { Say "Left in place (not created by this script): $Root" }
     Say "copuppet is removed. Your settings, skins, run ledgers and Copilot's Edge profile (with your sign-in) stay in"

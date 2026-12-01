@@ -264,3 +264,17 @@ def test_install_ps1_uninstall_removes_its_folders_and_never_follows_a_link(tmp_
     assert out.returncode == 0, out.stdout + out.stderr
     assert not root.exists() and (outside / "keep.txt").read_text(encoding="utf-8") == "keep"
     assert "copuppet is removed" in out.stdout
+
+
+@pytest.mark.model("CM-71")
+def test_install_ps1_uninstall_needs_no_stdin_and_no_uv(isolated):
+    s = (ROOT / "install.ps1").read_text(encoding="ascii")
+    block = s[s.index("if ($Uninstall) {"):s.index("New-Item -ItemType Directory -Force $Root")]
+    assert "install --uninstall --yes" in block and '"y" |' not in block      # the sandbox run lost a piped answer
+    assert "tool uninstall" not in block and "Get-Process" in block and 'ErrorActionPreference = "Continue"' in block
+    I.START_MENU.mkdir(parents=True)
+    (I.START_MENU / I.MARKER).write_text("x", encoding="utf-8")
+    (I.START_MENU / "copuppet.lnk").write_text("lnk", encoding="utf-8")
+    I._remember("shortcut", str(I.START_MENU / "copuppet.lnk"))
+    args = type("A", (), {"uninstall": True, "yes": True, "revoke": None, "dry_run": False, "change": False})()
+    assert I.install(args, ask=lambda q: pytest.fail("asked"), out=lambda s: None) == 0 and not I.START_MENU.exists()
