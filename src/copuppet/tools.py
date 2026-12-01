@@ -12,6 +12,8 @@ import json
 import re
 import secrets
 
+from .shapes import Calls, as_openai  # noqa: F401 - the wire shapes live in shapes.py
+
 READ_ONLY = ("read", "glob", "grep", "list")       # opencode's read-only tools: `--allow-tool read-only`
 MAX_DESCRIPTION = 600                               # characters of a tool description put in the contract
 MAX_CALLS = 8                                       # tool calls in one reply
@@ -21,10 +23,6 @@ _TYPES = {"string": str, "integer": int, "number": (int, float), "boolean": bool
 
 class ToolFormat(ValueError):
     """Copilot's reply is not a valid tool call; the message says what is wrong (quoted back in one repair)."""
-
-
-class Calls(list):
-    """Tool calls returned instead of text: [{"id", "name", "arguments" (dict)}]."""
 
 
 def expand(names) -> frozenset:
@@ -62,12 +60,6 @@ def calls_text(tool_calls) -> str:
         f = c.get("function") or {}
         lines.append(f"[tool call {c.get('id', '')}: {f.get('name', '')}({canonical_args(f.get('arguments', '{}'))})]")
     return "\n".join(lines)
-
-
-def as_openai(calls: Calls) -> list[dict]:
-    return [{"id": c["id"], "type": "function",
-             "function": {"name": c["name"], "arguments": json.dumps(c["arguments"], ensure_ascii=False)}}
-            for c in calls]
 
 
 def contract(specs: list[dict], nonce: str, *, full: bool) -> str:
@@ -121,6 +113,8 @@ def parse(text: str, code_blocks, nonce: str, specs: list[dict]):
         obj = json.loads(blocks[0])
     except ValueError as e:
         raise ToolFormat(f"the JSON block does not parse ({e.msg} at character {e.pos})") from None
+    except RecursionError:
+        raise ToolFormat("the JSON block is nested too deeply") from None
     if not isinstance(obj, dict) or obj.get("nonce") != nonce:
         raise ToolFormat("the nonce is missing or not this turn's; copy it exactly")
     raw = obj.get("tool_calls")
@@ -132,7 +126,7 @@ def parse(text: str, code_blocks, nonce: str, specs: list[dict]):
     calls = Calls()
     for i, c in enumerate(raw, 1):
         where = f"call {i}"
-        if not isinstance(c, dict) or c.get("name") not in by_name:
+        if not isinstance(c, dict) or not isinstance(c.get("name"), str) or c["name"] not in by_name:
             raise ToolFormat(f"{where}: unknown tool; use one of {', '.join(by_name)}")
         args = c.get("arguments")
         if isinstance(args, str):

@@ -100,6 +100,9 @@ def lint_proposal(text: str) -> str:
         return "empty"
     if len(text) > MAX_PROPOSAL_CHARS:
         return f"longer than {MAX_PROPOSAL_CHARS} characters"
+    from .policy import hidden_char
+    if any(hidden_char(c) for c in text):
+        return "it contains characters a person cannot see"
     if _URL.search(text):
         return "it contains a link or a domain name"
     if _IMPERATIVE.search(text):

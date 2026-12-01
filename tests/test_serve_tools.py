@@ -128,6 +128,7 @@ def test_the_printed_config_enables_exactly_the_named_tools():
     assert tools == {"*": False, "edit": True, "glob": True, "grep": True, "list": True, "read": True}
 
 
+@pytest.mark.model("CM-42")
 def test_streaming_emits_a_complete_tool_call_and_finish_reason(tmp_path):
     import http.client
     import threading

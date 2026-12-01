@@ -77,6 +77,8 @@ def parse_action(reply, nonce: str, catalog: dict, *, step_id: str | None = None
         obj = json.loads(reply.code_blocks[0], object_pairs_hook=_no_duplicates, parse_constant=_no_constants)
     except ValueError as e:
         raise ProtocolError("strict-json", str(e)) from None
+    except RecursionError:
+        raise ProtocolError("strict-json", "the JSON is nested too deeply") from None
     if not isinstance(obj, dict):
         raise ProtocolError("json-object", "the code block must hold one JSON object")
     if obj.get("nonce") != nonce:

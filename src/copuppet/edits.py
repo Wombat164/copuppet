@@ -38,9 +38,17 @@ def sha(text: str) -> str:
 def render_diff(rel: str, before: str, after: str) -> str:
     """The whole diff (AP-7: a person never approves lines they were not shown); edits are bounded by
     MAX_EDIT_CHARS, so the diff is too."""
-    lines = difflib.unified_diff(before.splitlines(), after.splitlines(), f"a/{visible(rel)}", f"b/{visible(rel)}",
+    from .policy import marked
+
+    def split(text):
+        # SX14-5: splitlines() also breaks on \r, \x0b, \x0c, \x1c-\x1e, \x85, U+2028 and U+2029 and so hid them;
+        # split on newlines only; a file that consistently uses CRLF is shown without marking every line end
+        if text.count("\r\n") == text.count("\n") == text.count("\r"):
+            return text.split("\r\n") if text else []
+        return text.split("\n") if text else []
+    lines = difflib.unified_diff(split(before), split(after), f"a/{visible(rel)}", f"b/{visible(rel)}",
                                  lineterm="", n=2)
-    return "\n".join(visible(x) for x in lines)
+    return "\n".join(marked(x) for x in lines)
 
 
 def _why(outcome) -> str:

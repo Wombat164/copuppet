@@ -177,22 +177,45 @@ def test_a_refusal_that_is_not_a_decline_says_why(tmp_path):
 # ---------- CM-60: wire adapters hold no policy ----------
 SRC = Path(__file__).resolve().parents[1] / "src" / "copuppet"
 WIRE = ("cli.py", "mcp_server.py", "api.py", "serve.py")
-POLICY_MODULES = {"policy", "codegate", "psgate", "edits", "actions", "rules", "driver", "session", "ledger"}
+POLICY_MODULES = {"policy", "codegate", "psgate", "edits", "actions", "rules", "driver", "session", "ledger",
+                  "tools", "protocol", "provider"}
+ALLOWED_INTO = {"serve.py": {"provider"}}     # the /v1 adapter talks to the provider service, its ModelService
+
+
+def _imported(tree):
+    """Every copuppet module a file imports, relative or absolute, at any depth in the file (SX14-6)."""
+    out = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            mod = node.module or ""
+            if node.level == 1:
+                out += [mod.split(".")[0]] if mod else [a.name for a in node.names]
+            elif mod == "copuppet":
+                out += [a.name for a in node.names]
+            elif mod.startswith("copuppet."):
+                out.append(mod.split(".")[1])
+        elif isinstance(node, ast.Import):
+            out += [a.name.split(".")[1] for a in node.names if a.name.startswith("copuppet.")]
+        elif isinstance(node, ast.Call) and getattr(node.func, "attr", getattr(node.func, "id", "")) in (
+                "import_module", "__import__"):
+            out.append("<dynamic import>")
+    return out
 
 
 @pytest.mark.model("CM-60")
 def test_wire_adapters_import_no_module_that_holds_policy():
     for name in WIRE:
-        tree = ast.parse((SRC / name).read_text(encoding="utf-8"))
-        bad = []
-        for node in ast.walk(tree):
-            if isinstance(node, ast.ImportFrom) and node.level == 1:
-                mod = (node.module or "").split(".")[0]
-                if mod in POLICY_MODULES:
-                    bad.append(mod)
-                if not node.module:
-                    bad += [a.name for a in node.names if a.name in POLICY_MODULES]
-        assert not bad, f"{name} imports {sorted(set(bad))}; go through ports.py or runner.py"
+        mods = _imported(ast.parse((SRC / name).read_text(encoding="utf-8")))
+        bad = sorted({m for m in mods if m in POLICY_MODULES or m == "<dynamic import>"} - ALLOWED_INTO.get(name, set()))
+        assert not bad, f"{name} imports {bad}; go through ports.py or runner.py"
+
+
+def test_the_import_check_sees_absolute_and_dynamic_imports():
+    src = ("import copuppet.edits\n"
+           "from copuppet.policy import x\n"
+           "from copuppet import rules\n"
+           "importlib.import_module('a')\n")
+    assert _imported(ast.parse(src)) == ["edits", "policy", "rules", "<dynamic import>"]
 
 
 @pytest.mark.model("CM-60")

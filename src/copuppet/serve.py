@@ -148,6 +148,8 @@ def make_handler(service: Service, token: str, port: int):
                 text, usage = service.complete(body)
             except ServeError as e:
                 return self._error(e)
+            except Exception as e:                                # noqa: BLE001 - SX14-1: an answer, never a drop
+                return self._error(ServeError(403, "copuppet_error", f"copuppet failed ({type(e).__name__})"))
             self._send_json(200, completion(text, usage, body))
 
         def _stream(self, body):
@@ -190,7 +192,7 @@ def make_handler(service: Service, token: str, port: int):
                     self._event(result["err"].body())
                 else:
                     text, usage = result["ok"]
-                    from .tools import Calls, as_openai
+                    from .shapes import Calls, as_openai
                     if isinstance(text, Calls):              # #66: a call is emitted only when complete (CM-42)
                         deltas = [{**c, "index": i} for i, c in enumerate(as_openai(text))]
                         self._event({**base, "choices": [{"index": 0, "delta": {"tool_calls": deltas}}]})
@@ -223,7 +225,7 @@ def model_object(name: str) -> dict:
 
 
 def completion(text, usage: dict, body: dict) -> dict:
-    from .tools import Calls, as_openai
+    from .shapes import Calls, as_openai
     if isinstance(text, Calls):                          # #66: OpenAI tool calls
         message, finish = {"role": "assistant", "content": None, "tool_calls": as_openai(text)}, "tool_calls"
     else:
@@ -301,6 +303,8 @@ def main(args) -> int:
     out(f"copuppet serve (experimental): Copilot as a local model for opencode, "
         f"{'with tools' if tools else 'text only'}.\n"
         f"  listening on http://127.0.0.1:{args.port}/v1 (this computer only); token rotated in {TOKEN_FILE}\n"
+        "  one request at a time, two may wait (about 10 s per Copilot turn, more on the first start); more get\n"
+        "  429 with Retry-After\n"
         f"  pacing {args.per_minute} turns a minute, {args.per_day} a day; Copilot chats are "
         f"{'temporary' if temporary else 'KEPT in your history'}\n"
         "  What leaves this PC: everything opencode sends in a conversation goes to Copilot (redacted for secrets);\n"
