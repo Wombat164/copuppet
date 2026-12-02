@@ -168,6 +168,10 @@ def main() -> int:
     lib_dirs = [d for d in h.get("lib_dirs") or [] if isinstance(d, str)]
     sys.path[:0] = lib_dirs                               # -I -S: no site-packages unless the parent names them
     sys.meta_path.insert(0, OnlyThese(h.get("modules") or ["copuppet"]))
+    import mimetypes                                       # openpyxl asks it; never read /etc/mime.types or the
+    mimetypes.knownfiles = []                              # registry: the built-in table only, the same on every PC
+    mimetypes.MimeTypes.read_windows_registry = lambda self, strict=True: None
+    mimetypes.init()
     install_guards([*lib_dirs, sys.base_prefix, sys.base_exec_prefix, sys.prefix], os.getcwd())
     try:
         fmt, op = h["fmt"], h["op"]

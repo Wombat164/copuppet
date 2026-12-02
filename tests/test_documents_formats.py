@@ -175,3 +175,12 @@ def test_the_worker_can_import_only_the_standard_library_and_the_formats_own_lib
         with pytest.raises(ModuleNotFoundError):
             finder.find_spec(name)
     assert docgate.MODULES["xlsx"] == ["openpyxl", "et_xmlfile", "defusedxml"]       # numpy is not on the list
+
+
+@pytest.mark.model("CM-79")
+def test_pypdf_limits_are_set_explicitly():
+    from copuppet.skills.pdf import read as pdf_read
+    got = pdf_read.configure()
+    assert got.get("zlib_maximum_output_length") == pdf_read.STREAM_MAX
+    if "maximum_declared_stream_length" in got:                        # pypdf 7: the Configuration API
+        assert got["maximum_declared_stream_length"] == pdf_read.STREAM_MAX and got["jbig2dec_binary"] is None

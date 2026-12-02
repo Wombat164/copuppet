@@ -12,15 +12,36 @@ MAX_TEXT = 400_000
 STREAM_MAX = 50 * 2 ** 20
 
 
+LIMITS = {"maximum_declared_stream_length": STREAM_MAX, "array_based_stream_maximum_output_length": STREAM_MAX,
+          "zlib_maximum_output_length": STREAM_MAX, "lzw_maximum_output_length": STREAM_MAX,
+          "run_length_maximum_output_length": STREAM_MAX, "jbig2_maximum_output_length": STREAM_MAX,
+          "brotli_maximum_output_length": STREAM_MAX, "image_maximum_buffer_size": STREAM_MAX,
+          "embedded_files_maximum_count": 0, "jbig2dec_binary": None, "disable_legacy_handling": True}
+
+
+def configure() -> dict:
+    """pypdf's own resource limits, set explicitly (pypdf 7 Configuration; module constants on older versions).
+    Returns the values in force, for the tests."""
+    import pypdf
+    if hasattr(pypdf, "overwrite_configuration"):
+        from pypdf._configuration import Configuration
+        known = {f.name for f in __import__("dataclasses").fields(Configuration)}
+        pypdf.overwrite_configuration(**{k: v for k, v in LIMITS.items() if k in known})
+        cfg = pypdf.get_configuration() if hasattr(pypdf, "get_configuration") else None
+        return {k: getattr(cfg, k) for k in LIMITS if cfg is not None and hasattr(cfg, k)}
+    import pypdf.filters as filters                     # pypdf 6
+    for name in ("ZLIB_MAX_OUTPUT_LENGTH", "LZW_MAX_OUTPUT_LENGTH", "RUN_LENGTH_MAX_OUTPUT_LENGTH",
+                 "MAX_DECLARED_STREAM_LENGTH", "MAX_ARRAY_BASED_STREAM_OUTPUT_LENGTH"):
+        if name in vars(filters):
+            setattr(filters, name, min(vars(filters)[name], STREAM_MAX))
+    return {"zlib_maximum_output_length": vars(filters).get("ZLIB_MAX_OUTPUT_LENGTH")}
+
+
 def run(data: bytes, options: dict) -> dict:
-    import pypdf.filters as filters
     from pypdf import PdfReader
     from pypdf.errors import PdfReadError
 
-    for name in ("ZLIB_MAX_OUTPUT_LENGTH", "LZW_MAX_OUTPUT_LENGTH", "RUN_LENGTH_MAX_OUTPUT_LENGTH",
-                 "MAX_DECLARED_STREAM_LENGTH", "MAX_ARRAY_BASED_STREAM_OUTPUT_LENGTH", "FLATE_MAX_BUFFER_SIZE"):
-        if hasattr(filters, name):                      # pypdf's own decompression limits, set explicitly
-            setattr(filters, name, min(getattr(filters, name), STREAM_MAX))
+    configure()
     try:
         reader = PdfReader(io.BytesIO(data), strict=False)
         if reader.is_encrypted and not reader.decrypt(""):
