@@ -512,7 +512,29 @@ class EdgeBackend:
                         anchored: !!anchor || !userSel, users_new: usersNew};
             }""", [self.sel["reply"], self.sel.get("user_message", ""), kept])
 
+    def _newest_text(self, fresh) -> str:
+        """The newest reply's text while it streams, or "" when it is not readable right now. M365 renders one
+        answer as two nodes and then merges them: nth(count - 1) could name a node that is gone a moment later,
+        and Playwright waited 30 s for it and raised (live, a managed PC). `.last` is resolved at read time, the
+        read waits 2 s at most, and a poll that misses simply reads again 0.3 s later."""
+        from playwright.sync_api import Error as PlaywrightError
+        try:
+            return normalise(fresh.last.inner_text(timeout=2000)) if fresh.count() else ""
+        except PlaywrightError:
+            return ""
+
     def send(self, chat: ChatHandle, prompt: str, *, timeout: float | None = None) -> Reply:
+        """One turn. A browser-level failure (a node gone, a page that stopped answering) becomes a BackendError
+        that says what happened and what to do, never a Playwright traceback."""
+        from playwright.sync_api import Error as PlaywrightError
+        try:
+            return self._turn(chat, prompt, timeout=timeout)
+        except PlaywrightError as e:
+            what = str(e).splitlines()[0][:160] if str(e) else type(e).__name__
+            raise BackendError(f"the Copilot page did not respond as expected ({what}); next: run the command "
+                               "again; if it repeats, report it with this line") from None
+
+    def _turn(self, chat: ChatHandle, prompt: str, *, timeout: float | None = None) -> Reply:
         timeout = timeout or self.reply_timeout
         self.notes = list(self.chat_notes)
         self.chat_notes = []
@@ -569,18 +591,18 @@ class EdgeBackend:
             busy = self._visible("busy")
             busy_seen = busy_seen or busy
             fresh = self.page.locator(fresh_sel)
-            if first_token is None and fresh.count() > 0 and normalise(fresh.nth(fresh.count() - 1).inner_text()):
+            if first_token is None and self._newest_text(fresh):
                 first_token = time.time()
             if not busy and fresh.count() > 0:
                 if done_sel and first_visible(self.page.locator(done_sel)) is not None:
                     complete = True                                  # done marker scoped to the new reply
                     break
-                current = normalise(fresh.nth(fresh.count() - 1).inner_text())
+                current = self._newest_text(fresh)
                 if current and current == last_text and busy_seen:
                     if time.time() - stable_since >= self.settle:
                         complete = True
                         break
-                elif current != last_text:
+                elif current and current != last_text:   # an unreadable poll keeps the settle clock
                     last_text, stable_since = current, time.time()
             else:
                 last_text, stable_since = None, None
@@ -601,7 +623,7 @@ class EdgeBackend:
         parts, code = [], []
         for i in range(new_nodes.count()):                # every block of this turn's answer, in page order
             node = new_nodes.nth(i)
-            part = ZERO_WIDTH.sub("", node.inner_text()).strip()
+            part = ZERO_WIDTH.sub("", node.inner_text(timeout=5000)).strip()
             if part and part not in parts:                # code of an exact duplicate block is read once
                 code += self._stable_code_blocks(node, part)
             parts.append(part)

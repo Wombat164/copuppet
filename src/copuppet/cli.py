@@ -145,6 +145,8 @@ def main(argv=None) -> int:
     k.add_argument("--budget", type=int, default=30, help="hard cap on prompts sent per run")
     k.add_argument("--once", action="store_true", help="one run only (default: repeat until the limits are adopted, "
                                                        "at most 3 runs)")
+    k.add_argument("--full", action="store_true", help="measure the longest prompt again even when it already has "
+                                                       "its 3 samples")
     k.add_argument("--skin")
     k.add_argument("--backend", default="edge", choices=("edge",))
     k.add_argument("--display", choices=("auto", "headless", "offscreen", "visible"))
@@ -425,7 +427,7 @@ def calibrate(a) -> int:
     try:
         results = until_calibrated(runner.backend, done=lambda: known_limits(name) is not None, skin_name=name,
                                    account=(runner.skin.backends.get("edge") or {}).get("account_kind", ""),
-                                   budget=a.budget, runs=1 if a.once else RUNS,
+                                   budget=a.budget, runs=1 if a.once else RUNS, full=a.full,
                                    log=lambda m: print(m, file=sys.stderr))
     finally:
         runner.close()

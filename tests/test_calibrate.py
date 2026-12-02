@@ -210,3 +210,28 @@ def test_an_unacknowledged_brief_is_retried_once_and_the_stop_names_the_reply():
     res = cal(second_time, budget=60, filler_chars=6000, max_probe=64000)
     assert not res.stopped or "budget" in res.stopped
     assert res.recall_chars_passed and res.checks[0]["event"] == "brief not acknowledged"
+
+
+def test_a_measure_with_its_three_samples_is_not_measured_again(tmp_path, monkeypatch):
+    from copuppet.calibrate import adopted, until_calibrated
+    from copuppet.provider import known_limits
+    _store(tmp_path, monkeypatch)
+    sent = []
+    prose = copilot()
+
+    def watch(prompt, turn):
+        sent.append(len(prompt))
+        return prose(prompt, turn)
+    lines = []
+    until_calibrated(FakeBackend([watch] * 400), done=lambda: known_limits("t") is not None, skin_name="t",
+                     log=lines.append, pace=(0, 0), filler_chars=6000, max_probe=64000, runs=3)
+    assert adopted("t")["max_prompt_chars"]
+    sent.clear()
+    lines.clear()
+    until_calibrated(FakeBackend([watch] * 200), done=lambda: True, skin_name="t", log=lines.append, pace=(0, 0),
+                     filler_chars=6000, runs=1)
+    assert max(sent) < 32000 and any("not measured again" in m for m in lines)
+    sent.clear()
+    until_calibrated(FakeBackend([watch] * 200), done=lambda: True, skin_name="t", log=lines.append, pace=(0, 0),
+                     filler_chars=6000, max_probe=64000, runs=1, full=True)
+    assert max(sent) >= 32000                                  # --full measures it again

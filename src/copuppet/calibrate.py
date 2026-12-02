@@ -76,8 +76,10 @@ def filler(n: int, chars: int, rng: random.Random) -> str:
 class Calibrator:
     def __init__(self, backend, *, budget: int = 30, pace=(1.0, 3.0), filler_chars: int | None = None,
                  codes: int = 8, check_every: int = 3, max_turns: int = 60, log=print, skin_name: str = "", account: str = "",
-                 start_chars: int = 32000, max_probe: int = 256000, precision: float = 0.1):
+                 start_chars: int = 32000, max_probe: int = 256000, precision: float = 0.1,
+                 known_cap: int | None = None):
         self.b = backend
+        self.known_cap = known_cap                # an adopted prompt cap: skip that measure, size the filler by it
         self.budget = budget
         self.pace = pace
         self.filler_chars = filler_chars          # None: 80% of the measured prompt cap, at most 25,000
@@ -159,7 +161,7 @@ class Calibrator:
         self.res.max_prompt_chars = lo
 
     def recall(self) -> None:
-        size = self.filler_chars or min(25000, int(0.8 * (self.res.max_prompt_chars or 8000)))
+        size = self.filler_chars or min(25000, int(0.8 * (self.res.max_prompt_chars or self.known_cap or 8000)))
         self.log(f"  filler turns of {size} characters")
         planted = [(f"C{i + 1}", f"CANARY-{secrets.token_hex(3).upper()}") for i in range(self.codes)]
         codes = "; ".join(f"reference code {lab} is {tok}" for lab, tok in planted)
@@ -211,8 +213,11 @@ class Calibrator:
                "account": self.account, "locale": getattr(self.b, "locale", "") or ""}
         self.res = Result(key=key)
         try:
-            self.log("measuring the longest accepted prompt")
-            self.max_prompt()
+            if self.known_cap:
+                self.log(f"longest prompt: already measured ({self.known_cap} chars, 3 samples); not measured again")
+            else:
+                self.log("measuring the longest accepted prompt")
+                self.max_prompt()
             self.log("measuring recall depth")
             self.recall()
         except CalibrationStop as e:
@@ -269,15 +274,18 @@ def measured(key: dict, store: Path = STORE, need: int = 3) -> dict:
 
 
 def until_calibrated(backend, *, done, skin_name: str = "", account: str = "", runs: int = RUNS, log=print,
-                     store: Path | None = None, **kw) -> list:
+                     store: Path | None = None, full: bool = False, **kw) -> list:
     """Run the calibrator until `done()` says the limits are adopted, at most `runs` times; each result is saved
     as one sample. Always at least one run (an explicit calibrate adds a fresh sample). Stops early when a run
-    stopped for anything but its prompt budget: a challenge, a throttle or a sign-out is not retried."""
+    stopped for anything but its prompt budget: a challenge, a throttle or a sign-out is not retried. A measure
+    that already has its 3 samples is not measured again unless `full`: the prompt-cap probe sends prompts of up
+    to 256,000 characters, which is what a tenant slows down for first."""
     results = []
     for i in range(max(1, runs)):
         if runs > 1:
             log(f"calibration run {i + 1} of up to {runs}")
-        res = Calibrator(backend, skin_name=skin_name, account=account, log=log, **kw).run()
+        cap = None if full else adopted(skin_name).get("max_prompt_chars")
+        res = Calibrator(backend, skin_name=skin_name, account=account, log=log, known_cap=cap, **kw).run()
         save(res, store or STORE)
         results.append(res)
         if (res.stopped and "budget" not in res.stopped) or done():
@@ -287,8 +295,6 @@ def until_calibrated(backend, *, done, skin_name: str = "", account: str = "", r
 
 def calibration_gap(skin_name: str) -> str:
     """What calibration still lacks for this skin, in words (#157)."""
-    import yaml
-
     try:
         data = yaml.safe_load(STORE.read_text(encoding="utf-8")) or {}
     except OSError:
@@ -306,13 +312,21 @@ def known_limits(skin_name: str):
     """The calibrated Limits for this skin (the minimum over its calibrated models and displays), or None."""
     import dataclasses
 
-    import yaml
-
     from .session import Limits
+    best = adopted(skin_name)
+    if "max_prompt_chars" not in best or "recall_chars" not in best:
+        return None
+    return dataclasses.replace(Limits(), max_prompt_chars=int(best["max_prompt_chars"] * 0.9),
+                               recall_chars=best["recall_chars"], check_every=10 ** 6, calibrated=True)
+
+
+def adopted(skin_name: str) -> dict:
+    """The measures with at least 3 samples of the current method for this skin: the minimum over its models
+    and displays."""
     try:
         data = yaml.safe_load(STORE.read_text(encoding="utf-8")) or {}
     except OSError:
-        return None
+        return {}
     best: dict = {}
     for key, samples in data.items():
         if key.split("|")[0] != skin_name:
@@ -321,7 +335,4 @@ def known_limits(skin_name: str):
             vals = [s[name] for s in samples or [] if s.get("method") == METHOD and s.get(name)]
             if len(vals) >= 3:
                 best[name] = min(best.get(name, min(vals)), min(vals))
-    if "max_prompt_chars" not in best or "recall_chars" not in best:
-        return None
-    return dataclasses.replace(Limits(), max_prompt_chars=int(best["max_prompt_chars"] * 0.9),
-                               recall_chars=best["recall_chars"], check_every=10 ** 6, calibrated=True)
+    return best
