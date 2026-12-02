@@ -57,13 +57,16 @@ def rezip(data: bytes, add=None, drop=()) -> bytes:
 @pytest.mark.model("CM-73", "CM-76")
 def test_shipped_skills_parse_and_only_narrow_a_run():
     found = skills.discover()
-    assert found.manifest_ok and not found.notices and [s.name for s in found.skills] == ["docx"]
+    names = [s.name for s in found.skills]
+    assert found.manifest_ok and not found.notices and names == ["docx", "pdf", "pptx", "xlsx"]
     s = found.skills[0]
     assert set(s.parts) == {"read"} and s.index_line().startswith("- docx: ")
     assert skills.offered(found.skills, catalog={"read_file": {}}) == []              # requires read_document
-    assert skills.offered(found.skills, catalog={"read_document": {}}) == [s]
-    for key in ("triggers", "requires"):                                                # nothing that could widen
-        assert not set(getattr(s, key)) & {"effects", "paths", "hosts", "grant", "allow"}
+    assert skills.offered(found.skills, catalog={"read_document": {}}) == found.skills
+    for sk in found.skills:                                                            # nothing that could widen
+        assert sk.triggers["extensions"] == [f".{sk.name}"]
+        for key in ("triggers", "requires"):
+            assert not set(getattr(sk, key)) & {"effects", "paths", "hosts", "grant", "allow"}
 
 
 @pytest.mark.model("CM-73")

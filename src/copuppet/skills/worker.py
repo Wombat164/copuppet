@@ -32,10 +32,25 @@ ZIP_TOTAL = 250 * 2 ** 20
 ZIP_ENTRY = 60 * 2 ** 20
 ZIP_RATIO = 100
 ZIP_ENTRY_RATIO = 300
+SHARED_STRINGS = 30 * 2 ** 20
 MAIN_PART = {"docx": "word/document.xml", "xlsx": "xl/workbook.xml", "pptx": "ppt/presentation.xml"}
 MACRO = re.compile(rb"macroEnabled|vbaProject|ms-office\.vbaProject", re.I)
 EXTERNAL = re.compile(rb'<Relationship\b[^>]*\bTargetMode="External"[^>]*>', re.I)
 REL_TYPE = re.compile(rb'Type="[^"]*/([A-Za-z]+)"')
+
+
+class OnlyThese:
+    """A meta-path finder that makes every third-party module outside the format's list unimportable, so a library's
+    optional extras (openpyxl tries numpy, which loads native code) never load in the worker."""
+
+    def __init__(self, allowed):
+        self.allowed = set(allowed)
+
+    def find_spec(self, name, path=None, target=None):
+        top = name.partition(".")[0]
+        if top in self.allowed or top in sys.stdlib_module_names:
+            return None
+        raise ModuleNotFoundError(f"No module named {name!r} (not allowed in copuppet's document reader)", name=name)
 
 
 class Refused(Exception):
@@ -111,6 +126,13 @@ def precheck_zip(data: bytes, fmt: str) -> dict:
             raise Refused("the file contains macros; copuppet does not open macro files (save a copy without macros)")
         if n.startswith("embeddings/") or "/embeddings/" in n:
             counts["nested"] += 1
+        if fmt == "xlsx" and n == "xl/sharedStrings.xml" and i.file_size > SHARED_STRINGS:
+            raise Refused(f"the workbook's text table unpacks to {i.file_size // 2 ** 20} MB (more than "
+                          f"{SHARED_STRINGS // 2 ** 20} MB); it was not opened")
+        if "/media/" in n:
+            counts["media"] = counts.get("media", 0) + 1
+        if "/charts/chart" in n and n.endswith(".xml"):
+            counts["charts"] = counts.get("charts", 0) + 1
     if "[Content_Types].xml" not in names:
         raise Refused(f"the file is not a {fmt} file ([Content_Types].xml is missing)")
     ct = z.read("[Content_Types].xml")
@@ -145,6 +167,11 @@ def main() -> int:
         return 2
     lib_dirs = [d for d in h.get("lib_dirs") or [] if isinstance(d, str)]
     sys.path[:0] = lib_dirs                               # -I -S: no site-packages unless the parent names them
+    sys.meta_path.insert(0, OnlyThese(h.get("modules") or ["copuppet"]))
+    import mimetypes                                       # openpyxl asks it; never read /etc/mime.types or the
+    mimetypes.knownfiles = []                              # registry: the built-in table only, the same on every PC
+    mimetypes.MimeTypes.read_windows_registry = lambda self, strict=True: None
+    mimetypes.init()
     install_guards([*lib_dirs, sys.base_prefix, sys.base_exec_prefix, sys.prefix], os.getcwd())
     try:
         fmt, op = h["fmt"], h["op"]
@@ -159,7 +186,11 @@ def main() -> int:
         mod = __import__(f"copuppet.skills.{fmt}.{op}", fromlist=[op])
         _state["after_import"] = True
         result = mod.run(data, h.get("options") or {})
-        result.setdefault("counts", {}).update(pre)
+        if result.get("refused"):                       # a reader's own refusal (password, damaged file)
+            raise Refused(str(result["refused"]))
+        counts = result.setdefault("counts", {})
+        for k, v in pre.items():                        # the reader's own counts win (docx counts its images)
+            counts.setdefault(k, v)
         sys.stdout.write(json.dumps(result))
         return 0
     except Guard as e:
