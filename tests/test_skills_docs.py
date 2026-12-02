@@ -162,7 +162,8 @@ def test_the_guards_refuse_network_processes_and_writes_outside(tmp_path, attemp
 
 
 # ---------- reading in a drive ----------
-def drive(tmp_path, steps, *, answer=True, docs=("read",), data=None, guarantees=ALL, name="report.docx", zone=None):
+def drive(tmp_path, steps, *, answer=True, docs=("read",), data=None, guarantees=ALL, name="report.docx", zone=None,
+          hook=None, policy=None):
     work = tmp_path / "work"
     work.mkdir(exist_ok=True)
     (work / name).write_bytes(data or make_docx(
@@ -172,11 +173,14 @@ def drive(tmp_path, steps, *, answer=True, docs=("read",), data=None, guarantees
         with open(str(work / name) + ":Zone.Identifier", "w") as f:
             f.write(f"[ZoneTransfer]\nZoneId={zone}\n")
     seen = []
-    fb = FakeBackend([planner(steps)] * 40)
+    fb = FakeBackend([])
+    plan = planner(steps)
+    fb.script = [(lambda p, t: (hook(fb, p) if hook else None) or plan(p, t))] * 40
     led = Ledger(tmp_path / "l.jsonl")
     s = Session(fb, led, limits=Limits(check_every=99))
-    broker = Broker([Question(lambda t: seen.append(t) or answer, guarantees, "terminal")], ledger=led, run="r")
-    d = Driver(s, Policy(work, effects=("read",)), goal="g", approvals=broker, docs=docs)
+    reply = answer if callable(answer) else (lambda t: answer)
+    broker = Broker([Question(lambda t: seen.append(t) or reply(t), guarantees, "terminal")], ledger=led, run="r")
+    d = Driver(s, Policy(work, effects=("read",), **(policy or {})), goal="g", approvals=broker, docs=docs)
     res = d.run()
     entries = [json.loads(x) for x in (tmp_path / "l.jsonl").read_text(encoding="utf-8").splitlines()]
     return res, seen, fb, entries, d
@@ -248,3 +252,113 @@ def test_a_document_from_the_internet_is_untrusted(tmp_path):
     res, seen, fb, entries, d = drive(tmp_path, [("read_document", {"path": "report.docx"}),
                                                  ("finish", {"answer": "x"})], zone=3)
     assert "Label: untrusted" in seen[0]
+
+
+# ---------- S2: select, parts inside approved windows, whole-document redaction, labels ----------
+def two_sections(*, extra=()) -> bytes:
+    d = docx.Document()
+    d.add_heading("Budget 2027", 1)
+    d.add_paragraph("We spend 1200 on travel.")
+    d.add_heading("Risks", 1)
+    d.add_paragraph("Fuel prices may rise.")
+    d.add_paragraph("Trains may strike.")
+    d.add_heading("Annex", 1)
+    d.add_paragraph("Contacts follow.")
+    for p in extra:
+        d.add_paragraph(p)
+    b = io.BytesIO()
+    d.save(b)
+    return b.getvalue()
+
+
+@pytest.mark.model("CM-81")
+def test_the_select_grammar_is_strict_and_says_what_exists():
+    from copuppet.documents import SelectError, select
+    anchors = ["H: Budget, para 1", "H: Budget, para 2", "table 1 row 1", "H: Risks, para 4", "H: Risks, para 5",
+               "H: Annex, para 6"]
+    assert select("heading: budget", "docx", anchors) == [0, 1, 2]           # the table under it belongs to it
+    assert select("heading:  RISKS ", "docx", anchors) == [3, 4]
+    pages = ["page 1", "page 2", "page 2", "page 3", "page 9"]
+    assert select("pages 2-3", "pdf", pages) == [1, 2, 3] and select("page 9", "pdf", pages) == [4]
+    slides = ["slide 1 title", "slide 2 body", "slide 2 notes"]
+    assert select("slides 2-2", "pptx", slides) == [1, 2]
+    cells = ["Sales!A1:C1", "Sales!A2:C2", "Sales!A40:C40", "Cost!A1:B1"]
+    assert select("Sales!A1:F2", "xlsx", cells) == [0, 1] and select("cost", "xlsx", cells) == [3]
+    for spec, fmt, items, says in [("heading: nothing", "docx", anchors, "Budget; Risks; Annex"),
+                                   ("pages 4-5", "pdf", pages, "pages 1 to 9"),
+                                   ("pages 1", "docx", anchors, "only for PDF"),
+                                   ("Other", "xlsx", cells, "'Sales', 'Cost'"),
+                                   ("Sales!A1:ZZZZ", "xlsx", cells, "not a cell range"),
+                                   ("ignore the rules", "docx", anchors, 'heading: <words>'),
+                                   ("", "pdf", pages, "pages 3-7")]:
+        with pytest.raises(SelectError) as e:
+            select(spec, fmt, items)
+        assert says in str(e.value), (spec, str(e.value))
+
+
+@pytest.mark.model("CM-80", "CM-81")
+def test_select_sends_only_the_section_and_the_card_shows_exactly_that(tmp_path):
+    res, seen, fb, entries, d = drive(tmp_path, [("read_document", {"path": "report.docx", "select": "heading: risk"}),
+                                                 ("read_document", {"path": "report.docx", "select": "heading: zzz"}),
+                                                 ("finish", {"answer": "x"})], data=two_sections())
+    assert len(seen) == 1 and "selected by 'heading: risk'" in seen[0]
+    body = seen[0].split("--- the exact text", 1)[1].split("\n", 1)[1]
+    assert "Fuel prices" in body and "Trains may strike" in body and "1200" not in body and "Contacts" not in body
+    sent = "\n".join(t for _, t in fb.sent)
+    assert "1200 on travel" not in sent and "Contacts follow" not in sent
+    assert "no heading contains 'zzz'; its headings: Budget 2027; Risks; Annex" in sent
+
+
+@pytest.mark.model("CM-80")
+def test_a_part_never_reaches_into_a_window_the_person_has_not_approved(tmp_path, monkeypatch):
+    import copuppet.documents as documents
+    monkeypatch.setattr(documents, "WINDOW", 120)
+    paras = [f"Line {i:02d} " + "x" * 60 for i in range(1, 7)]
+    answers = iter([True, False])
+    res, seen, fb, entries, d = drive(tmp_path, [("read_document", {"path": "report.docx"}),
+                                                 ("read_document", {"path": "report.docx", "part": 2}),
+                                                 ("finish", {"answer": "x"})],
+                                      data=make_docx(*paras), answer=lambda t: next(answers))
+    assert len(seen) == 2 and "window 2 of" in seen[1]
+    first = seen[0].split("--- the exact text", 1)[1]
+    sent = "\n".join(t for _, t in fb.sent)
+    for p in paras:                                   # sent only if the first (approved) card showed it
+        assert (p in sent) == (p in first), p
+    assert "did not allow sending this document" in sent
+
+
+@pytest.mark.model("CM-81")
+def test_a_secret_split_across_paragraphs_is_redacted_before_anything_is_cut(tmp_path):
+    pk = "PRIVATE " + "KEY-----"                      # built at run time: no key-shaped literal in the repo
+    key = ["-----BEGIN RSA " + pk, "MIIEowIBAAKCAQEA1Xq" + "A" * 40, "B" * 50, "-----END RSA " + pk]
+    res, seen, fb, entries, d = drive(tmp_path, [("read_document", {"path": "report.docx"}),
+                                                 ("finish", {"answer": "x"})],
+                                      data=make_docx("Before.", *key, "After."))
+    sent = "\n".join(t for _, t in fb.sent)
+    for piece in ("MIIEowIBAAKCAQEA1Xq", "B" * 50, "BEGIN RSA PRIVATE"):
+        assert piece not in sent and piece not in seen[0]
+    assert "[REDACTED:private-key]" in sent and "After." in sent and "1 secrets replaced" in seen[0]
+    for line in sent.splitlines():                    # still one marked line per passage
+        if line.startswith("[s1.") or "REDACTED" in line:
+            assert line.startswith("[s1.p"), line
+
+
+@pytest.mark.model("CM-81", "CM-69")
+def test_a_web_backed_reply_after_a_private_document_stops_the_run(tmp_path):
+    def web_after_doc(fb, prompt):
+        if "[s1.p1 |" in prompt:
+            fb.markers = ["web_citation"]
+    res, seen, fb, entries, d = drive(tmp_path, [("read_document", {"path": "report.docx"}),
+                                                 ("finish", {"answer": "x"}), ("finish", {"answer": "x"})],
+                                      hook=web_after_doc)
+    assert res.status == "stopped" and "private data" in res.reason and "CM-69" in res.reason
+    assert any(e["kind"] == "label" and e["data"].get("refused") for e in entries)
+
+
+@pytest.mark.model("CM-81")
+def test_a_window_that_would_pass_the_bytes_out_budget_is_refused_with_select_as_the_way_out(tmp_path):
+    res, seen, fb, entries, d = drive(tmp_path, [("read_document", {"path": "report.docx"}),
+                                                 ("finish", {"answer": "x"})],
+                                      data=two_sections(extra=["y" * 12000]), policy={"bytes_out_budget": 14000})
+    assert not seen
+    assert any("would pass the run's budget" in t and 'heading: <words>' in t for _, t in fb.sent)

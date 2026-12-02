@@ -74,6 +74,106 @@ def parts(lines: list, size: int) -> list:
     return windows(lines, size)
 
 
+def prepare(raw, policy, *, keep_links: bool = False) -> tuple:
+    """Worker passages [(anchor, text)] -> (passages, found): each neutralised, kept on one line (a newline inside
+    a passage would start a line without its passage id), then the whole document redacted at once (CM-15), so a
+    secret split across paragraphs, parts or windows is caught before anything is cut."""
+    found: dict = {}
+    anchors, texts = [], []
+    for anchor, text in raw:
+        t, c = neutralise(str(text), keep_links=keep_links)
+        add_counts(found, c)
+        anchors.append(" ".join(str(anchor).split())[:80])
+        texts.append(t.replace("\n", " "))
+    before = sum(n for _, n in policy.redactions)
+    redacted = policy.redact_lines("\n".join(texts)).split("\n")
+    found["secrets"] = sum(n for _, n in policy.redactions) - before
+    return [(a, " ".join(t.split())) for a, t in zip(anchors, redacted)], found
+
+
+# ---------- select (copuppet's grammar, strict) ----------
+class SelectError(ValueError):
+    """A select that does not parse or matches nothing; the text says what is available."""
+
+
+GRAMMAR = {"pdf": 'select="pages 3-7"', "pptx": 'select="slides 2-5"', "docx": 'select="heading: <words>"',
+           "xlsx": 'select="Sheet name" or select="Sheet name!A1:F40"'}
+_UNITS = re.compile(r"(?i)^(pages?|slides?)\s+(\d{1,5})(?:\s*-\s*(\d{1,5}))?$")
+_NUMBERED = re.compile(r"^(page|slide) (\d+)\b")
+_HEADING = re.compile(r"^H: (.*), para \d+$")
+_CELLS = re.compile(r"^([A-Z]{1,3})(\d{1,7})(?::([A-Z]{1,3})(\d{1,7}))?$")
+_ROW = re.compile(r"!([A-Z]{1,3})(\d{1,7})(?::[A-Z]{1,3}\d{1,7})?$")
+
+
+def _heading(anchor: str):
+    m = _HEADING.match(anchor)
+    return m.group(1) if m else None
+
+
+def _available(fmt: str, anchors: list) -> str:
+    if fmt in ("pdf", "pptx"):
+        nums = [int(m.group(2)) for a in anchors if (m := _NUMBERED.match(a))]
+        unit = "pages" if fmt == "pdf" else "slides"
+        return f"it has {unit} 1 to {max(nums)}" if nums else f"it has no {unit} with text"
+    if fmt == "xlsx":
+        sheets = list(dict.fromkeys(a.rpartition("!")[0] for a in anchors if "!" in a))
+        return "its sheets with values: " + (", ".join(repr(s) for s in sheets[:20]) or "none")
+    heads = list(dict.fromkeys(h for a in anchors if (h := _heading(a))))
+    return "its headings: " + ("; ".join(heads[:20]) if heads else "none (read it by part instead)")
+
+
+def select(spec: str, fmt: str, anchors: list) -> list:
+    """The passage indices `spec` names, in document order. pages/slides take a range; `heading: words` takes the
+    section under the first heading that contains the words, up to the next heading; `Sheet` takes a sheet's rows
+    and `Sheet!A1:F40` the rows 1 to 40 of it (whole rows: a row is one passage)."""
+    spec = " ".join(str(spec or "").split())
+    usage = f"use {GRAMMAR.get(fmt, 'part=N')}"
+    if not spec or len(spec) > 160:
+        raise SelectError(f"select must be 1 to 160 characters; {usage}")
+    m = _UNITS.match(spec)
+    if m:
+        unit = "page" if m.group(1).lower().startswith("p") else "slide"
+        if fmt != {"page": "pdf", "slide": "pptx"}[unit]:
+            raise SelectError(f"{unit}s are only for {'PDF' if unit == 'page' else 'PowerPoint'} files; {usage}")
+        a, b = sorted((int(m.group(2)), int(m.group(3) or m.group(2))))
+        idx = [i for i, an in enumerate(anchors) if (n := _NUMBERED.match(an)) and n.group(1) == unit
+               and a <= int(n.group(2)) <= b]
+        if not idx:
+            raise SelectError(f"nothing on {unit}s {a} to {b}; {_available(fmt, anchors)}")
+        return idx
+    if spec.lower().startswith("heading:"):
+        if fmt != "docx":
+            raise SelectError(f"heading: is only for Word files; {usage}")
+        words = spec.split(":", 1)[1].strip().lower()
+        if not words:
+            raise SelectError(f"name words from the heading; {usage}")
+        start = next((i for i, an in enumerate(anchors) if (h := _heading(an)) and words in h.lower()), None)
+        if start is None:
+            raise SelectError(f"no heading contains {words!r}; {_available(fmt, anchors)}")
+        target, idx = _heading(anchors[start]), []
+        for i in range(start, len(anchors)):
+            h = _heading(anchors[i])
+            if h is not None and h != target:
+                break
+            idx.append(i)
+        return idx
+    if fmt == "xlsx":
+        sheet, bang, cells = spec.rpartition("!")
+        if not bang:
+            sheet, cells = spec, ""
+        m = _CELLS.match(cells.upper()) if cells else None
+        if cells and not m:
+            raise SelectError(f"{cells!r} is not a cell range like A1:F40; {usage}")
+        lo, hi = (int(m.group(2)), int(m.group(4) or m.group(2))) if m else (1, 10 ** 8)
+        lo, hi = sorted((lo, hi))
+        idx = [i for i, an in enumerate(anchors) if an.rpartition("!")[0].lower() == sheet.lower()
+               and (r := _ROW.search(an)) and lo <= int(r.group(2)) <= hi]
+        if not idx:
+            raise SelectError(f"nothing in {spec!r}; {_available(fmt, anchors)}")
+        return idx
+    raise SelectError(f"{spec!r} is not a selection copuppet knows; {usage}")
+
+
 def not_read(fmt: str, counts: dict) -> str:
     names = {"images": "images", "text_boxes": "text boxes", "tracked_deletions": "tracked deletions",
              "comments": "comments", "headers_footers": "headers or footers with text", "nested": "embedded objects"}
