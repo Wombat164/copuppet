@@ -22,9 +22,11 @@ from .contained import close, contain, posix_limits
 FORMATS = {".docx": "docx", ".pdf": "pdf", ".xlsx": "xlsx", ".pptx": "pptx"}
 LEGACY = {".doc", ".docm", ".dot", ".dotm", ".xls", ".xlsm", ".xlsb", ".ppt", ".pptm", ".potm"}
 NAMES = {"docx": "Word", "pdf": "PDF", "xlsx": "Excel", "pptx": "PowerPoint"}
-MODULES = {"docx": ["docx", "lxml", "typing_extensions"], "pdf": ["pypdf"],
-           "xlsx": ["openpyxl", "et_xmlfile", "defusedxml"], "pptx": ["pptx", "lxml", "PIL", "XlsxWriter",
+# the only third-party top-level modules the worker may import for a format (plus the standard library)
+MODULES = {"docx": ["docx", "lxml", "typing_extensions"], "pdf": ["pypdf", "typing_extensions"],
+           "xlsx": ["openpyxl", "et_xmlfile", "defusedxml"], "pptx": ["pptx", "lxml", "PIL", "xlsxwriter",
                                                                       "typing_extensions"]}
+OPTIONAL = {"typing_extensions"}            # needed on older Pythons only
 MAX_DOC_BYTES = 25 * 2 ** 20
 MEMORY_MB = 768
 CPU_S = 45
@@ -60,7 +62,7 @@ def check_bytes(name: str, fmt: str, data: bytes) -> None:
 
 def available(fmt: str) -> str:
     """'' when the libraries for this format can be imported, else the reason with the next step."""
-    missing = [m for m in MODULES[fmt] if importlib.util.find_spec(m) is None and m not in ("typing_extensions",)]
+    missing = [m for m in MODULES[fmt] if importlib.util.find_spec(m) is None and m not in OPTIONAL]
     if missing:
         return (f"reading {NAMES[fmt]} files needs copuppet's document libraries ({', '.join(missing)} missing). "
                 'Next: run install.ps1 again, or pip install --user "copuppet[docs]".')
@@ -88,7 +90,7 @@ def run(op: str, fmt: str, payload: bytes, options: dict | None = None, *, name:
     if problem:
         raise DocError(problem)
     header = {"op": op, "fmt": fmt, "lib_dirs": lib_dirs(fmt), "module_sha": module_sha(fmt, op),
-              "options": options or {}}
+              "modules": ["copuppet", *MODULES[fmt]], "options": options or {}}
     with tempfile.TemporaryDirectory(prefix="copuppet-doc-") as tmp:
         env = {"SYSTEMROOT": os.environ.get("SYSTEMROOT", "")} if os.name == "nt" else {}
         flags = 0x00000004 | 0x08000000 if os.name == "nt" else 0          # CREATE_SUSPENDED | CREATE_NO_WINDOW

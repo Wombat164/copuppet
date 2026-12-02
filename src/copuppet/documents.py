@@ -175,8 +175,17 @@ def select(spec: str, fmt: str, anchors: list) -> list:
 
 
 def not_read(fmt: str, counts: dict) -> str:
-    names = {"images": "images", "text_boxes": "text boxes", "tracked_deletions": "tracked deletions",
-             "comments": "comments", "headers_footers": "headers or footers with text", "nested": "embedded objects"}
+    names = {"images": "images", "media": "image or media files", "charts": "charts",
+             "other_objects": "other objects (SmartArt, media)", "text_boxes": "text boxes",
+             "tracked_deletions": "tracked deletions", "comments": "comments",
+             "headers_footers": "headers or footers with text", "nested": "embedded objects",
+             "empty_pages": "pages without a text layer (scanned or images)", "skipped_pages": "damaged pages",
+             "clipped_pages": "pages clipped at 50,000 characters", "annotations": "annotations",
+             "forms": "form", "attachments": "file attachments", "hidden_sheets": "hidden sheets",
+             "clipped_cells": "cells clipped at 2,000 characters"}
+    counts = dict(counts)
+    if counts.get("images"):                  # the reader counted pictures itself; media files are the same ones
+        counts.pop("media", None)
     bits = [f"{counts[k]} {v}" for k, v in names.items() if counts.get(k)]
     ext = counts.get("external") or {}
     if ext:

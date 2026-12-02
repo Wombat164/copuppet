@@ -4,7 +4,16 @@
   "docx/SKILL.md": "304bd2eb56973a148c95e6e842fa8e09167278025c3f823b117a64cdbca5c300",
   "docx/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   "docx/read.py": "be9cabae90ec733cffc2f8422c8b61fe28465d1b915801ea71111c25a0c3294f",
-  "worker.py": "512ce004b602d09d1345df378f6940fd0ab2f9d90d2a4867f8ecd6f541b3fe1c"
+  "pdf/SKILL.md": "f76fb4781d5b6770f069835db3741f1cadad2b9ed43a02b898a3b036f8b2ce67",
+  "pdf/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "pdf/read.py": "620be9262cef089972b53f5019d4f28dba3ae88aece6e73400e05ec22eb33d15",
+  "pptx/SKILL.md": "628ee4936d6d42b87387872be1ff5bc220af973252b57c031aa55e366b737ef6",
+  "pptx/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "pptx/read.py": "7288c089157c3003bde297aa4ef5f3527cb5ed9cff459ca6f1efacb090151d77",
+  "worker.py": "0e97235246c7f2b085b07d32c4234ad754f2c5ce87d8fe6e25783bdc9b16ad48",
+  "xlsx/SKILL.md": "1f70a811cc3dca13bab8d30ee28bf4daca5aeff43340e8886fb418ef3f2957de",
+  "xlsx/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "xlsx/read.py": "83e9b37084baffddf85d0515b2fa08df6098de05b65d3e98ee207eaf8261effb"
  },
  "format": 1
 }
