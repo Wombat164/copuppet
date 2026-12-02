@@ -201,11 +201,12 @@ def extras_available(modules) -> bool:
 
 
 def offered(skills, catalog, switches=frozenset(), office=frozenset()) -> list:
-    """Skills whose requirements hold for this run; `requires` only narrows."""
+    """Skills whose requirements hold for this run; `requires` only narrows: at least one of `actions` is offered
+    (a format's skill serves reading and writing), every switch is on, every extra installed."""
     out = []
     for s in skills:
         r = s.requires
-        if not all(a in catalog for a in r.get("actions") or []):
+        if r.get("actions") and not any(a in catalog for a in r["actions"]):
             continue
         if not all(w in switches for w in r.get("switches") or []):
             continue

@@ -37,7 +37,13 @@ def run(data: bytes, options: dict) -> dict:
                 heading = text[:80]
             if text:
                 anchor = f"H: {heading}, para {para}" if heading else f"para {para}"
-                passages.append({"anchor": anchor, "text": text})
+                passage = {"anchor": anchor, "text": text}
+                level = style[8:].strip() if style.lower().startswith("heading ") else ""
+                if level.isdigit():
+                    passage["level"] = int(level)        # the preview of a produced file indents by it (S4)
+                elif style.startswith(("List Bullet", "List Number")):
+                    passage["list"] = "number" if "Number" in style else "bullet"
+                passages.append(passage)
                 chars += len(text)
         elif child.tag == qn("w:tbl"):
             tables += 1

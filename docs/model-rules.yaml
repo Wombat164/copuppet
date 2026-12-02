@@ -491,15 +491,17 @@ rules:
     statement: Each source handed to Copilot is registered with per-run numbered passages and hashes, and recorded in the ledger without its text; a citation is recorded as Copilot's claim only.
   - id: CM-83
     kind: rule
-    status: planned
+    status: partial
     seam: core
     statement: Copilot supplies document content as JSON that passes the format's schema; copuppet's shipped code builds the file; unknown keys, images, macros, raw XML and fields are refused; strings are stored as text; formulas are listed on the card and those that reach outside the file are flagged; links pass the link policy with the host visible.
+    gap: Word files are enforced and tested (schema with JSON paths, text stays text, link policy, only copuppet's parts); xlsx with formulas, pptx and pdf come in S5.
     issue: 151
   - id: CM-84
     kind: rule
-    status: planned
+    status: partial
     seam: core
     statement: A produced or edited file is written only after approval of a card bound to the sha256 of the file's bytes, with a preview read back from those bytes and shown whole; exactly those bytes are written (an edit keeps a backup), then marked as from the internet.
+    gap: New Word files are enforced and tested (card bound to the file's sha256, whole read-back preview, exact bytes, new files only, Mark-of-the-Web or the card says the folder cannot carry it); editing a person's file with a backup comes later.
     issue: 151
   - id: CM-85
     kind: rule

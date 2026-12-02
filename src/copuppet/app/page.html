@@ -545,9 +545,11 @@ function changeView(text) {
 
 const ASKS = {"edit": "Edit", "write-output": "Write", "script": "Run this script", "memory-keep": "Keep in your memory",
   "memory-read": "Read your memory", "project-rules": "Send the project rules", "mix": "Mix private and web content",
-  "resume": "Resume the task"};
+  "resume": "Resume the task", "document-send": "Send to Copilot", "write-document": "Write"};
 const WHY = {"edit": "Copilot wants to change this file. Read the change to the end; Allow opens after that.",
   "write-output": "Copilot wants to write this new file. Read it to the end; Allow opens after that.",
+  "document-send": "This text from your document would go to Copilot. Read it to the end; Allow opens after that.",
+  "write-document": "Copilot wants to write this new document. Read its text to the end; Allow opens after that.",
   "script": "Copilot wants to run this script. Read all of it; Allow opens after that."};
 
 // CM-56: a card's Allow works only after the whole content was scrolled to the end and on screen for 700 ms

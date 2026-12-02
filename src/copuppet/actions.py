@@ -37,6 +37,9 @@ CATALOG = {
     "use_skill": {"args": {"name": "str", "part": "str"}, "required": ["name"], "effect": "read", "skill": True},
     "read_document": {"args": {"path": "str", "part": "int", "select": "str"}, "required": ["path"],
                       "effect": "read", "docs": "read"},
+    "write_document": {"args": {"path": "str", "content": "dict", "part": "int", "final": "bool",
+                                "based_on": "str"}, "required": ["path", "content"],
+                       "effect": "write-document", "docs": "write"},
 }
 TEXT_EXTS = {".txt", ".md", ".csv", ".json", ".yaml", ".yml", ".log", ".ini", ".toml", ".xml", ".html", ".py", ".ps1",
              ".js", ".ts", ".sql", ".cfg", ".tsv"}

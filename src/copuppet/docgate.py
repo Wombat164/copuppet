@@ -32,6 +32,7 @@ MEMORY_MB = 768
 CPU_S = 45
 WALL_S = 60
 STDOUT_MAX = 4 * 2 ** 20
+STDOUT_MAX_WRITE = 16 * 2 ** 20        # a built file comes back as base64
 WORKER = Path(__file__).resolve().parent / "skills" / "worker.py"
 
 
@@ -122,7 +123,7 @@ def run(op: str, fmt: str, payload: bytes, options: dict | None = None, *, name:
         if "MemoryError" in last or proc.returncode in (0xC0000017, -9, 137):
             raise DocError(f"{name} needs more memory than copuppet allows ({MEMORY_MB} MB); it was stopped.")
         raise DocError(f"{name} could not be read ({last}). Next: open it in Office and save a copy.")
-    if len(out) > STDOUT_MAX:
+    if len(out) > (STDOUT_MAX_WRITE if op == "write" else STDOUT_MAX):
         raise DocError(f"{name} gave more text than copuppet takes at once; ask for a smaller part (select).")
     try:
         return json.loads(out)
