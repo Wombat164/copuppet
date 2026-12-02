@@ -1,6 +1,8 @@
 """Calibration on the fake backend: budget, throttle stop, recall depth, the store (minimum of 3 samples)."""
 import re
 
+import pytest
+
 from copuppet.calibrate import Calibrator, Result, measured, save
 from copuppet.fake import FakeBackend
 
@@ -128,3 +130,145 @@ def test_serve_says_which_measurements_are_missing_and_setup_asks_about_the_defa
     assert "default stays C:/old" in said and "config set skin C:/new" in said
     assert "made the default" in choose_default("C:/new", ask=lambda q: "")
     assert copuppet.skin.read_config()["skin"] == "C:/new"
+
+
+# ---------- one command, not three ----------
+def _store(tmp_path, monkeypatch):
+    import copuppet.calibrate as C
+    store = tmp_path / "limits.yaml"
+    monkeypatch.setattr(C, "STORE", store)
+    return store
+
+
+def test_calibrate_repeats_until_the_limits_are_adopted_then_stops(tmp_path, monkeypatch):
+    from copuppet.calibrate import until_calibrated
+    from copuppet.provider import known_limits
+    _store(tmp_path, monkeypatch)
+    lines = []
+    runs = until_calibrated(FakeBackend([copilot()] * 400), done=lambda: known_limits("t") is not None,
+                            skin_name="t", log=lines.append, pace=(0, 0), filler_chars=6000, max_probe=64000)
+    assert len(runs) == 3 and known_limits("t") is not None
+    assert "calibration run 3 of up to 3" in lines
+    again = until_calibrated(FakeBackend([copilot()] * 200), done=lambda: known_limits("t") is not None,
+                             skin_name="t", log=lines.append, pace=(0, 0), filler_chars=6000, max_probe=64000)
+    assert len(again) == 1                                    # already adopted: one fresh sample, no more
+
+
+def test_calibrate_does_not_retry_after_a_throttle(tmp_path, monkeypatch):
+    from copuppet.calibrate import until_calibrated
+    _store(tmp_path, monkeypatch)
+    runs = until_calibrated(FakeBackend([copilot(throttle_at=3)] * 200), done=lambda: False, skin_name="t",
+                            log=lambda m: None, pace=(0, 0))
+    assert len(runs) == 1 and "throttle" in runs[0].stopped
+
+
+def test_serve_offers_to_calibrate_and_starts_when_the_person_says_yes(tmp_path, monkeypatch):
+    import argparse
+    from types import SimpleNamespace
+
+    import copuppet.calibrate as C
+    import copuppet.provider as P
+    import copuppet.runner
+    _store(tmp_path, monkeypatch)
+    real = C.Calibrator
+    monkeypatch.setattr(C, "Calibrator", lambda *a, **kw: real(*a, **{**kw, "pace": (0, 0), "filler_chars": 6000,
+                                                                       "max_probe": 64000}))
+    monkeypatch.setattr(P, "other_users", list)
+    closed = []
+    fake = SimpleNamespace(skin=SimpleNamespace(name="t", backends={}), backend=FakeBackend([copilot()] * 400),
+                           close=lambda: closed.append(1))
+    monkeypatch.setattr(copuppet.runner, "Runner", lambda cfg: fake)
+    args = argparse.Namespace(skin=None, display=None, verbose=False, allow_kept_chats=False, keep_text=False)
+    asked = []
+    with pytest.raises(P.StartError, match="Next: .*calibrate, then start serve again"):
+        P.prepare(args, ask=lambda q: asked.append(q) or False)
+    assert "recall 0 of 3" in asked[0] and closed                 # declined: nothing sent, the browser closed
+    runner, limits, _ = P.prepare(args, ask=lambda q: True)
+    assert runner is fake and limits.calibrated
+    _store(tmp_path / "empty", monkeypatch)
+    with pytest.raises(P.StartError):                         # nobody to ask (no console): refuse, as before
+        P.prepare(args, ask=None)
+
+
+def test_an_unacknowledged_brief_is_retried_once_and_the_stop_names_the_reply():
+    from copuppet.calibrate import has_token
+    assert has_token("Sure: **ack\u2011ab12\u200b**", "ACK-AB12") and not has_token("ACK-AB13", "ACK-AB12")
+    prose = copilot()
+
+    def chatty(prompt, turn):                        # answers every brief with prose, everything else as asked
+        return "Got it, I will remember those." if "To confirm" in prompt else prose(prompt, turn)
+    res = cal(chatty, budget=60, max_probe=64000)
+    assert "not acknowledged twice" in res.stopped and "Got it" in res.stopped
+    briefs = {"n": 0}
+
+    def second_time(prompt, turn):                   # prose once, then the token: the retry carries on
+        if "To confirm" in prompt:
+            briefs["n"] += 1
+            if briefs["n"] == 1:
+                return "Got it."
+        return prose(prompt, turn)
+    res = cal(second_time, budget=60, filler_chars=6000, max_probe=64000)
+    assert not res.stopped or "budget" in res.stopped
+    assert res.recall_chars_passed and res.checks[0]["event"] == "brief not acknowledged"
+
+
+def test_a_measure_with_its_three_samples_is_not_measured_again(tmp_path, monkeypatch):
+    from copuppet.calibrate import adopted, until_calibrated
+    from copuppet.provider import known_limits
+    _store(tmp_path, monkeypatch)
+    sent = []
+    prose = copilot()
+
+    def watch(prompt, turn):
+        sent.append(len(prompt))
+        return prose(prompt, turn)
+    lines = []
+    until_calibrated(FakeBackend([watch] * 400), done=lambda: known_limits("t") is not None, skin_name="t",
+                     log=lines.append, pace=(0, 0), filler_chars=6000, max_probe=64000, runs=3)
+    assert adopted("t")["max_prompt_chars"]
+    sent.clear()
+    lines.clear()
+    until_calibrated(FakeBackend([watch] * 200), done=lambda: True, skin_name="t", log=lines.append, pace=(0, 0),
+                     filler_chars=6000, runs=1)
+    assert max(sent) < 32000 and any("not measured again" in m for m in lines)
+    sent.clear()
+    until_calibrated(FakeBackend([watch] * 200), done=lambda: True, skin_name="t", log=lines.append, pace=(0, 0),
+                     filler_chars=6000, max_probe=64000, runs=1, full=True)
+    assert max(sent) >= 32000                                  # --full measures it again
+
+
+def test_a_daily_limit_stops_calibration_at_once():
+    def limited(prompt, turn):
+        return "You've used your daily chat limit. Please try again tomorrow."
+    res = cal(limited, budget=30)
+    assert "throttle" in res.stopped and res.prompts == 1
+
+
+def test_a_limit_notice_without_an_answer_is_a_stop_not_an_unanswered_prompt():
+    from copuppet.backend import NotStarted
+
+    class Limited(FakeBackend):
+        def send(self, chat, prompt, **kw):
+            raise NotStarted('no answer started. The page showed (Copilot\'s text): "You\'ve used your daily chat '
+                             'limit. Please try again tomorrow."', True)
+    res = Calibrator(Limited([]), log=lambda m: None, skin_name="t", pace=(0, 0)).run()
+    assert "usage limit" in res.stopped and res.prompts == 1 and res.max_prompt_chars is None
+
+
+def test_a_run_measured_under_a_limit_is_kept_but_not_counted(tmp_path, monkeypatch):
+    import yaml
+
+    from copuppet.calibrate import adopted
+    store = _store(tmp_path, monkeypatch)
+    key = {"skin": "t", "model_label": "Auto", "display": "headless", "date": "2026-12-02"}
+    for cap in (127960, 127960, 127960):
+        save(Result(key=dict(key), max_prompt_chars=cap, recall_chars_passed=302545), store)
+    low = Result(key=dict(key), max_prompt_chars=7960)                         # live: under a daily chat limit
+    save(low, store)
+    assert low.suspect == ["max_prompt_chars"] and adopted("t")["max_prompt_chars"] == 127960
+    stopped = Result(key=dict(key), max_prompt_chars=120000, recall_chars_passed=300000,
+                     stopped="throttle-like reply after prompt 4")
+    save(stopped, store)
+    assert stopped.suspect == ["max_prompt_chars", "recall_chars"]
+    last = yaml.safe_load(store.read_text(encoding="utf-8"))["t|Auto|headless"][-2]
+    assert last["max_prompt_suspect"] == 7960 and last["max_prompt_chars"] is None

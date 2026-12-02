@@ -102,13 +102,17 @@ def visible_dialogs(page) -> list:
 
 
 # ---------- notices (#3) ----------
-THROTTLE = re.compile(r"(?i)(too many (requests|messages)|try again later|reached (the|your) (daily |message )?limit|"
+# live 02/12/2026, M365: "You've used your daily chat limit. Please try again tomorrow."
+THROTTLE = re.compile(r"(?i)(too many (requests|messages)|try again (later|tomorrow)|"
+                      r"(reached|used( up)?|hit) (the|your) ((daily|message|chat|usage|monthly) )*limit|"
                       r"slow down|unusual activity|verify (that )?you are (a )?human|are you a robot|captcha)")
 THROTTLE_I18N = re.compile(
     "(?i)(te veel (verzoeken|berichten)|probeer (het )?later (opnieuw|nog eens)|limiet bereikt|"
-    "ongebruikelijke activiteit|geen robot|"
-    "trop de (requ.tes|messages)|r.essayez plus tard|limite atteinte|activit. inhabituelle|pas un robot|"
-    "zu viele (anfragen|nachrichten)|sp.ter erneut|limit erreicht|ungew.hnliche aktivit.t|kein roboter)")
+    "ongebruikelijke activiteit|geen robot|dagelijkse (chat)?limiet|morgen opnieuw|"
+    "trop de (requ.tes|messages)|r.essayez plus tard|r.essayez demain|limite atteinte|limite quotidienne|"
+    "activit. inhabituelle|pas un robot|"
+    "zu viele (anfragen|nachrichten)|sp.ter erneut|morgen erneut|limit erreicht|tageslimit|"
+    "ungew.hnliche aktivit.t|kein roboter)")
 NOTICE_SELECTOR = "[role='alert'], [role='alertdialog'], [aria-live='assertive']"
 NOTICES_JS = r"""
 (sel) => [...document.querySelectorAll(sel)].filter(el => {

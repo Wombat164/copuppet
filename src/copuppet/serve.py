@@ -296,12 +296,27 @@ def opencode_config(port: int, limits, tools=()) -> dict:
     }
 
 
+def ask_person(out):
+    """A yes/no question on the console (Enter means yes), or None when nobody is at one (a Start-menu shortcut
+    without a console, a service, a pipe)."""
+    if sys.stdin is None or not sys.stdin.isatty():
+        return None
+
+    def ask(question: str) -> bool:
+        out(f"{question} [Y/n] ")
+        try:
+            return input().strip().lower() in ("", "y", "yes", "j", "ja", "o", "oui")
+        except EOFError:
+            return False
+    return ask
+
+
 def main(args) -> int:
     """`copuppet serve`: experimental. Returns a process exit code."""
     from .provider import StartError, prepare, start
     out = lambda s: print(s, file=sys.stderr, flush=True)  # noqa: E731
     try:
-        runner, limits, tools = prepare(args)
+        runner, limits, tools = prepare(args, ask=None if args.print_config else ask_person(out), log=out)
     except StartError as e:
         out(f"copuppet: {e}")
         return 2

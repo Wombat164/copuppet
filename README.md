@@ -39,10 +39,10 @@ copuppet mcp --root DIR --skin DIR                                     # the sam
   call cannot change them. Writes are offered to the client as a confirmation question and declined when the
   client cannot ask one.
 
-Before relying on long sessions, measure your own Copilot: `copuppet calibrate --skin DIR` sends at most 45
-paced prompts and records the longest prompt the editor accepts and how far back a chat still remembers. After
-three runs for the same model and display, sessions use the smallest measured values instead of the cautious
-defaults. It stops at once on any captcha, throttle or limit notice.
+Before relying on long sessions, measure your own Copilot: `copuppet calibrate --skin DIR` sends at most 30
+paced prompts per run and records the longest prompt the editor accepts and how far back a chat still remembers.
+It repeats itself (at most three runs) until it has three samples for the same model and display; sessions then use
+the smallest measured values instead of the cautious defaults (`--once` takes one sample). It stops at once on any captcha, throttle or limit notice.
 
 Give Copilot a document to read, then ask about it:
 
@@ -249,7 +249,8 @@ form of every call, not whether it is wise, so keep opencode's own permission pr
 `copuppet serve` gives opencode a local model that is Copilot, driven through its own page as always. Text only
 unless you pass `--allow-tool` (above): opencode chats and plans with Copilot.
 
-1. Calibrate once for your skin (serve needs the measured limits): `python -m copuppet calibrate`, three runs.
+1. Calibrate once for your skin (serve needs the measured limits): `python -m copuppet calibrate`. It repeats
+   itself until the limits are adopted; if you skip it, serve offers to do it when it starts.
 2. Print the opencode setup and merge it into your `opencode.json`: `python -m copuppet serve --print-config`.
    It adds a provider `copuppet` on `http://127.0.0.1:18470/v1` (the key is read from `~/.copuppet/serve-token`,
    new at every start) and an agent `copuppet` with every tool off.
