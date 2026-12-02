@@ -142,7 +142,9 @@ def main(argv=None) -> int:
     ra.add_argument("--file")
     ra.add_argument("--meta", help='optional reply fields as JSON, e.g. {"bound": false, "markers": ["limit_marker"]}')
     k = sub.add_parser("calibrate", help="measure prompt length and recall depth (paced, budgeted)")
-    k.add_argument("--budget", type=int, default=30, help="hard cap on prompts sent")
+    k.add_argument("--budget", type=int, default=30, help="hard cap on prompts sent per run")
+    k.add_argument("--once", action="store_true", help="one run only (default: repeat until the limits are adopted, "
+                                                       "at most 3 runs)")
     k.add_argument("--skin")
     k.add_argument("--backend", default="edge", choices=("edge",))
     k.add_argument("--display", choices=("auto", "headless", "offscreen", "visible"))
@@ -412,33 +414,48 @@ def relay_cmd(a) -> int:
 
 
 def calibrate(a) -> int:
-    from .calibrate import Calibrator, measured, save
+    from .calibrate import RUNS, known_limits, until_calibrated
     from .runner import RunConfig, Runner
     try:
         runner = Runner(RunConfig(skin=a.skin, backend=a.backend, display=a.display, verbose=a.verbose))
     except (SkinError, BackendError) as e:
         print(f"copuppet: {e}", file=sys.stderr)
         return 2
+    name = runner.skin.name
     try:
-        res = Calibrator(runner.backend, budget=a.budget, skin_name=runner.skin.name,
-                         account=(runner.skin.backends.get("edge") or {}).get("account_kind", ""),
-                         log=lambda m: print(m, file=sys.stderr)).run()
+        results = until_calibrated(runner.backend, done=lambda: known_limits(name) is not None, skin_name=name,
+                                   account=(runner.skin.backends.get("edge") or {}).get("account_kind", ""),
+                                   budget=a.budget, runs=1 if a.once else RUNS,
+                                   log=lambda m: print(m, file=sys.stderr))
     finally:
         runner.close()
-    n = save(res)
-    print(f"max prompt: {res.max_prompt_chars} chars {('(' + res.max_prompt_note + ')') if res.max_prompt_note else ''}")
-    if res.recall_chars_passed or res.recall_chars_failed:
-        print(f"recall: passed at {res.recall_chars_passed} chars / {res.recall_turns_passed} turns"
-              + (f"; failed at {res.recall_chars_failed}" if res.recall_chars_failed else ""))
-    else:
-        print("recall: not measured" + (f" (stopped: {res.stopped})" if res.stopped else ""))
-    got = measured(res.key)
-    missing = [k for k in ("max_prompt_chars", "recall_chars") if k not in (got or {})]
-    print(f"prompts sent: {res.prompts}; stopped: {res.stopped or 'no'}; sample {n} for skin '{runner.skin.name}'")
-    print("calibrated: serve can start" if not missing else
-          "not calibrated yet: " + ", ".join(k.replace("_chars", "").replace("_", " ") for k in missing) +
-          " needs 3 samples; run calibrate again")
-    return 0 if not res.stopped or "budget" in res.stopped else 1
+    for res in results:
+        print(f"max prompt: {res.max_prompt_chars} chars "
+              f"{('(' + res.max_prompt_note + ')') if res.max_prompt_note else ''}")
+        if res.recall_chars_passed or res.recall_chars_failed:
+            print(f"recall: passed at {res.recall_chars_passed} chars / {res.recall_turns_passed} turns"
+                  + (f"; failed at {res.recall_chars_failed}" if res.recall_chars_failed else ""))
+        else:
+            print("recall: not measured" + (f" (stopped: {res.stopped})" if res.stopped else ""))
+        print(f"prompts sent: {res.prompts}; stopped: {res.stopped or 'no'}")
+    last = results[-1]
+    print(calibrate_verdict(name, last, once=a.once))
+    return 0 if not last.stopped or "budget" in last.stopped else 1
+
+
+def calibrate_verdict(name: str, last, once: bool = False) -> str:
+    """One line: adopted, or what is missing and the one command that completes it."""
+    from .calibrate import calibration_gap, known_limits
+    if known_limits(name) is not None:
+        return f"calibrated: serve can start (skin '{name}')"
+    if once and (not last.stopped or "budget" in last.stopped):
+        return (f"not calibrated yet ({calibration_gap(name)}). Next: {command()} calibrate (without --once it "
+                "repeats until done)")
+    if last.stopped and "budget" not in last.stopped:
+        return (f"not calibrated yet ({calibration_gap(name)}): the run stopped ({last.stopped}). Next: wait, then "
+                f"{command()} calibrate again")
+    return (f"not calibrated yet ({calibration_gap(name)}): a measure failed or the runs saw different models or "
+            f"displays. Next: {command()} calibrate again")
 
 
 def drive_or_serve(a) -> int:

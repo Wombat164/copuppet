@@ -745,56 +745,17 @@ def other_users() -> list[str] | None:
         return None
 
 
-def calibration_gap(skin_name: str) -> str:
-    """What calibration still lacks for this skin, in words (#157)."""
-    import yaml
-
-    from .calibrate import METHOD, STORE
-    try:
-        data = yaml.safe_load(STORE.read_text(encoding="utf-8")) or {}
-    except OSError:
-        data = {}
-    count = {"max_prompt_chars": 0, "recall_chars": 0}
-    for key, samples in data.items():
-        if key.split("|")[0] == skin_name:
-            for name in count:
-                count[name] += sum(1 for s in samples or [] if s.get("method") == METHOD and s.get(name))
-    return (f"samples so far: longest prompt {min(count['max_prompt_chars'], 3)} of 3, recall "
-            f"{min(count['recall_chars'], 3)} of 3")
-
-
-def known_limits(skin_name: str):
-    """The calibrated Limits for this skin (the minimum over its calibrated models and displays), or None."""
-    import dataclasses
-
-    import yaml
-
-    from .calibrate import METHOD, STORE
-    from .session import Limits
-    try:
-        data = yaml.safe_load(STORE.read_text(encoding="utf-8")) or {}
-    except OSError:
-        return None
-    best: dict = {}
-    for key, samples in data.items():
-        if key.split("|")[0] != skin_name:
-            continue
-        for name in ("max_prompt_chars", "recall_chars"):
-            vals = [s[name] for s in samples or [] if s.get("method") == METHOD and s.get(name)]
-            if len(vals) >= 3:
-                best[name] = min(best.get(name, min(vals)), min(vals))
-    if "max_prompt_chars" not in best or "recall_chars" not in best:
-        return None
-    return dataclasses.replace(Limits(), max_prompt_chars=int(best["max_prompt_chars"] * 0.9),
-                               recall_chars=best["recall_chars"], check_every=10 ** 6, calibrated=True)
+from .calibrate import calibration_gap, known_limits  # moved to calibrate.py; serve and the installer use these names
 
 
 class StartError(Exception):
     """serve cannot start; the message says why and what to do next."""
 
 
-def prepare(args):
-    """Start-up checks (decision 9: nobody else signed in), the runner, the calibrated limits and the named tools."""
+def prepare(args, ask=None, log=None):
+    """Start-up checks (decision 9: nobody else signed in), the runner, the calibrated limits and the named tools.
+    Without calibrated limits, `ask` (a yes/no question to the person; None when nobody can answer) offers to
+    measure them now with the runner already open, instead of sending the person off to run another command."""
     from .backend import BackendError
     from .runner import RunConfig, Runner
     from .skin import SkinError
@@ -810,12 +771,22 @@ def prepare(args):
                                   allow_web=getattr(args, "allow_web_search", False)))
     except (SkinError, BackendError) as e:
         raise StartError(str(e)) from None
-    limits = known_limits(runner.skin.name)
+    name = runner.skin.name
+    limits = known_limits(name)
+    if limits is None and ask is not None and ask(
+            f"serve needs Copilot's measured limits for the skin '{name}' ({calibration_gap(name)}). Measure them "
+            "now? Up to 3 runs of at most 30 paced Copilot prompts, a few minutes each"):
+        from .calibrate import until_calibrated
+        until_calibrated(runner.backend, done=lambda: known_limits(name) is not None, skin_name=name,
+                         account=(runner.skin.backends.get("edge") or {}).get("account_kind", ""),
+                         log=log or (lambda m: None))
+        limits = known_limits(name)
     if limits is None:
-        raise StartError(f"serve needs calibrated limits for the skin '{runner.skin.name}' ({calibration_gap(runner.skin.name)}; "
+        runner.close()
+        raise StartError(f"serve needs calibrated limits for the skin '{name}' ({calibration_gap(name)}; "
                          f"another skin: --skin DIR or {command()} config set skin DIR) (opencode's instructions "
                          "alone are longer than the uncalibrated prompt limit). Next: "
-                         f"{command()} calibrate (three runs), then start serve again")
+                         f"{command()} calibrate, then start serve again")
     return runner, limits, expand(getattr(args, "allow_tool", None))      # #66: nothing offered unless named
 
 
