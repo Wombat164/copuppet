@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.1.7.2 (2026-12-02)
+
+Upgrading: `py -m pip install --user -U copuppet` (or `python -m pip ...`), or run the new `install.ps1`. Then run
+`copuppet calibrate` once: it measures only what is still missing.
+
+- Calibration runs until it is done (#167). `copuppet calibrate` repeats itself (at most 3 runs) instead of asking
+  you to run it three times, and `copuppet serve` offers to calibrate when the limits are missing. A measure that
+  already has its 3 samples is not measured again (`--full` measures it anyway; `--once` runs one pass).
+- Calibration stops at Copilot's daily chat limit ("You've used your daily chat limit. Please try again
+  tomorrow.", also in Dutch, French and German) instead of reading it as a prompt that is too long. A run measured
+  under a limit, or a value under half of the earlier samples, is kept in limits.yaml but not counted.
+- The recall brief is tried twice, each time in a new chat, and a stop quotes what Copilot answered.
+- A reply that Microsoft 365 Copilot re-renders while it is being read no longer ends a turn with a Playwright
+  traceback; a browser error becomes one line with a next step. Ctrl+C during calibrate ends with one line.
+
 ## 0.1.7.1 (2026-12-01)
 
 Upgrading: as for 0.1.7. If calibration stopped for you on 0.1.7, run `copuppet calibrate` three times again.

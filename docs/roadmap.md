@@ -45,6 +45,9 @@ turn and the right reason when no answer starts (#129), and the app redesigned a
 ## 0.1.7.1 (released 2026-12-01)
 Calibration finishes again on Microsoft 365 Copilot (#157), and setup asks which skin is the default.
 
+## 0.1.7.2 (released 2026-12-02)
+Calibration runs until done, stops at a daily chat limit and never counts a run measured under one (#167).
+
 ## 0.1.8: documents, provenance, updates
 What a fresh user expects of a modern assistant, borrowed from prior art (opencode, Claude Code, GitHub, Fluent 2,
 Microsoft's markitdown) after a red team of that prior art.
