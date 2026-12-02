@@ -1,5 +1,5 @@
 """copuppet: drive Microsoft Copilot from a deterministic Python harness, as a normal user through its own UI."""
-__version__ = "0.1.7.1"
+__version__ = "0.1.7.2"
 
 
 def command() -> str:
