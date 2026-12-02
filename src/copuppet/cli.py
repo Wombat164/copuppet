@@ -429,8 +429,16 @@ def calibrate(a) -> int:
                                    account=(runner.skin.backends.get("edge") or {}).get("account_kind", ""),
                                    budget=a.budget, runs=1 if a.once else RUNS, full=a.full,
                                    log=lambda m: print(m, file=sys.stderr))
+    except KeyboardInterrupt:
+        print("\ncalibrate stopped (Ctrl+C): the run in progress was not saved; finished runs were", file=sys.stderr)
+        results = None
     finally:
-        runner.close()
+        try:
+            runner.close()
+        except KeyboardInterrupt:                    # a second Ctrl+C while the browser closes
+            pass
+    if results is None:
+        return 130
     for res in results:
         print(f"max prompt: {res.max_prompt_chars} chars "
               f"{('(' + res.max_prompt_note + ')') if res.max_prompt_note else ''}")
@@ -440,6 +448,10 @@ def calibrate(a) -> int:
         else:
             print("recall: not measured" + (f" (stopped: {res.stopped})" if res.stopped else ""))
         print(f"prompts sent: {res.prompts}; stopped: {res.stopped or 'no'}")
+        if res.suspect:
+            print("not counted: " + ", ".join(n.replace("_chars", "").replace("_", " ") for n in res.suspect) +
+                  " (the run was limited by Copilot, or the value is under half of the earlier ones); kept in "
+                  "limits.yaml for the record")
     last = results[-1]
     print(calibrate_verdict(name, last, once=a.once))
     return 0 if not last.stopped or "budget" in last.stopped else 1

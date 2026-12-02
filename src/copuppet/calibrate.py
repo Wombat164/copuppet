@@ -26,7 +26,7 @@ from pathlib import Path
 import yaml
 
 from .backend import BackendError, NotStarted
-from .backends.edge_common import THROTTLE  # one throttle pattern for calibration and the backend
+from .backends.edge_common import THROTTLE, THROTTLE_I18N  # one throttle pattern for calibration and the backend
 
 STORE = Path.home() / ".copuppet" / "limits.yaml"
 RUNS = 3            # samples a measure needs before it is adopted (P2); also the most one `calibrate` takes
@@ -60,6 +60,7 @@ class Result:
     stopped: str = ""
     prompts: int = 0
     first_token_s: list = field(default_factory=list)
+    suspect: list = field(default_factory=list)      # measures kept for the record but not counted (see save)
 
 
 def filler(n: int, chars: int, rng: random.Random) -> str:
@@ -106,7 +107,7 @@ class Calibrator:
         bad = [m for m in r.markers if m in ("challenge_marker", "limit_marker", "login_page")]
         if bad:
             raise CalibrationStop(f"marker {bad[0]} after prompt {self.res.prompts}")
-        if THROTTLE.search(r.text or ""):
+        if THROTTLE.search(r.text or "") or THROTTLE_I18N.search(r.text or ""):
             raise CalibrationStop(f"throttle-like reply after prompt {self.res.prompts}: {r.text[:80]!r}")
         if r.first_token_s:
             self.res.first_token_s.append(round(r.first_token_s, 2))
@@ -125,6 +126,9 @@ class Calibrator:
             m = re.search(r"editor holds (\d+) characters where (\d+)", str(e))
             if m:
                 return "cap", int(m.group(1))
+            if isinstance(e, NotStarted) and (THROTTLE.search(str(e)) or THROTTLE_I18N.search(str(e))):
+                raise CalibrationStop(f"Copilot's usage limit after prompt {self.res.prompts}: {str(e)[:160]}") \
+                    from None                         # a limit notice is not a prompt that is too long
             if isinstance(e, NotStarted):             # live: a 256k prompt is pasted but never sent (M365)
                 return "unanswered", len(prompt)
             raise
@@ -237,14 +241,31 @@ def _keystr(key: dict) -> str:
     return f"{key.get('skin', '')}|{key.get('model_label', '')}|{key.get('display', '')}"
 
 
+SUSPECT_BELOW = 0.5     # a measure under half of this key's lowest earlier sample is not counted
+
+
 def save(res: Result, store: Path = STORE) -> int:
+    """Append the run as one sample. Adopted limits are the MINIMUM over samples, so one run measured while Copilot
+    was limiting the account (live 02/12/2026: a daily chat limit made 8,000 characters look like the cap, where
+    three earlier runs measured 128,000) would shrink every later prompt. Such a measure is kept under
+    `<name>_suspect` and not counted: when the run stopped on a limit, challenge or throttle, or when it is under
+    half of the lowest earlier sample for the same skin, model and display."""
     data = yaml.safe_load(store.read_text(encoding="utf-8")) if store.exists() else {}
     data = data or {}
     samples = data.setdefault(_keystr(res.key), [])
+    values = {"max_prompt_chars": res.max_prompt_chars, "recall_chars": res.recall_chars_passed or None}
+    limited = bool(res.stopped) and "budget" not in res.stopped
+    entry: dict = {}
+    for name, v in values.items():
+        before = [s[name] for s in samples if s.get("method") == METHOD and s.get(name)]
+        if v and (limited or (before and v < SUSPECT_BELOW * min(before))):
+            entry[name.replace("_chars", "_suspect")], v = v, None
+            res.suspect.append(name)
+        entry[name] = v
     samples.append({"date": res.key["date"], "method": METHOD, "account": res.key.get("account", ""),
-                    "locale": res.key.get("locale", ""), "max_prompt_chars": res.max_prompt_chars,
+                    "locale": res.key.get("locale", ""), **entry,
                     "max_prompt_note": res.max_prompt_note,
-                    "recall_chars": res.recall_chars_passed or None, "recall_failed_at": res.recall_chars_failed,
+                    "recall_failed_at": res.recall_chars_failed,
                     "recall_turns": res.recall_turns_passed, "stopped": res.stopped, "prompts": res.prompts,
                     "first_token_median": sorted(res.first_token_s)[len(res.first_token_s) // 2]
                     if res.first_token_s else None})

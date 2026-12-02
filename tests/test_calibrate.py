@@ -235,3 +235,40 @@ def test_a_measure_with_its_three_samples_is_not_measured_again(tmp_path, monkey
     until_calibrated(FakeBackend([watch] * 200), done=lambda: True, skin_name="t", log=lines.append, pace=(0, 0),
                      filler_chars=6000, max_probe=64000, runs=1, full=True)
     assert max(sent) >= 32000                                  # --full measures it again
+
+
+def test_a_daily_limit_stops_calibration_at_once():
+    def limited(prompt, turn):
+        return "You've used your daily chat limit. Please try again tomorrow."
+    res = cal(limited, budget=30)
+    assert "throttle" in res.stopped and res.prompts == 1
+
+
+def test_a_limit_notice_without_an_answer_is_a_stop_not_an_unanswered_prompt():
+    from copuppet.backend import NotStarted
+
+    class Limited(FakeBackend):
+        def send(self, chat, prompt, **kw):
+            raise NotStarted('no answer started. The page showed (Copilot\'s text): "You\'ve used your daily chat '
+                             'limit. Please try again tomorrow."', True)
+    res = Calibrator(Limited([]), log=lambda m: None, skin_name="t", pace=(0, 0)).run()
+    assert "usage limit" in res.stopped and res.prompts == 1 and res.max_prompt_chars is None
+
+
+def test_a_run_measured_under_a_limit_is_kept_but_not_counted(tmp_path, monkeypatch):
+    import yaml
+
+    from copuppet.calibrate import adopted
+    store = _store(tmp_path, monkeypatch)
+    key = {"skin": "t", "model_label": "Auto", "display": "headless", "date": "2026-12-02"}
+    for cap in (127960, 127960, 127960):
+        save(Result(key=dict(key), max_prompt_chars=cap, recall_chars_passed=302545), store)
+    low = Result(key=dict(key), max_prompt_chars=7960)                         # live: under a daily chat limit
+    save(low, store)
+    assert low.suspect == ["max_prompt_chars"] and adopted("t")["max_prompt_chars"] == 127960
+    stopped = Result(key=dict(key), max_prompt_chars=120000, recall_chars_passed=300000,
+                     stopped="throttle-like reply after prompt 4")
+    save(stopped, store)
+    assert stopped.suspect == ["max_prompt_chars", "recall_chars"]
+    last = yaml.safe_load(store.read_text(encoding="utf-8"))["t|Auto|headless"][-2]
+    assert last["max_prompt_suspect"] == 7960 and last["max_prompt_chars"] is None
