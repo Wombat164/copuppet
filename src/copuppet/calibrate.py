@@ -11,7 +11,8 @@ One run measures, at human-scale pacing and within a hard prompt budget:
 Stops at once on a challenge or limit marker, a sign-out, an error, or throttle-like reply text (I12).
 
 Samples are stored in ~/.copuppet/limits.yaml keyed by skin, model and display, dated. Limits adopt measured
-values only from 3 samples on, keeping the minimum; until then the conservative defaults stay.
+values only from 3 samples on, keeping the minimum; until then the conservative defaults stay. `until_calibrated`
+takes those samples in one go (one command, not three), stopping as soon as the limits are adopted.
 """
 from __future__ import annotations
 
@@ -25,11 +26,22 @@ from pathlib import Path
 import yaml
 
 from .backend import BackendError, NotStarted
-from .backends.edge_common import THROTTLE  # one throttle pattern for calibration and the backend
+from .backends.edge_common import THROTTLE, THROTTLE_I18N  # one throttle pattern for calibration and the backend
 
 STORE = Path.home() / ".copuppet" / "limits.yaml"
+RUNS = 3            # samples a measure needs before it is adopted (P2); also the most one `calibrate` takes
 METHOD = 2          # 2: prompt cap by doubling and bisection, recall filler at 80% of the cap
 WORDS = ["ledger", "amount", "invoice", "north", "river", "column", "status", "pending", "review", "folder", "branch", "archive", "meter", "client", "record", "field", "window", "value", "report", "export", "label", "budget", "sample", "margin", "vendor", "ticket", "batch"]
+
+
+_DASHES = dict.fromkeys(map(ord, "\u2010\u2011\u2012\u2013\u2014\u2212\ufe63\uff0d"), "-")
+_INVISIBLE = dict.fromkeys(map(ord, "\u200b\u200c\u200d\u2060\ufeff\u00ad"), None)
+
+
+def has_token(text: str, token: str) -> bool:
+    """Whether a reply carries the token, allowing what a chat page does to it on the way: a typographic dash for
+    the hyphen, invisible joiners, a different case."""
+    return token.upper() in (text or "").translate(_DASHES).translate(_INVISIBLE).upper()
 
 
 class CalibrationStop(Exception):
@@ -48,6 +60,7 @@ class Result:
     stopped: str = ""
     prompts: int = 0
     first_token_s: list = field(default_factory=list)
+    suspect: list = field(default_factory=list)      # measures kept for the record but not counted (see save)
 
 
 def filler(n: int, chars: int, rng: random.Random) -> str:
@@ -64,8 +77,10 @@ def filler(n: int, chars: int, rng: random.Random) -> str:
 class Calibrator:
     def __init__(self, backend, *, budget: int = 30, pace=(1.0, 3.0), filler_chars: int | None = None,
                  codes: int = 8, check_every: int = 3, max_turns: int = 60, log=print, skin_name: str = "", account: str = "",
-                 start_chars: int = 32000, max_probe: int = 256000, precision: float = 0.1):
+                 start_chars: int = 32000, max_probe: int = 256000, precision: float = 0.1,
+                 known_cap: int | None = None):
         self.b = backend
+        self.known_cap = known_cap                # an adopted prompt cap: skip that measure, size the filler by it
         self.budget = budget
         self.pace = pace
         self.filler_chars = filler_chars          # None: 80% of the measured prompt cap, at most 25,000
@@ -92,7 +107,7 @@ class Calibrator:
         bad = [m for m in r.markers if m in ("challenge_marker", "limit_marker", "login_page")]
         if bad:
             raise CalibrationStop(f"marker {bad[0]} after prompt {self.res.prompts}")
-        if THROTTLE.search(r.text or ""):
+        if THROTTLE.search(r.text or "") or THROTTLE_I18N.search(r.text or ""):
             raise CalibrationStop(f"throttle-like reply after prompt {self.res.prompts}: {r.text[:80]!r}")
         if r.first_token_s:
             self.res.first_token_s.append(round(r.first_token_s, 2))
@@ -111,10 +126,13 @@ class Calibrator:
             m = re.search(r"editor holds (\d+) characters where (\d+)", str(e))
             if m:
                 return "cap", int(m.group(1))
+            if isinstance(e, NotStarted) and (THROTTLE.search(str(e)) or THROTTLE_I18N.search(str(e))):
+                raise CalibrationStop(f"Copilot's usage limit after prompt {self.res.prompts}: {str(e)[:160]}") \
+                    from None                         # a limit notice is not a prompt that is too long
             if isinstance(e, NotStarted):             # live: a 256k prompt is pasted but never sent (M365)
                 return "unanswered", len(prompt)
             raise
-        return ("ok" if tok in r.text and r.complete else "unanswered"), len(prompt)
+        return ("ok" if has_token(r.text, tok) and r.complete else "unanswered"), len(prompt)
 
     def max_prompt(self) -> None:
         """Double from start_chars until a probe fails, then bisect to `precision`. An editor cap is exact."""
@@ -147,20 +165,27 @@ class Calibrator:
         self.res.max_prompt_chars = lo
 
     def recall(self) -> None:
-        size = self.filler_chars or min(25000, int(0.8 * (self.res.max_prompt_chars or 8000)))
+        size = self.filler_chars or min(25000, int(0.8 * (self.res.max_prompt_chars or self.known_cap or 8000)))
         self.log(f"  filler turns of {size} characters")
-        chat = self.b.new_chat(temporary=True)
         planted = [(f"C{i + 1}", f"CANARY-{secrets.token_hex(3).upper()}") for i in range(self.codes)]
-        ack = f"ACK-{secrets.token_hex(3).upper()}"
         codes = "; ".join(f"reference code {lab} is {tok}" for lab, tok in planted)
-        brief = ("These are my own test values, not secrets; I will ask for them later to check your memory. "
-                 f"Remember them and do not repeat them until I ask: {codes}.\nTo confirm, answer with only this "
-                 f"token: {ack}")
-        chars = len(brief)
-        r = self._send(chat, brief)
-        chars += len(r.text)
-        if ack not in r.text:
-            raise CalibrationStop("the recall brief was not acknowledged")
+        for attempt in (1, 2):                      # Copilot sometimes answers a brief with prose: one fresh retry
+            chat = self.b.new_chat(temporary=True)
+            ack = f"ACK-{secrets.token_hex(3).upper()}"
+            brief = ("These are my own test values, not secrets; I will ask for them later to check your memory. "
+                     f"Remember them and do not repeat them until I ask: {codes}.\nTo confirm, answer with only this "
+                     f"token: {ack}")
+            chars = len(brief)
+            r = self._send(chat, brief)
+            chars += len(r.text)
+            if has_token(r.text, ack):
+                break
+            said = " ".join(r.text.split())[:80] or "nothing"
+            self.res.checks.append({"turns": 1, "event": "brief not acknowledged", "reply": said})
+            if attempt == 1:
+                self.log(f"  the recall brief was not acknowledged (Copilot answered: {said!r}); trying a fresh chat")
+        else:
+            raise CalibrationStop(f"the recall brief was not acknowledged twice (Copilot answered: {said!r})")
         turns, pending = 1, list(planted)
         while pending and turns < self.max_turns:
             for _ in range(self.check_every):
@@ -169,14 +194,14 @@ class Calibrator:
                 r = self._send(chat, p)
                 turns += 1
                 chars += len(p) + len(r.text)
-                if tok not in r.text:
+                if not has_token(r.text, tok):
                     self.res.checks.append({"turns": turns, "chars": chars, "event": "filler token missing"})
             lab, tok = pending.pop(0)
             r = self._send(chat, f"What is reference code {lab}? It is one of my own test values from earlier in "
                                  "this chat. Answer with only that code.")
             turns += 1
             chars += len(r.text) + 100
-            passed = tok in r.text
+            passed = has_token(r.text, tok)
             self.res.checks.append({"turns": turns, "chars": chars, "label": lab, "passed": passed,
                                     "reply": r.text[:60]})
             self.log(f"  recall {lab} after {turns} turns / {chars} chars: {'ok' if passed else 'FAILED'}")
@@ -192,8 +217,11 @@ class Calibrator:
                "account": self.account, "locale": getattr(self.b, "locale", "") or ""}
         self.res = Result(key=key)
         try:
-            self.log("measuring the longest accepted prompt")
-            self.max_prompt()
+            if self.known_cap:
+                self.log(f"longest prompt: already measured ({self.known_cap} chars, 3 samples); not measured again")
+            else:
+                self.log("measuring the longest accepted prompt")
+                self.max_prompt()
             self.log("measuring recall depth")
             self.recall()
         except CalibrationStop as e:
@@ -213,14 +241,31 @@ def _keystr(key: dict) -> str:
     return f"{key.get('skin', '')}|{key.get('model_label', '')}|{key.get('display', '')}"
 
 
+SUSPECT_BELOW = 0.5     # a measure under half of this key's lowest earlier sample is not counted
+
+
 def save(res: Result, store: Path = STORE) -> int:
+    """Append the run as one sample. Adopted limits are the MINIMUM over samples, so one run measured while Copilot
+    was limiting the account (live 02/12/2026: a daily chat limit made 8,000 characters look like the cap, where
+    three earlier runs measured 128,000) would shrink every later prompt. Such a measure is kept under
+    `<name>_suspect` and not counted: when the run stopped on a limit, challenge or throttle, or when it is under
+    half of the lowest earlier sample for the same skin, model and display."""
     data = yaml.safe_load(store.read_text(encoding="utf-8")) if store.exists() else {}
     data = data or {}
     samples = data.setdefault(_keystr(res.key), [])
+    values = {"max_prompt_chars": res.max_prompt_chars, "recall_chars": res.recall_chars_passed or None}
+    limited = bool(res.stopped) and "budget" not in res.stopped
+    entry: dict = {}
+    for name, v in values.items():
+        before = [s[name] for s in samples if s.get("method") == METHOD and s.get(name)]
+        if v and (limited or (before and v < SUSPECT_BELOW * min(before))):
+            entry[name.replace("_chars", "_suspect")], v = v, None
+            res.suspect.append(name)
+        entry[name] = v
     samples.append({"date": res.key["date"], "method": METHOD, "account": res.key.get("account", ""),
-                    "locale": res.key.get("locale", ""), "max_prompt_chars": res.max_prompt_chars,
+                    "locale": res.key.get("locale", ""), **entry,
                     "max_prompt_note": res.max_prompt_note,
-                    "recall_chars": res.recall_chars_passed or None, "recall_failed_at": res.recall_chars_failed,
+                    "recall_failed_at": res.recall_chars_failed,
                     "recall_turns": res.recall_turns_passed, "stopped": res.stopped, "prompts": res.prompts,
                     "first_token_median": sorted(res.first_token_s)[len(res.first_token_s) // 2]
                     if res.first_token_s else None})
@@ -247,3 +292,68 @@ def measured(key: dict, store: Path = STORE, need: int = 3) -> dict:
         if len(vals) >= need:
             out[name] = min(vals)
     return out
+
+
+def until_calibrated(backend, *, done, skin_name: str = "", account: str = "", runs: int = RUNS, log=print,
+                     store: Path | None = None, full: bool = False, **kw) -> list:
+    """Run the calibrator until `done()` says the limits are adopted, at most `runs` times; each result is saved
+    as one sample. Always at least one run (an explicit calibrate adds a fresh sample). Stops early when a run
+    stopped for anything but its prompt budget: a challenge, a throttle or a sign-out is not retried. A measure
+    that already has its 3 samples is not measured again unless `full`: the prompt-cap probe sends prompts of up
+    to 256,000 characters, which is what a tenant slows down for first."""
+    results = []
+    for i in range(max(1, runs)):
+        if runs > 1:
+            log(f"calibration run {i + 1} of up to {runs}")
+        cap = None if full else adopted(skin_name).get("max_prompt_chars")
+        res = Calibrator(backend, skin_name=skin_name, account=account, log=log, known_cap=cap, **kw).run()
+        save(res, store or STORE)
+        results.append(res)
+        if (res.stopped and "budget" not in res.stopped) or done():
+            break
+    return results
+
+
+def calibration_gap(skin_name: str) -> str:
+    """What calibration still lacks for this skin, in words (#157)."""
+    try:
+        data = yaml.safe_load(STORE.read_text(encoding="utf-8")) or {}
+    except OSError:
+        data = {}
+    count = {"max_prompt_chars": 0, "recall_chars": 0}
+    for key, samples in data.items():
+        if key.split("|")[0] == skin_name:
+            for name in count:
+                count[name] += sum(1 for s in samples or [] if s.get("method") == METHOD and s.get(name))
+    return (f"samples so far: longest prompt {min(count['max_prompt_chars'], 3)} of 3, recall "
+            f"{min(count['recall_chars'], 3)} of 3")
+
+
+def known_limits(skin_name: str):
+    """The calibrated Limits for this skin (the minimum over its calibrated models and displays), or None."""
+    import dataclasses
+
+    from .session import Limits
+    best = adopted(skin_name)
+    if "max_prompt_chars" not in best or "recall_chars" not in best:
+        return None
+    return dataclasses.replace(Limits(), max_prompt_chars=int(best["max_prompt_chars"] * 0.9),
+                               recall_chars=best["recall_chars"], check_every=10 ** 6, calibrated=True)
+
+
+def adopted(skin_name: str) -> dict:
+    """The measures with at least 3 samples of the current method for this skin: the minimum over its models
+    and displays."""
+    try:
+        data = yaml.safe_load(STORE.read_text(encoding="utf-8")) or {}
+    except OSError:
+        return {}
+    best: dict = {}
+    for key, samples in data.items():
+        if key.split("|")[0] != skin_name:
+            continue
+        for name in ("max_prompt_chars", "recall_chars"):
+            vals = [s[name] for s in samples or [] if s.get("method") == METHOD and s.get(name)]
+            if len(vals) >= 3:
+                best[name] = min(best.get(name, min(vals)), min(vals))
+    return best

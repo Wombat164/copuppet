@@ -25,7 +25,8 @@ def test_ordinary_notices_are_noted_but_do_not_stop():
 
 def test_throttle_wording_variants():
     for text in ("You've reached your daily limit", "Please verify you are a human", "Are you a robot?",
-                 "unusual activity detected", "complete the CAPTCHA"):
+                 "unusual activity detected", "complete the CAPTCHA",
+                 "You've used your daily chat limit. Please try again tomorrow."):
         assert THROTTLE.search(text), text
     assert not THROTTLE.search("Here is the summary you asked for.")
 

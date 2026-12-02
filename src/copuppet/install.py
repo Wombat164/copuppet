@@ -230,7 +230,7 @@ def diagnose(*, online: bool = True) -> Report:
             calibrated = False
         rep.add(Check("calibration", "Calibration", "serve needs Copilot's measured limits (three short runs).",
                       OK if calibrated else FAIL, "measured" if calibrated else "not yet",
-                      "" if calibrated else "run copuppet calibrate three times (about 3 minutes)"))
+                      "" if calibrated else "run copuppet calibrate (it repeats until done, a few minutes per run)"))
     clients = ClientTokens().names()
     if clients:
         rep.add(Check("clients", "App keys for serve", "Each app that talks to serve has its own key.",
@@ -423,14 +423,12 @@ def _setup_chatbox(*, dry, yes, ask, out) -> int:
     except Exception:  # noqa: BLE001
         calibrated = False
     if not calibrated:
-        out("Chatbox talks to copuppet serve, which needs Copilot's measured limits: three short calibration runs, "
-            "about 3 minutes, a few Copilot messages.")
+        out("Chatbox talks to copuppet serve, which needs Copilot's measured limits: up to three calibration runs "
+            "of at most 30 paced Copilot prompts, a few minutes each.")
         if dry or not yes("Calibrate now?"):
-            out(f"Later: {command()} calibrate (three times)")
+            out(f"Later: {command()} calibrate")
             return 1
-        for i in range(3):
-            out(f"calibration run {i + 1} of 3 ...")
-            subprocess.run([sys.executable, "-m", "copuppet", "calibrate"], check=False)
+        subprocess.run([sys.executable, "-m", "copuppet", "calibrate"], check=False)   # repeats until adopted
     if dry:
         return 0
     tokens = ClientTokens()
