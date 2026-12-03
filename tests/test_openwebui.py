@@ -178,7 +178,7 @@ def test_a_decline_a_timeout_or_an_unknown_file_sends_nothing(desk):
     assert "marker" not in desk.status("openwebui", r["id"])
     text = desk.expand("openwebui", f"[copuppet document {r['id']}]")
     assert "secret plan" not in text
-    slow = owui.Desk(18470, opener=lambda u: None, wait_s=0)
+    slow = owui.Desk(18470, opener=lambda u: None, wait_s=-1)   # already past: the Windows clock can repeat a value
     r2 = slow.submit("openwebui", "b.docx", make_docx("x"))
     assert slow.status("openwebui", r2["id"])["state"] == "expired"
     assert desk.submit("openwebui", "run.exe", b"MZ")["state"] == "refused"
