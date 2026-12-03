@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.1.8 (unreleased)
+
+Documents, a window first, and calibration that spares Copilot's daily allowance. Not released yet: the rest of
+0.1.8 follows (docs/roadmap.md).
+
+- Documents (#151): copuppet reads and makes PDF, Word, Excel and PowerPoint files with no Office needed, in a
+  contained process. You see the exact text before any of it goes to Copilot, and all of a produced file's text,
+  its fingerprint and its links before it is written. In the app: Attach or drop. In the terminal: `/attach`,
+  `ask --file`, `drive --docs read|write`. Excel formulas are listed and flagged when they reach outside the file;
+  PDF files are made with Typst. `doctor` checks each format.
+- The window first (#178, operator decision): setup recommends the copuppet app; `python -m copuppet` opens the
+  window you chose; a first start or an update offers only the setup steps that are missing or new.
+- Calibration (#184): one run a day by default, about 6 to 10 prompts, used provisionally from the first run, so
+  `serve` starts the same day and your daily Copilot allowance stays free.
+- Hardening from red team 19 (#170): a produced file's read-back must be complete and equal to its content;
+  copuppet's guidance travels outside the data Copilot reads; folder labels follow the real path.
+
 ## 0.1.7.2 (2026-12-02)
 
 Upgrading: `py -m pip install --user -U copuppet` (or `python -m pip ...`), or run the new `install.ps1`. Then run
