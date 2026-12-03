@@ -8,7 +8,7 @@
 # To remove copuppet, its Python and uv again:  powershell -ExecutionPolicy Bypass -File .\install.ps1 -Uninstall
 #
 # If your organisation blocks scripts, use the Python path instead (same result):
-#     py -m pip install --user "copuppet[edge,mcp]"
+#     py -m pip install --user "copuppet[edge,mcp,docs]"
 #     py -m copuppet install
 #
 # This file is ASCII only on purpose (PowerShell 5.1 reads files without a BOM as ANSI).
@@ -51,7 +51,7 @@ function Stop-WithHelp([string]$Why, [string]$Next) {
     Say ""
     Say "copuppet could not be installed: $Why"
     Say "Next: $Next"
-    Say "The Python path also works: py -m pip install --user ""copuppet[edge,mcp]""  then  py -m copuppet install"
+    Say "The Python path also works: py -m pip install --user ""copuppet[edge,mcp,docs]""  then  py -m copuppet install"
     exit 2
 }
 
@@ -166,9 +166,9 @@ if ($have -and ([version]$have -gt [version]$Version) -and -not $AllowDowngrade)
 if ($have -ne $Version) {
     Say ""
     Say "Needed: copuppet $Version with Microsoft Edge support, and Python 3.12 for it, from pypi.org and python.org"
-    Say "builds (about 100 MB in all), installed into $Root."
+    Say "builds and the document libraries (about 140 MB in all), installed into $Root."
     if (-not (Ask "Install it?")) { Stop-WithHelp "you did not allow the install." "run this again when you are ready." }
-    & $Uv tool install --force --python 3.12 "copuppet[edge,mcp]==$Version"
+    & $Uv tool install --force --python 3.12 "copuppet[edge,mcp,docs]==$Version"
     if ($LASTEXITCODE -ne 0) { Stop-WithHelp "uv could not install copuppet (exit $LASTEXITCODE)." "see $Log; a proxy or TLS inspection is the usual cause." }
 }
 try { & $exe --version | Out-Null }

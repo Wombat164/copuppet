@@ -817,7 +817,7 @@ Copilot gets instructions and supplies content, never the code that reads or bui
 run. All four formats in and out; PDF through Typst; edits in place after approval with a backup; any formula,
 listed on the card; Office automation when installed and approved, also on the person's own files with a warning.
 
-**Built (slices S0 to S5; S4 in #169, S5 in the PR after it).**
+**Built (slices S0 to S5, S7 and S8; S4 in #169, S5 in #177).**
 - S0 and S1: the shared containment module; the skill loader with a hashed manifest; the contained document
   worker (job object, guards, zip precheck); the Word reader; `read_document` with the document-send card;
   `use_skill`; the guide index in the brief.
@@ -837,9 +837,20 @@ listed on the card; Office automation when installed and approved, also on the p
   - PDF: a fixed Typst template that gets the content as one JSON string through `sys_inputs`; no files, packages
     or system fonts. The read-back checks every passage in order, and the inventory refuses any PDF action or
     annotation that is not an approved link.
+- S7: documents in the terminal.
+  - `/attach PATH [select]` and `/file PATH` in chat, and `copuppet ask --file report.pdf`, all on the same path:
+    parsed in the worker, neutralised and redacted, one document-send card per window, then fed to the chat.
+  - With no terminal, a document is refused. A document of the other label asks before it joins the chat
+    (CM-69).
+  - `/skills` lists the guides. A drive names the files it wrote (`files` in `--json`).
+  - A document in an MCP or switched-off run says where it can be read.
+- S8: doctor and installer.
+  - Doctor reports `docs-libs` (a real build and read-back per format in the contained worker), `docs-contain`,
+    `docs-versions` (against `skills/reviewed-versions.json`), `docs-motw` and `skills`.
+  - `install.ps1` and the Python path install the `docs` extra, and the wizard's last lines mention `/attach`.
 
 Red team 19 (2026-12-03) found gaps in S0 to S4. They are listed on the rules below and in the seam map, and fixed
-in #170 before S4 merged. Next: S7, S8 and S11, then S6, S9 and S10; the order and the deferral line are in
+in #170 before S4 merged. Next: S11, then S6, S9 and S10; the order and the deferral line are in
 docs/roadmap.md. The design spec is in the private repository.
 
 - **CM-73** (partial): Skill text is read only from the package (and, later, from ~/.copuppet/skills); nothing in a document, an observation, a reply, memory or project rules is ever loaded as a skill; Copilot can name only offered skills.
@@ -856,7 +867,7 @@ docs/roadmap.md. The design spec is in the private repository.
 - **CM-84** (partial): A produced or edited file is written only after approval of a card bound to the sha256 of the file's bytes, with a preview read back from those bytes, complete and equal to the approved content block by block, and shown whole; exactly those bytes are written (an edit keeps a backup), then marked as from the internet, the mark written before the data.
 - **CM-85** (planned): Office is automated only when installed, switched on and approved by a trusted person, through copuppet's fixed script: macros force-disabled, alerts off, read-only opens, a wall clock that ends the script and the Office process it started, objects released; on the person's own files the card warns that Protected View is skipped.
 - **CM-86** (planned): App documents: attachments are uploaded with a size cap into copuppet's own folder under a random name; a dropped file never navigates the window; the card shows what will be sent; downloads are single-use tickets for files this session produced, served as attachments with nosniff after a hash re-check.
-- **CM-87** (planned): Doctor reports, read only and with stable ids, whether each format works in the contained worker, the reviewed versions, the mark-of-the-web support and Office; a missing extra is a supported state with a next step.
+- **CM-87** (partial): Doctor reports, read only and with stable ids, whether each format works in the contained worker, the reviewed versions, the mark-of-the-web support and Office; a missing extra is a supported state with a next step.
 - **H-10** (open): line marking with passage ids lowers how often Copilot follows instructions inside a document.
 - **H-11** (open): Copilot's content JSON passes the format schemas at least 80% of the time at uncalibrated limits.
 

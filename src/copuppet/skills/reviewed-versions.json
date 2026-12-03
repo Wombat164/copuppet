@@ -1,0 +1,5 @@
+{
+  "note": "Document libraries as reviewed for copuppet (licence, maintainers, native code, network use, recent CVEs). doctor warns when the installed version differs.",
+  "reviewed": {"pypdf": "7.2.0", "python-docx": "1.2.0", "python-pptx": "1.0.2", "openpyxl": "3.1.5",
+               "defusedxml": "0.7.1", "lxml": "6.2.1", "typst": "0.15.2"}
+}
