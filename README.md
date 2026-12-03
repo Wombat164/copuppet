@@ -10,11 +10,16 @@ the fuzzy parts (rewording, summarising, classifying, drafting) and never trusts
 > Status: early. The `edge` backend works end to end, headless by default; the `winapp` backend is not
 > implemented yet.
 
-Talk to it straight away, once you have a skin (see "First run" below):
+Start it:
 
 ```
-python -m copuppet                 # a chat in your terminal: type, Copilot answers; /help, /new, /quit
+python -m copuppet                 # opens the window you chose at setup: the copuppet app, unless you chose otherwise
 ```
+
+The first time, copuppet offers its setup: it learns Copilot's page once (you sign in and answer a few questions)
+and asks how you want to use it. A window is recommended: the copuppet app (see "The app" below). After an update
+it offers only the setup steps that are new. Advanced users can choose the terminal instead; then
+`python -m copuppet` opens a chat in the terminal (type, Copilot answers; /help, /new, /quit).
 
 copuppet finds your skin by itself: `--skin DIR`, else `COPUPPET_SKIN`, else the default you set once with
 `python -m copuppet config set skin DIR`, else the only skin under `~/.copuppet/skins/`. Every command's
@@ -39,10 +44,11 @@ copuppet mcp --root DIR --skin DIR                                     # the sam
   call cannot change them. Writes are offered to the client as a confirmation question and declined when the
   client cannot ask one.
 
-Before relying on long sessions, measure your own Copilot: `copuppet calibrate --skin DIR` sends at most 30
-paced prompts per run and records the longest prompt the editor accepts and how far back a chat still remembers.
-It repeats itself (at most three runs) until it has three samples for the same model and display; sessions then use
-the smallest measured values instead of the cautious defaults (`--once` takes one sample). It stops at once on any captcha, throttle or limit notice.
+Before relying on long sessions, measure your own Copilot: `copuppet calibrate` sends about 6 to 10 paced prompts
+and records the longest prompt the editor accepts and how far back a chat still remembers. One run a day is the
+default, so calibration never uses up your daily Copilot allowance. From the first run on, sessions and `serve` use
+the measured values provisionally (the smallest minus 10%); from three runs on they use them fully
+(`--more` takes up to three runs now). It stops at once on any captcha, throttle or limit notice.
 
 Give Copilot a document to read, then ask about it:
 
@@ -211,9 +217,30 @@ that does not matter: copuppet and `copuppet discover` launch Edge through Playw
 
 ## The app: a window for Copilot
 
-`python -m copuppet app` opens a small window (Microsoft Edge in app mode, no install) where you chat with Copilot
-or let it work on a folder you pick. Every change it proposes appears as a card with the whole content; nothing
-happens without your Allow, and what Copilot may do at all starts switched off in Settings. Close the window to stop.
+`python -m copuppet app` (or `python -m copuppet` once the app is your choice) opens a small window (Microsoft Edge
+in app mode, no install) where you chat with Copilot or let it work on a folder you pick. Every change it proposes
+appears as a card with the whole content; nothing happens without your Allow, and what Copilot may do at all starts
+switched off in Settings. Attach a PDF, Word, Excel or PowerPoint file with the Attach button or by dropping it on
+the window (see "Documents" below). Close the window to stop.
+
+## Documents: PDF, Word, Excel and PowerPoint
+
+copuppet reads and makes these four formats itself, with no Office needed (install the `docs` extra; `install.ps1`
+does). Every document is opened only in a separate, contained Python process with no network, and checked before
+any library reads it (size, zip bombs, macros, external links).
+
+- **Give Copilot a document.** In the app: Attach. In the terminal chat: `/attach report.pdf pages 1-5`. One
+  question: `python -m copuppet ask --file report.pdf "What changed?"`. You first see what copuppet found (secrets
+  it will redact, hidden characters, links, lines that read like instructions to an AI), then the exact text that
+  would go to Copilot. Nothing is sent before your OK; a decline sends nothing.
+- **Let Copilot read documents in a folder:** `drive --docs read` (in the app: the switch in Settings). Each
+  document's text needs your OK, as above. Copilot cites lines by id, like `[s1.p12]`.
+- **Let Copilot make documents:** `drive --docs write` (in the app: the switch). Copilot supplies the content as
+  data; copuppet builds the file, reads it back and shows you all of its text, its fingerprint and every link;
+  only those exact bytes are written, as a new file in the folder's `_copuppet_out`, marked as from the internet
+  so Office opens it in Protected View. In Excel files, text stays text and every formula is listed for you, with
+  a warning on formulas that reach outside the file (web, other workbooks, DDE). PDF files are made with Typst.
+- `copuppet doctor` checks each format, the library versions and whether files can be marked.
 
 ## Using copuppet as an MCP server
 
@@ -294,4 +321,5 @@ session at human scale, not for scraping, bulk use or getting around limits.
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE). The libraries copuppet uses for documents keep their own licences; see
+[NOTICE](NOTICE).

@@ -1,0 +1,16 @@
+copuppet
+Copyright (c) the copuppet authors. Licensed under the MIT licence (see LICENSE).
+
+copuppet's optional "docs" extra installs these libraries, which keep their own licences. copuppet does not
+include their code; pip installs them from PyPI. Versions copuppet reviewed: src/copuppet/skills/reviewed-versions.json.
+
+- pypdf: BSD-3-Clause. https://github.com/py-pdf/pypdf
+- python-docx: MIT. https://github.com/python-openxml/python-docx
+- python-pptx: MIT. https://github.com/scanny/python-pptx (brings Pillow, HPND; XlsxWriter, BSD-2-Clause)
+- openpyxl: MIT. https://foss.heptapod.net/openpyxl/openpyxl (brings et-xmlfile, MIT)
+- defusedxml: PSF-2.0. https://github.com/tiran/defusedxml
+- lxml: BSD-3-Clause. https://lxml.de
+- typst (the Python binding of the Typst compiler): Apache-2.0. https://github.com/messense/typst-py
+
+The guidance texts in src/copuppet/skills/*/SKILL.md were written for copuppet after the approach of Anthropic's
+Agent Skills (https://github.com/anthropics/skills, Apache-2.0); no text was copied.
