@@ -738,8 +738,14 @@ scope.
   functions or web search.
 - The cost finding above sets one turn per message: `copilot-local` for its tasks, with tags, follow-ups and
   autocomplete off.
-- Open point (#180): Open WebUI extracts uploaded documents itself, so copuppet's document card does not happen on
-  that path.
+- Documents (operator, 2026-12-03; #182). Open WebUI's own extraction and retrieval are off. A copuppet tool inside
+  Open WebUI hands files to copuppet's worker, and the card is shown and decided by copuppet on 127.0.0.1, because
+  an external front end does not attest exact rendering (as with ACP, CM-67).
+
+- **CM-97** (planned): In Open WebUI, a document reaches Copilot only through copuppet's own shipped tool. The tool
+  hands the file unchanged to the contained worker, and the document-send card is shown and decided by copuppet on
+  127.0.0.1. Open WebUI's extraction and retrieval are off. A decline or a timeout sends nothing, and the tool is
+  installed by the wizard, never fetched.
 
 - **CM-96** (planned): The setup wizard recommends a GUI and installs and configures Open WebUI by default. It is
   pinned, in user scope and its size is stated. It listens on 127.0.0.1 only with sign-in on, and has no code

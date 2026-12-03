@@ -86,6 +86,8 @@ The work goes in this order. Each step's rules land with it (docs/model.md, Skil
 
 **Golden path** (operator, 2026-12-03): onboarding ends in a GUI, and Open WebUI is that GUI.
 - #180: the wizard installs and configures Open WebUI safely (CM-96), with the app as the fallback.
+- #182: documents in Open WebUI go through a copuppet tool. copuppet's worker and card do the checking, and Open
+  WebUI's own extraction is off (CM-97).
 - #178: the deployment state and a start-up check, so a bare `python -m copuppet` opens the chosen GUI.
 - Both belong to the default experience, so neither is deferrable.
 

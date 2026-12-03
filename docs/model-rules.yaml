@@ -574,6 +574,12 @@ rules:
     seam: agent
     statement: 'The setup wizard recommends a GUI and installs and configures Open WebUI by default: pinned, in user scope, its size stated; listening on 127.0.0.1 only with sign-in on; no code execution, tools, functions or web search; copilot-local for its tasks with tags, follow-ups and autocomplete off; its own serve key; one Start-menu entry that starts serve and Open WebUI and opens the browser. When it cannot be installed or started the wizard says why and offers the app; the terminal is offered as the advanced choice.'
     issue: 180
+  - id: CM-97
+    kind: rule
+    status: planned
+    seam: agent
+    statement: 'In Open WebUI a document reaches Copilot only through copuppet''s own shipped tool: the file goes unchanged to the contained worker, the document-send card is shown and decided by copuppet on 127.0.0.1 (an external front end does not attest exact rendering), Open WebUI''s extraction and retrieval are off, a decline or timeout sends nothing, and the tool is installed by the wizard, never fetched.'
+    issue: 182
   - id: H-10
     kind: hypothesis
     status: open
