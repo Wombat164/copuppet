@@ -96,13 +96,17 @@ Done when:
 
 ## 0.1.9: contracts and seams
 The seam map in docs/model.md (v5) lists each seam's contract and open gaps. 0.1.9 closes the gaps that are not
-document-specific, contracts first. If 0.1.9 runs long, everything after the first two groups moves to a 0.1.12.
+document-specific, contracts first. The decide loop follows them as their first real user. If 0.1.9 runs long, the
+groups after evidence gaps move to a 0.1.12, except #119, which triage in 0.1.10 needs.
 - **Contracts:**
   - #171 a JSON Schema per action, MCP tool hints and refusals with a next step (CM-89);
   - #172 the contained worker behind an operating-system boundary (CM-78);
   - #173 deciding which actions policy may approve (CM-92);
   - #122 one ledger schema (CM-70);
   - #88 keying the ledger chain and anchoring its head outside copuppet's folder (CM-91).
+- **#175 The decide loop** (CM-93, CM-95; operator, 2026-12-03). Decisions in the person's register are asked in
+  dependency order, keystone first. Each question has cited context, what it unblocks, several options and a
+  recommended path. Only the person records an answer. See docs/model.md, Work loops.
 - **Evidence gaps:**
   - #128 evidence gaps (skip-proof gate, AMSI stop, real queue, CM-42 and CM-48 clauses);
   - #164 the relay flake;
@@ -117,26 +121,19 @@ document-specific, contracts first. If 0.1.9 runs long, everything after the fir
   - #106 CLI profiles;
   - #73 hand-over brief v2.
 - **Knowledge:**
-  - #119 the knowledge read port (CM-66);
+  - #119 the knowledge read port (CM-66), pinned to 0.1.9 because triage in 0.1.10 needs it;
   - #107 and #108 notes;
   - #109 an MCP client;
   - #110 neurokeeper engines.
 
 ## 0.1.10: mail, read and triage
 - #158 Outlook mail: read and triage. Classic Outlook first, Graph as the fallback; never sends.
+- #176 The triage loop (CM-93, CM-94; operator, 2026-12-03). Triage is the reason to read mail, so they ship
+  together. Mail, documents and attachments go into the todo register, one proposal per item (add context, new,
+  supersede, no action), and the person accepts each line on one card. Needs #119 (0.1.9).
 
 ## 0.1.11: mail drafts
 - #160 Reply drafts to the sender, plain text, never sent.
-
-## Work loops (milestone to be chosen)
-copuppet runs the person's backlog: Python keeps the state, Copilot proposes, the person decides (docs/model.md, Work
-loops; seam R).
-- #175 **Decide loop.** Decisions are asked in dependency order, keystone first. Each question carries cited context,
-  what it unblocks, several options and a recommended path. Only the person records an answer. It needs documents
-  (#151) and provenance (#152), so it can follow 0.1.8.
-- #176 **Triage loop.** Mail, documents and attachments go into the todo register. Each item gets one proposal (add
-  context, new, supersede, no action), and the person accepts each line on one card. It needs mail (#158) and the
-  knowledge read port (#119).
 
 ## 0.2.0: Python end to end
 - #32 An own Edge backend over a CDP pipe, standard library only, replacing Playwright and its bundled Node.js;
