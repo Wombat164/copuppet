@@ -379,6 +379,9 @@ class App:
                     self.conversation = self.model.chat()
                     self.register = Register()
                 r = self.conversation.say(text)
+                s = getattr(self.conversation, "_s", None)
+                if s is not None and hasattr(s, "meter"):
+                    self.emit({"type": "meter", "where": "chat", **s.meter()})                 # #154
                 self.emit({"type": "reply", "text": r.text, "web": "web_citation" in (r.markers or []),
                            "sources": list(getattr(r, "sources", None) or []), **cited(r.text, self.register)})
             except Exception as e:                      # noqa: BLE001 - shown to the person, with the reason
