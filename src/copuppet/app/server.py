@@ -132,6 +132,8 @@ class App:
         self.files: dict = {}                # id -> {"path", "name", "sha"}: documents this app session produced
         self.tickets: dict = {}              # ticket -> (file id, expiry)
         self.sent_docs = 0
+        from ..provenance import Register
+        self.register = Register()           # #152: the sources this app's chat was given
         self.last_ledger = ""                # #155: the last task's ledger when it changed files
         self._sweep()
 
@@ -258,7 +260,7 @@ class App:
                 if self.conversation is None:
                     self.conversation = self.model.chat()
                 self.sent_docs += 1
-                att = load(str(a["path"]), select_spec, sid=f"s{self.sent_docs}")
+                att = load(str(a["path"]), select_spec, sid=f"s{self.sent_docs}", register=self.register)
                 att.name = a["name"]
                 session = self.conversation._s
                 broker = Broker([AppAdapter(self, where="chat")], ledger=getattr(session, "ledger", None), run="app")
@@ -274,7 +276,7 @@ class App:
                 session.mark(att.label, att.name)
                 n = self.conversation.feed(att.name, text)
                 self.emit({"type": "attached", "id": aid, "name": att.name, "parts": n,
-                           "cite": f"s{self.sent_docs}"})
+                           "cite": att.lines[0].split(" ", 1)[0].strip("[").split(".")[0]})
             except AttachError as e:
                 self.emit({"type": "error", "text": str(e)[:500], "where": "chat"})
             except Exception as e:                      # noqa: BLE001 - shown to the person, with the reason
@@ -373,13 +375,15 @@ class App:
             try:
                 self.runner.cfg = dataclasses.replace(self.runner.cfg, keep_links=self.switches["keep_links"])
                 if new or self.conversation is None:
+                    from ..provenance import Register
                     self.conversation = self.model.chat()
+                    self.register = Register()
                 r = self.conversation.say(text)
                 s = getattr(self.conversation, "_s", None)
                 if s is not None and hasattr(s, "meter"):
                     self.emit({"type": "meter", "where": "chat", **s.meter()})                 # #154
                 self.emit({"type": "reply", "text": r.text, "web": "web_citation" in (r.markers or []),
-                           "sources": list(getattr(r, "sources", None) or [])})
+                           "sources": list(getattr(r, "sources", None) or []), **cited(r.text, self.register)})
             except Exception as e:                      # noqa: BLE001 - shown to the person, with the reason
                 self.emit({"type": "error", "text": f"{type(e).__name__}: {e}"[:500]})
             finally:
@@ -430,6 +434,8 @@ class App:
                 for aid in [k for k, a in self.attachments.items() if a.get("for") == "task"]:
                     self.attachments[aid]["for"] = None          # an attachment serves one task
                 self.emit({"type": "task-end", "status": res.status, "reason": res.reason, "answer": res.answer,
+                           "cites": list(getattr(res, "sources", None) or []),
+                           "links": list(getattr(res, "links", None) or []),
                            "steps": res.steps, "undo": bool(self.last_ledger)})
             except Exception as e:                      # noqa: BLE001
                 self.emit({"type": "error", "text": f"{type(e).__name__}: {e}"[:500]})
@@ -490,6 +496,14 @@ class App:
                 continue
             out.append({"ledger": p.name, "goal": goal, "status": status})
         return out
+
+
+def cited(text: str, register) -> dict:
+    """#152: the citations in a reply, checked against the register, and its links, classified."""
+    from dataclasses import asdict
+
+    from ..provenance import check, links
+    return {"cites": [asdict(f) | {"line": f.line()} for f in check(text, register)], "links": links(text)}
 
 
 def pick_folder() -> str:

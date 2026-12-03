@@ -611,6 +611,13 @@ rules:
     status: enforced
     seam: person
     statement: 'The usage meter states what it measures: this chat''s characters and turns against the point where copuppet moves to a fresh chat, marked as an estimate (Copilot counts tokens), whether the limits are calibrated or provisional, the fresh chats so far, the run''s characters against its budget, and today''s turns and characters sent from this PC, counted by real runs only; a failing count never stops a turn.'
+  - id: CM-102
+    kind: rule
+    status: enforced
+    seam: planner
+    statement: 'Citations in Copilot''s answers and replies are checked against copuppet''s per-run register: a quote [sN.pM "words"] is "found" only when it occurs exactly in that passage after NFKC and whitespace normalisation, otherwise "differs" with a word diff; a citation without a quote, a quote under MIN_QUOTE characters and an unknown id say so; the label never says checked or true; links in answers are classified (web, intranet, bare address, international name, blocked scheme) and open in the app only after their warning, never with an opener; the ledger keeps counts, not text.'
+    binds:
+      - copuppet.provenance:MIN_QUOTE = 12
   - id: H-10
     kind: hypothesis
     status: open

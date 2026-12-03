@@ -337,8 +337,10 @@ def ask(skin, a) -> int:
                 print(text, file=sys.stderr)
                 return input("Send this to Copilot? [y/N] ").strip().lower() in ("y", "yes", "j", "ja")
             broker = Broker([terminal(confirm, True)], run="ask")
+            from .provenance import Register
+            register = Register()
             for n, f in enumerate(docs, 1):
-                att = load(f, sid=f"s{n}")
+                att = load(f, sid=f"s{n}", register=register)
                 files.append((att.name, approved_text(att, broker, "one new Copilot chat")))
         runner = Runner(RunConfig(skin=a.skin, backend=a.backend, display=a.display, verbose=a.verbose,
                                   allow_kept_chats=a.allow_kept_chats))
@@ -615,7 +617,9 @@ def drive_or_serve(a) -> int:
             relay.end(res.status if res is not None else "error")
     if a.json:
         print(json.dumps({"status": res.status, "copilot_output": res.answer, "steps": res.steps, "plan": res.plan,
-                          "reason": res.reason, "files": list(getattr(res, "files", None) or [])},
+                          "reason": res.reason, "files": list(getattr(res, "files", None) or []),
+                          "sources": list(getattr(res, "sources", None) or []),
+                          "links": list(getattr(res, "links", None) or [])},
                          ensure_ascii=False))
     else:
         print(f"[{res.status} after {res.steps} steps{': ' + res.reason if res.reason else ''}]")
@@ -623,6 +627,8 @@ def drive_or_serve(a) -> int:
             print(f"wrote {f}")
         if res.answer:
             print(res.answer)
+            for note in getattr(res, "notes", None) or []:      # #152: cited sources and links, checked
+                print(note)
     return 0 if res.status == "finished" else 1
 
 

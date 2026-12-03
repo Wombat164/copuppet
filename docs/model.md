@@ -234,6 +234,37 @@ Red team 18 (RT18-5 to RT18-7) shaped this.
 - **CM-103** (enforced): The usage meter states what it measures. The chat fill is marked as an estimate, and the
   calibration state is shown. Today's totals are counted only by real runs, and a failing count never stops a
   turn.
+## Provenance (2026-12-03, #152, CM-102)
+Minimal provenance, as red team 18 cut it: exact quotes or ids, source classes, a link policy.
+- **Citing.** Copilot cites `[s1.p12]` or quotes `[s1.p12 "the exact words"]`. The ids are copuppet's own, per run,
+  from the register that also feeds the document cards (RT18-3). Attachments in chat and the app use the same
+  register.
+- **Checking.** A quote is "found" only when it occurs exactly in that passage after NFKC and whitespace
+  normalisation. Anything else is "quote differs" with a word diff, so a flipped number or negation never passes
+  (RT18-2).
+  - "Cited, no quote", "quote too short to check" (under 12 characters) and "unknown source" say what they are.
+  - The label is never "checked" or "true", because a found quote shows the words are there, not that they support
+    the claim (RT18-1).
+  - Untrusted sources are named as untrusted.
+- **Links.** Links in answers are classified:
+  - web;
+  - intranet: private, loopback or link-local addresses, single-label names, .local, .corp and the like;
+  - a bare public address;
+  - an international (xn--) name;
+  - blocked: file, smb, ms-*, search-ms, javascript and other schemes.
+- **Where it shows.**
+  - Terminal: a footer under the answer or reply, and the links to check before opening.
+  - App: a "Sources Copilot cited" list. Each entry expands to show the passage, which stays open until closed
+    (WCAG 1.4.13: no hover-only content).
+  - App links: the first click shows the warning, the second opens the link with `noopener,noreferrer`. A blocked
+    scheme only explains why.
+- **Ledger.** It keeps counts per status and per link class, not text.
+- **Not yet:** marking Copilot's own claims that cite nothing (quiet by default: unmarked text is Copilot's own),
+  and classes for script output and your own input.
+
+- **CM-102** (enforced): Citations are checked against copuppet's per-run register: a quote is found only when it
+  is exact after normalisation, otherwise it differs, shown with a word diff. The label never says checked. Links
+  are classified and open only after their warning. The ledger keeps counts, not text.
 
 ## Backend contract
 ```
@@ -849,6 +880,15 @@ scope.
   the app. The terminal is offered as the advanced choice.
 
 ## The app (2026-11-30): a minimal desktop window for people without opencode
+**Built (#149, 2026-12-03): diffs that read like a review.**
+- The card's diff is parsed into rows and drawn from data, so every character is still added as text, the
+  approval hash covers the raw text, and CM-56 is unchanged.
+- Changed words are marked inside paired changed lines, using a word LCS in the page (GitHub's diff colours). Above
+  300 tokens or 2,000 characters, the lines are shown plain (RT18-12).
+- Unified and split views show the same lines, with +/- counts per file.
+- Only unchanged diff context folds: runs over 8 lines keep 3 at each end, behind "Show N unchanged lines". Plain
+  text (a document, a script) and changed lines never fold, so scrolling to the end always passes every change.
+
 Goal: `copuppet app` opens a desktop-looking window (Edge app mode, the Edge copuppet already needs) where a person
 chats with Copilot, works on a folder with live steps and approval cards, flips capability switches and sees run
 history. No install, no new runtime (C1, C2, C5). It replaces the terminal chat improvements (#104, closed) and

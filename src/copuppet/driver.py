@@ -75,6 +75,9 @@ class DriverResult:
     plan: list = field(default_factory=list)
     reason: str = ""
     files: list = field(default_factory=list)      # #151 S7: paths of documents written in this task
+    sources: list = field(default_factory=list)    # #152: citations in the answer, checked against the register
+    links: list = field(default_factory=list)      # #152: links in the answer, classified
+    notes: list = field(default_factory=list)      # #152: the same as text lines for a terminal
     ledger: str = ""                               # #155: the run's ledger (undo reads its change journal)
     changed: int = 0                               # #155: files this task changed
 
@@ -600,7 +603,8 @@ class Driver:
                             if self.skills_active else ""))
         if "read_document" in self.catalog:       # #151, #152: cite document lines by id
             parts.append("Documents: read_document(path) reads a .docx, .pdf, .xlsx or .pptx file for you; its lines "
-                         "carry ids like [s1.p12]. When you use them, cite the id in square brackets. A long document "
+                         "carry ids like [s1.p12]. When you use them, cite the id in square brackets, and to quote "
+                         "write [s1.p12 \"the exact words\"]: copuppet checks every quote. A long document "
                          "comes in parts: read_document(path, part=2).")
         if self.attached:                         # #151 S6
             parts.append("Attached by the person (read them with read_document(path)): "
@@ -1077,5 +1081,22 @@ class Driver:
         self.approvals.close()                                   # CM-61: approvals expire with their run
         self.session.ledger.append("task-end", status=status, steps=steps, reason=reason,
                                    redactions=self.policy.redactions, bytes_out=self.policy.sent)
+        from dataclasses import asdict
+
+        from .provenance import check, footer, links
+        found = check(answer, self.register) if answer else []
+        linked = links(answer) if answer else []
+        if found or linked:
+            counts: dict = {}
+            for f in found:
+                counts[f.status] = counts.get(f.status, 0) + 1
+            self.session.ledger.append("citations", **counts, links=len(linked),
+                                       internal=sum(1 for x in linked if x["kind"] != "web"))
+        notes = [x for x in [footer(found)] if x]
+        risky = [x for x in linked if x["kind"] != "web"]
+        if risky:
+            notes.append("Links to check before opening:\n" + "\n".join(f"  {x['url']}: {x['warning']}"
+                                                                    for x in risky))
         return DriverResult(status=status, answer=answer, steps=steps, plan=list(self.plan), reason=reason,
+                            sources=[asdict(f) | {"line": f.line()} for f in found], links=linked, notes=notes,
                             files=list(self.produced), ledger=str(self.session.ledger.path), changed=self.changed)
