@@ -66,7 +66,7 @@ def test_recall_filler_follows_the_measured_cap():
 
 
 def test_budget_is_a_hard_cap():
-    res = cal(copilot(), budget=10)
+    res = cal(copilot(), budget=10, recall_target=10 ** 9)
     assert res.prompts == 10 and "budget" in res.stopped
 
 
@@ -145,11 +145,12 @@ def test_calibrate_repeats_until_the_limits_are_adopted_then_stops(tmp_path, mon
     from copuppet.provider import known_limits
     _store(tmp_path, monkeypatch)
     lines = []
-    runs = until_calibrated(FakeBackend([copilot()] * 400), done=lambda: known_limits("t") is not None,
+    full = lambda: known_limits("t", provisional=False) is not None            # noqa: E731
+    runs = until_calibrated(FakeBackend([copilot()] * 400), done=full, runs=3,
                             skin_name="t", log=lines.append, pace=(0, 0), filler_chars=6000, max_probe=64000)
-    assert len(runs) == 3 and known_limits("t") is not None
+    assert len(runs) == 3 and full()
     assert "calibration run 3 of up to 3" in lines
-    again = until_calibrated(FakeBackend([copilot()] * 200), done=lambda: known_limits("t") is not None,
+    again = until_calibrated(FakeBackend([copilot()] * 200), done=full, runs=3,
                              skin_name="t", log=lines.append, pace=(0, 0), filler_chars=6000, max_probe=64000)
     assert len(again) == 1                                    # already adopted: one fresh sample, no more
 
@@ -223,7 +224,8 @@ def test_a_measure_with_its_three_samples_is_not_measured_again(tmp_path, monkey
         sent.append(len(prompt))
         return prose(prompt, turn)
     lines = []
-    until_calibrated(FakeBackend([watch] * 400), done=lambda: known_limits("t") is not None, skin_name="t",
+    until_calibrated(FakeBackend([watch] * 400), done=lambda: known_limits("t", provisional=False) is not None,
+                     skin_name="t",
                      log=lines.append, pace=(0, 0), filler_chars=6000, max_probe=64000, runs=3)
     assert adopted("t")["max_prompt_chars"]
     sent.clear()

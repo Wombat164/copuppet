@@ -40,6 +40,7 @@ class Limits:
     max_rotations: int = 20
     max_prompt_chars: int = 8000       # uncalibrated conservative default; longer prompts are refused
     calibrated: bool = False
+    provisional: bool = False          # from 1 or 2 samples: the minimum minus 10% (operator decision 2026-12-03)
 
 
 @dataclass
@@ -114,7 +115,8 @@ class Session:
             if got:
                 self.limits = dataclasses.replace(self.limits, calibrated=True,
                                                   **{k: v for k, v in got.items() if hasattr(self.limits, k)})
-                self.ledger.append("limits", source="calibrated", **got)
+                self.ledger.append("limits", source="provisional" if got.get("provisional") else "calibrated",
+                                   **got)
         elif handle.model_label != self.model_label:
             raise SessionStop(f"the model changed ('{self.model_label}' -> '{handle.model_label}'); Limits belong to "
                               "a model; next: recalibrate, then start a new session (I9)")

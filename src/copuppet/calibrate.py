@@ -10,9 +10,15 @@ One run measures, at human-scale pacing and within a hard prompt budget:
 - turn behaviour: any limit marker, refusal or error on the way.
 Stops at once on a challenge or limit marker, a sign-out, an error, or throttle-like reply text (I12).
 
-Samples are stored in ~/.copuppet/limits.yaml keyed by skin, model and display, dated. Limits adopt measured
-values only from 3 samples on, keeping the minimum; until then the conservative defaults stay. `until_calibrated`
-takes those samples in one go (one command, not three), stopping as soon as the limits are adopted.
+Samples are stored in ~/.copuppet/limits.yaml keyed by skin, model and display, dated. Limits are adopted from
+3 samples on, keeping the minimum; from the first sample on they are used provisionally (operator decision
+2026-12-03): the minimum minus 10%, marked provisional. One run per day is the default, so calibration never
+spends a day's Copilot allowance; `calibrate --more` takes up to 3 runs at once.
+
+A run is kept cheap (2026-12-03): the longest-prompt probe starts at the bounds earlier samples found (one prompt
+under, one over) instead of doubling from 32,000 again; recall fillers are 80% of the prompt cap (about four turns
+instead of twenty) and recall stops once it passes RECALL_TARGET characters, which is more than any session uses
+(rotation happens at half of the recall budget).
 """
 from __future__ import annotations
 
@@ -29,7 +35,10 @@ from .backend import BackendError, NotStarted
 from .backends.edge_common import THROTTLE, THROTTLE_I18N  # one throttle pattern for calibration and the backend
 
 STORE = Path.home() / ".copuppet" / "limits.yaml"
-RUNS = 3            # samples a measure needs before it is adopted (P2); also the most one `calibrate` takes
+RUNS = 3            # samples a measure needs before it is adopted (P2); also the most `calibrate --more` takes
+RECALL_TARGET = 200_000   # recall stops once a check passes beyond this many characters (enough for any session)
+MAX_FILLER = 120_000      # the largest recall filler turn
+PROVISIONAL = 0.9         # provisional limits (1 or 2 samples): the minimum minus 10%
 METHOD = 2          # 2: prompt cap by doubling and bisection, recall filler at 80% of the cap
 WORDS = ["ledger", "amount", "invoice", "north", "river", "column", "status", "pending", "review", "folder", "branch", "archive", "meter", "client", "record", "field", "window", "value", "report", "export", "label", "budget", "sample", "margin", "vendor", "ticket", "batch"]
 
@@ -78,9 +87,11 @@ class Calibrator:
     def __init__(self, backend, *, budget: int = 30, pace=(1.0, 3.0), filler_chars: int | None = None,
                  codes: int = 8, check_every: int = 3, max_turns: int = 60, log=print, skin_name: str = "", account: str = "",
                  start_chars: int = 32000, max_probe: int = 256000, precision: float = 0.1,
-                 known_cap: int | None = None):
+                 known_cap: int | None = None, prior: tuple | None = None, recall_target: int = RECALL_TARGET):
         self.b = backend
         self.known_cap = known_cap                # an adopted prompt cap: skip that measure, size the filler by it
+        self.prior = prior                        # (answered, not answered) from earlier samples: confirm, do not search
+        self.recall_target = recall_target
         self.budget = budget
         self.pace = pace
         self.filler_chars = filler_chars          # None: 80% of the measured prompt cap, at most 25,000
@@ -135,7 +146,10 @@ class Calibrator:
         return ("ok" if has_token(r.text, tok) and r.complete else "unanswered"), len(prompt)
 
     def max_prompt(self) -> None:
-        """Double from start_chars until a probe fails, then bisect to `precision`. An editor cap is exact."""
+        """Double from start_chars until a probe fails, then bisect to `precision`. An editor cap is exact. With
+        bounds from earlier samples, two prompts confirm them (under: answered, over: not answered)."""
+        if self.prior and self._confirm(*self.prior):
+            return
         lo, hi, size = None, None, self.start_chars
         while True:
             kind, n = self._probe(size)
@@ -164,9 +178,29 @@ class Calibrator:
                 break
         self.res.max_prompt_chars = lo
 
+    def _confirm(self, lo: int, hi: int | None) -> bool:
+        """True when the earlier bounds hold: a prompt of `lo` characters is answered and one of `hi` is not."""
+        kind, n = self._probe(lo)
+        self.log(f"  prompt of {n} chars (the earlier answered size): {kind}")
+        if kind != "ok":
+            return False
+        self.res.max_prompt_chars = n
+        if not hi:
+            self.res.max_prompt_note = f"confirmed {n} (answered); no upper bound known"
+            return True
+        kind, m = self._probe(hi)
+        self.log(f"  prompt of {m} chars (the earlier unanswered size): {kind}")
+        if kind == "ok":
+            return False                              # Copilot accepts more now: search upwards from here
+        self.res.max_prompt_note = f"between {n} (answered) and {m} (not answered), confirmed"
+        return True
+
     def recall(self) -> None:
-        size = self.filler_chars or min(25000, int(0.8 * (self.res.max_prompt_chars or self.known_cap or 8000)))
-        self.log(f"  filler turns of {size} characters")
+        cap = self.res.max_prompt_chars or self.known_cap or 8000
+        size = self.filler_chars or min(MAX_FILLER, int(0.8 * cap))
+        self.check_every = max(1, min(self.check_every, 75000 // max(1, size)))
+        self.log(f"  filler turns of {size} characters, a recall check every {self.check_every}; stops past "
+                 f"{self.recall_target:,} characters")
         planted = [(f"C{i + 1}", f"CANARY-{secrets.token_hex(3).upper()}") for i in range(self.codes)]
         codes = "; ".join(f"reference code {lab} is {tok}" for lab, tok in planted)
         for attempt in (1, 2):                      # Copilot sometimes answers a brief with prose: one fresh retry
@@ -209,6 +243,9 @@ class Calibrator:
                 self.res.recall_chars_failed = chars
                 return
             self.res.recall_chars_passed, self.res.recall_turns_passed = chars, turns
+            if chars >= self.recall_target:
+                self.log(f"  recall passed beyond {self.recall_target:,} characters: enough")
+                return
 
     def run(self) -> Result:
         p = self.b.probe() if hasattr(self.b, "probe") else None
@@ -276,10 +313,12 @@ def save(res: Result, store: Path = STORE) -> int:
     return len(samples)
 
 
-def measured(key: dict, store: Path = STORE, need: int = 3) -> dict:
+def measured(key: dict, store: Path | None = None, need: int = 3, provisional: bool = False) -> dict:
     """The minimum per measure over samples of the CURRENT method, only when there are at least `need` (P2).
-    Samples of an older method are kept for the record but not counted: method 1 stopped probing at 32k
-    characters, so its values were lower bounds of a different procedure."""
+    With provisional, from one sample on: the minimum minus 10%, plus "provisional": True while a measure has fewer
+    than `need` samples. Samples of an older method are kept for the record but not counted: method 1 stopped
+    probing at 32k characters, so its values were lower bounds of a different procedure."""
+    store = store or STORE                   # looked up at call time (tests and a moved home)
     if not store.exists():
         return {}
     samples = (yaml.safe_load(store.read_text(encoding="utf-8")) or {}).get(_keystr(key), [])
@@ -291,10 +330,47 @@ def measured(key: dict, store: Path = STORE, need: int = 3) -> dict:
         vals = [s[name] for s in samples if s.get(name)]
         if len(vals) >= need:
             out[name] = min(vals)
+        elif provisional and vals:
+            out[name] = int(min(vals) * PROVISIONAL)
+            out["provisional"] = True
     return out
 
 
-def until_calibrated(backend, *, done, skin_name: str = "", account: str = "", runs: int = RUNS, log=print,
+def prior_bounds(skin_name: str) -> tuple | None:
+    """(answered, not answered) for the longest prompt from earlier samples of this skin: the smallest answered
+    size and the smallest size noted as not answered above it. None when nothing is known yet."""
+    try:
+        data = yaml.safe_load(STORE.read_text(encoding="utf-8")) or {}
+    except OSError:
+        return None
+    los, his = [], []
+    for key, samples in data.items():
+        if key.split("|")[0] != skin_name:
+            continue
+        for s in samples or []:
+            if s.get("method") == METHOD and s.get("max_prompt_chars"):
+                los.append(int(s["max_prompt_chars"]))
+                m = re.search(r"and (\d+) \(not answered\)", str(s.get("max_prompt_note") or ""))
+                if m:
+                    his.append(int(m.group(1)))
+    if not los:
+        return None
+    lo = min(los)
+    above = [h for h in his if h > lo]
+    return lo, (min(above) if above else None)
+
+
+def ran_today(skin_name: str) -> bool:
+    try:
+        data = yaml.safe_load(STORE.read_text(encoding="utf-8")) or {}
+    except OSError:
+        return False
+    today = time.strftime("%Y-%m-%d")
+    return any(s.get("date") == today for key, samples in data.items() if key.split("|")[0] == skin_name
+               for s in samples or [])
+
+
+def until_calibrated(backend, *, done, skin_name: str = "", account: str = "", runs: int = 1, log=print,
                      store: Path | None = None, full: bool = False, **kw) -> list:
     """Run the calibrator until `done()` says the limits are adopted, at most `runs` times; each result is saved
     as one sample. Always at least one run (an explicit calibrate adds a fresh sample). Stops early when a run
@@ -306,7 +382,9 @@ def until_calibrated(backend, *, done, skin_name: str = "", account: str = "", r
         if runs > 1:
             log(f"calibration run {i + 1} of up to {runs}")
         cap = None if full else adopted(skin_name).get("max_prompt_chars")
-        res = Calibrator(backend, skin_name=skin_name, account=account, log=log, known_cap=cap, **kw).run()
+        prior = None if (full or cap) else prior_bounds(skin_name)
+        res = Calibrator(backend, skin_name=skin_name, account=account, log=log, known_cap=cap, prior=prior,
+                         **kw).run()
         save(res, store or STORE)
         results.append(res)
         if (res.stopped and "budget" not in res.stopped) or done():
@@ -329,21 +407,25 @@ def calibration_gap(skin_name: str) -> str:
             f"{min(count['recall_chars'], 3)} of 3")
 
 
-def known_limits(skin_name: str):
-    """The calibrated Limits for this skin (the minimum over its calibrated models and displays), or None."""
+def known_limits(skin_name: str, provisional: bool = True):
+    """The calibrated Limits for this skin (the minimum over its calibrated models and displays), or None. From
+    the first sample on they are provisional (the minimum minus 10%, Limits.provisional set) unless `provisional`
+    is False."""
     import dataclasses
 
     from .session import Limits
-    best = adopted(skin_name)
+    best = adopted(skin_name, need=1 if provisional else RUNS)
     if "max_prompt_chars" not in best or "recall_chars" not in best:
         return None
     return dataclasses.replace(Limits(), max_prompt_chars=int(best["max_prompt_chars"] * 0.9),
-                               recall_chars=best["recall_chars"], check_every=10 ** 6, calibrated=True)
+                               recall_chars=best["recall_chars"], check_every=10 ** 6, calibrated=True,
+                               provisional=bool(best.get("provisional")))
 
 
-def adopted(skin_name: str) -> dict:
-    """The measures with at least 3 samples of the current method for this skin: the minimum over its models
-    and displays."""
+def adopted(skin_name: str, need: int = RUNS) -> dict:
+    """The measures with at least `need` samples of the current method for this skin: the minimum over its models
+    and displays. With need below 3, a measure that has fewer than 3 samples is the minimum minus 10% and the
+    result says "provisional"."""
     try:
         data = yaml.safe_load(STORE.read_text(encoding="utf-8")) or {}
     except OSError:
@@ -354,6 +436,12 @@ def adopted(skin_name: str) -> dict:
             continue
         for name in ("max_prompt_chars", "recall_chars"):
             vals = [s[name] for s in samples or [] if s.get("method") == METHOD and s.get(name)]
-            if len(vals) >= 3:
-                best[name] = min(best.get(name, min(vals)), min(vals))
+            if len(vals) >= RUNS:
+                v = min(vals)
+            elif len(vals) >= need:
+                v = int(min(vals) * PROVISIONAL)
+                best["provisional"] = True
+            else:
+                continue
+            best[name] = min(best.get(name, v), v)
     return best
