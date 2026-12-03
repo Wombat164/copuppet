@@ -94,6 +94,8 @@ def create_file(policy, rel: str, text: str, confirm) -> dict:
     target.parent.mkdir(parents=True, exist_ok=True)
     with target.open("x", encoding="utf-8", newline="") as fh:      # never overwrite, even if created meanwhile
         fh.write(text)
+    from .undo import journal
+    journal(policy, "created", target)                                # #155: undo knows what this left
     return {"ok": True, "observation": f"created {name} (sha256 {sha(text)})"}
 
 
@@ -140,6 +142,8 @@ def replace_in_file(policy, rel: str, search: str, replace: str, confirm) -> dic
         except OSError:
             pass
         raise
+    from .undo import journal
+    journal(policy, "edited", target, backup)
     return {"ok": True, "observation": f"edited {name} (sha256 {sha(before)} -> {sha(after)}; backup kept: "
                                        f"{backup.parent.name}/{backup.name})"}
 
@@ -214,6 +218,7 @@ def apply_files(policy, files, confirm) -> dict:
     ok = ask(confirm, "edit", "\n\n".join(msg), paths=sorted(names.values()), capability="edit-text")
     if not ok:
         return {"ok": False, "observation": "the person declined these changes; nothing was written" + _why(ok)}
+    from .undo import journal
     done = []
     for rel, target, raw, before, text in plan:                 # re-check everything before writing anything
         now = target.read_bytes() if target.exists() else None
@@ -225,9 +230,11 @@ def apply_files(policy, files, confirm) -> dict:
             target.parent.mkdir(parents=True, exist_ok=True)
             with target.open("x", encoding="utf-8", newline="") as fh:     # never overwrite, even if created meanwhile
                 fh.write(text)
+            journal(policy, "created", target)
             done.append(f"created {names[target]}")
         else:
             backup = _backup(policy, target)
             _write(target, text)
+            journal(policy, "edited", target, backup)
             done.append(f"edited {names[target]} (backup {backup.parent.name}/{backup.name})")
     return {"ok": True, "observation": "; ".join(done)}

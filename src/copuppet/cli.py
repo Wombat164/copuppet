@@ -157,6 +157,10 @@ def main(argv=None) -> int:
                                     "(selectors for a skin); `copuppet discover --help` for its options")
     sub.add_parser("setup", help="the guided way to a working skin: sign in once, answer a few yes/no questions "
                                  "(`copuppet setup --help`)")
+    un = sub.add_parser("undo", help="put the files a task changed back as they were: shows everything first, "
+                                     "skips files changed since")
+    un.add_argument("ledger", help="the task's ledger (its record in ~/.copuppet/runs; the app shows it in History)")
+    un.add_argument("--step", help="only this step (for example s4)")
     ins = sub.add_parser("install", help="set copuppet up on this PC, or repair it: checks, asks, fixes (run it again "
                                          "any time)")
     ins.add_argument("--dry-run", action="store_true", help="only show what would be done")
@@ -219,6 +223,26 @@ def main(argv=None) -> int:
         return init_skin(a.dir)
     if a.cmd == "relay":
         return relay_cmd(a)
+    if a.cmd == "undo":
+        from .undo import undo
+        if not interactive:
+            print("copuppet: undo needs your OK at a terminal or in the app", file=sys.stderr)
+            return 2
+
+        from .approvals import Broker, terminal
+
+        def confirm(text: str) -> bool:               # the broker marks hidden characters before this is shown
+            print(text)
+            return input("Undo these changes? [y/N] ").strip().lower() in ("y", "yes", "j", "ja")
+        broker = Broker([terminal(confirm, True)], run="undo")
+
+        def approve(text: str) -> bool:
+            return bool(broker.request("undo", text, capability="undo"))
+        path = Path(a.ledger)
+        if not path.exists():
+            from .runner import RUNS
+            path = RUNS / a.ledger
+        return undo(path, approve, step=a.step)
     if a.cmd == "install":
         from .install import install
         return install(a)

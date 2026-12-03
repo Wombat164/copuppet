@@ -594,6 +594,11 @@ rules:
     binds:
       - copuppet.calibrate:RECALL_TARGET = 200000
       - copuppet.calibrate:PROVISIONAL = 0.9
+  - id: CM-101
+    kind: rule
+    status: enforced
+    seam: folder
+    statement: 'Every change a task makes is journalled in its ledger (file, edited or created, the backup, the sha256 it left); undo restores edited files from their backups and moves created files to copuppet''s backups, after one approval showing everything that changes back; a file changed since, gone or reached through a link is skipped with the reason; each file is re-checked right before it is touched and restored by atomic replace; the ledger records each undone change.'
   - id: H-10
     kind: hypothesis
     status: open
