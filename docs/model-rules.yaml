@@ -606,6 +606,11 @@ rules:
     statement: 'Updates: a release check at most once a day, with a generic agent, a short timeout and silent failure, switchable off, that only tells; copuppet update shows from, to, the wheel and its sha256, asks, snapshots the settings, installs exactly that hash-checked wheel, self-tests in a fresh process and, when the test fails, installs the previous version again and restores the settings; nothing goes below MIN_SAFE and a downgrade needs an explicit flag.'
     binds:
       - copuppet.update:MIN_SAFE = 0.1.7.2
+  - id: CM-103
+    kind: rule
+    status: enforced
+    seam: person
+    statement: 'The usage meter states what it measures: this chat''s characters and turns against the point where copuppet moves to a fresh chat, marked as an estimate (Copilot counts tokens), whether the limits are calibrated or provisional, the fresh chats so far, the run''s characters against its budget, and today''s turns and characters sent from this PC, counted by real runs only; a failing count never stops a turn.'
   - id: CM-102
     kind: rule
     status: enforced

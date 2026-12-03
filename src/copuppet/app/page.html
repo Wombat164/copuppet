@@ -226,6 +226,12 @@
                background:color-mix(in srgb, var(--bg) 85%, transparent); border:3px dashed var(--act); font-weight:600; }
   @media (max-width: 640px) { .doc, .file { margin-left:0; } }
 
+  /* #154: the usage meter states what it measures; the chat fill is an estimate */
+  .meter { display:inline-flex; gap:.4rem; align-items:center; color:var(--muted); font-size:13px; }
+  .meter .bar2 { width:5rem; height:.45rem; border-radius:1rem; background:var(--line); overflow:hidden; }
+  .meter .bar2 > span { display:block; height:100%; background:var(--copilot); }
+  .meter.high .bar2 > span { background:var(--gate); }
+
   .blank { position:fixed; inset:0; background:var(--bg); display:flex; align-items:center; justify-content:center; padding:2rem; text-align:center; }
 
   @media (max-width: 1000px) { .screen.with-rail { grid-template-columns:minmax(0,1fr); } .rail { display:none; } }
@@ -271,6 +277,7 @@
         </form>
         <div class="mode">
           <span>Temporary chat. Copilot's replies are its own words; check them.</span>
+          <span class="meter" id="chat-meter" hidden></span>
           <button class="link" type="button" id="new-chat">New chat</button>
         </div>
       </div>
@@ -310,7 +317,8 @@
       <h2>Copilot's plan</h2>
       <ol id="plan"></ol>
       <h2>This task</h2>
-      <dl class="facts"><dt>Folder</dt><dd id="f-folder"></dd><dt>Steps</dt><dd id="f-steps">0</dd><dt>Waiting</dt><dd id="f-wait">nothing</dd></dl>
+      <dl class="facts"><dt>Folder</dt><dd id="f-folder"></dd><dt>Steps</dt><dd id="f-steps">0</dd><dt>Waiting</dt><dd id="f-wait">nothing</dd>
+        <dt>Chat</dt><dd id="f-meter">not started</dd><dt>Sent</dt><dd id="f-sent">0</dd><dt>Today</dt><dd id="f-today"></dd></dl>
     </aside>
   </section>
 
@@ -992,6 +1000,31 @@ function fileRow(ev) {
   push($("task-log"), r);
 }
 
+// ---------- usage meter (#154) ----------
+function meterText(m) {
+  return "This chat about " + m.fill + "% full (an estimate: copuppet counts characters, Copilot counts tokens; " +
+    m.chat_chars.toLocaleString() + " of " + m.chat_room.toLocaleString() + " before a fresh chat), " + m.chat_turns +
+    " of " + m.turn_room + " turns" + (m.provisional ? ", provisional limits" : m.calibrated ? "" : ", uncalibrated limits") +
+    ". Today from this PC: " + m.today_turns + " turns, " + m.today_chars.toLocaleString() + " characters sent.";
+}
+function showMeter(m, where) {
+  if (where === "chat") {
+    const box = $("chat-meter");
+    box.replaceChildren();
+    const bar = el("span", "bar2"); const fill = el("span"); fill.style.width = m.fill + "%"; bar.appendChild(fill);
+    box.append(document.createTextNode("Chat ~" + m.fill + "%"), bar);
+    box.title = meterText(m);
+    box.setAttribute("aria-label", meterText(m));
+    box.classList.toggle("high", m.fill >= 80);
+    box.hidden = false;
+  } else {
+    $("f-meter").textContent = "~" + m.fill + "% full (estimate), " + m.chat_turns + " of " + m.turn_room + " turns" +
+      (m.rotations ? ", " + m.rotations + " fresh chats" : "");
+    $("f-sent").textContent = (m.run_sent || 0).toLocaleString() + " of " + (m.run_budget || 0).toLocaleString() + " characters";
+    $("f-today").textContent = m.today_turns + " turns, " + m.today_chars.toLocaleString() + " characters";
+  }
+}
+
 // ---------- history and settings ----------
 function when(ledger) {
   const m = /^(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})/.exec(ledger || "");
@@ -1097,7 +1130,8 @@ function handle(ev) {
   else if (ev.type === "attached") { attached(ev); }
   else if (ev.type === "file") { fileRow(ev); }
   else if (ev.type === "undone") { (ev.lines || []).forEach(x => push(t, el("div", "note", x))); }
-  else if (ev.type === "step") { tool(ev); }
+  else if (ev.type === "step") { tool(ev); if (ev.info && ev.info.meter) showMeter(ev.info.meter, "task"); }
+  else if (ev.type === "meter") { showMeter(ev, ev.where); }
   else if (ev.type === "copilot") {
     if (ev.kind === "why") { const w = el("div", "why-line"); w.append(el("b", "", "Copilot"), document.createTextNode(ev.text)); push(t, w); }
     else if (ev.kind !== "finish" && ev.kind !== "ask_user") say(t, "copilot", ev.text, false);

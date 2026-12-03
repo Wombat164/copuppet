@@ -18,6 +18,7 @@ HELP = """commands:
   /attach PATH [select]  give Copilot a PDF, Word, Excel or PowerPoint file: you see the exact text first
               (select: pages 3-7, slides 2-5, heading: words, Sheet or Sheet!A1:F40)
   /skills show the guides copuppet ships and where they come from
+  /usage  how full this chat is (an estimate) and what went to Copilot today
   /new    start a fresh session (Copilot forgets this conversation)
   /rules  edit your personal rules (~/.copuppet/AGENTS.md), sent at the start of every chat
   /remember TEXT  add a line to your Always memory, sent at the start of every chat
@@ -217,6 +218,14 @@ def run(runner, *, brief: str = "", out=print, read=input, interactive: bool | N
             continue
         if line == "/skills":
             list_skills(out)
+            continue
+        if line == "/usage":                                       # #154
+            from .session import meter_line, usage_today
+            if session is not None and hasattr(session, "meter"):
+                out(meter_line(session.meter()))
+            else:
+                t = usage_today()
+                out(f"No chat yet. Today from this PC: {t['turns']} turns, {t['chars']:,} characters sent to Copilot.")
             continue
         if line.startswith("/attach") or (line.startswith("/file ") and _is_doc(line[6:])):
             attached += 1

@@ -896,8 +896,10 @@ class Driver:
             text = (f"{step_id} {action.name}: {'ok' if result['ok'] else 'refused'}"
                     + (f" - Copilot: {action.why[:160]}" if action.why else ""))
             if getattr(self.progress, "wants_info", False):           # the app draws each step as a tool row
-                self.progress(n - start + 1, self.max_steps, text,
-                              info=step_info(step_id, action, result, self.plan, self.policy.redact))
+                info = step_info(step_id, action, result, self.plan, self.policy.redact)
+                info["meter"] = dict(self.session.meter(), run_sent=self.policy.sent,
+                                     run_budget=self.policy.bytes_out_budget)          # #154
+                self.progress(n - start + 1, self.max_steps, text, info=info)
             else:
                 self.progress(n - start + 1, self.max_steps, text)
             if result.get("done"):
