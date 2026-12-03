@@ -7,6 +7,7 @@ its sha256, for 64-bit Windows and Python 3.12, so the wizard installs with --re
 Review the diff of the lock like code: a new or changed package is a new dependency of every PC that picks Open
 WebUI.
 """
+import re
 import shutil
 import subprocess
 import sys
@@ -33,7 +34,7 @@ def main() -> int:
                             "--no-header", "--output-file", str(out)], check=False)
     if r.returncode:
         return r.returncode
-    text = out.read_text(encoding="utf-8")
+    text = re.sub(r"-r \S*in\.txt", "open-webui (tools/openwebui_lock.py)", out.read_text(encoding="utf-8"))  # no local path
     out.write_text(f"# Open WebUI {VERSION} for 64-bit Windows, Python 3.12: written by tools/openwebui_lock.py\n"
                    + text, encoding="utf-8", newline="\n")
     print(f"wrote {out} ({text.count('--hash=sha256:')} hashes); now run tools/skills_manifest.py --write")

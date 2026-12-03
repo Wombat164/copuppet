@@ -571,7 +571,7 @@ rules:
     status: partial
     seam: agent
     statement: 'The setup wizard recommends a GUI: copuppet''s app first, Open WebUI second. Open WebUI is installed and configured by the wizard: pinned, in user scope, its size stated; listening on 127.0.0.1 only with sign-in on; no code execution, tools, functions or web search; copilot-local for its tasks with tags, follow-ups and autocomplete off; its own serve key. One Start-menu entry starts the chosen GUI (with serve for Open WebUI); when Open WebUI cannot be installed or started the wizard says why and offers the app; the terminal is offered as the advanced choice.'
-    gap: 'Built and tested without Open WebUI itself: the hashed lock file (tools/openwebui_lock.py) needs network and the operator''s OK, and a live install, first start and chat on a Windows PC are not yet recorded.'
+    gap: 'The hashed lock file is shipped (245 packages, 2026-12-03); a live install, first start and chat on a Windows PC are not yet recorded.'
     issue: 180
   - id: CM-97
     kind: rule
