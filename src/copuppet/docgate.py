@@ -27,6 +27,7 @@ MODULES = {"docx": ["docx", "lxml", "typing_extensions"], "pdf": ["pypdf", "typi
            "xlsx": ["openpyxl", "et_xmlfile", "defusedxml"], "pptx": ["pptx", "lxml", "PIL", "xlsxwriter",
                                                                       "typing_extensions"]}
 WRITE_MODULES = {"pdf": ["typst"]}         # S5: PDF is built by Typst, read by pypdf
+THREADED = {"pdf"}                         # write ops whose library starts threads (POSIX limits differ)
 OPTIONAL = {"typing_extensions"}            # needed on older Pythons only
 MAX_DOC_BYTES = 25 * 2 ** 20
 MEMORY_MB = 768
@@ -100,12 +101,15 @@ def run(op: str, fmt: str, payload: bytes, options: dict | None = None, *, name:
               "modules": ["copuppet", *modules(fmt, op)], "options": options or {}}
     with tempfile.TemporaryDirectory(prefix="copuppet-doc-") as tmp:
         env = {"SYSTEMROOT": os.environ.get("SYSTEMROOT", "")} if os.name == "nt" else {}
+        pool = op == "write" and fmt in THREADED                  # Typst builds with a small thread pool
+        if pool:
+            env["RAYON_NUM_THREADS"] = "2"
         flags = 0x00000004 | 0x08000000 if os.name == "nt" else 0          # CREATE_SUSPENDED | CREATE_NO_WINDOW
         try:
             proc = subprocess.Popen([sys.executable, "-I", "-S", "-B", "-X", "utf8", str(WORKER)], cwd=tmp, env=env,
                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                     creationflags=flags,
-                                    preexec_fn=None if os.name == "nt" else posix_limits(CPU_S, MEMORY_MB))
+                                    preexec_fn=None if os.name == "nt" else posix_limits(CPU_S, MEMORY_MB, threads=pool))
         except OSError as e:
             raise DocError(f"could not start the document reader ({e}). Next: show copuppet doctor to IT.") from None
         job = contain(proc, memory_mb=MEMORY_MB, cpu_s=CPU_S) if os.name == "nt" else None
