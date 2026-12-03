@@ -392,11 +392,13 @@ class Driver:
             return {"ok": False, "observation": f"not written: {e}"}
         name = target.relative_to(self.policy.output).as_posix()
         if fmt not in docwrite.WRITABLE:
-            return {"ok": False, "observation": f"not written: copuppet {__version__} writes Word files (.docx) "
-                                                "only; write a .docx file"}
+            return {"ok": False, "observation": "not written: copuppet writes .docx, .xlsx, .pptx and .pdf files"}
         skill = next((s for s in self.skills.values() if f".{fmt}" in (s.triggers.get("extensions") or [])), None)
-        if skill is None:
-            return {"ok": False, "observation": f"writing {docgate.NAMES[fmt]} files is not available in this run"}
+        missing = docgate.available(fmt, "write")
+        if skill is None or missing:
+            return {"ok": False, "observation": f"writing {docgate.NAMES[fmt]} files is not available in this run"
+                                                + (f" ({missing.split('. ')[0]}); write another format" if missing
+                                                   else "")}
         if target.exists():
             return {"ok": False, "observation": f"not written: {name} already exists; choose a new name (copuppet "
                                                 "never overwrites)"}
@@ -418,15 +420,17 @@ class Driver:
         def guide() -> str:                    # the format, once per chat, only when Copilot must act on it
             return self._guide(skill.name, "write", "trigger:write_document", step_id)
         try:
-            content = docwrite.merge(draft["content"] if draft else None, a["content"])
+            content = docwrite.merge(draft["content"] if draft else None, a["content"], fmt)
             spec, counts = docwrite.prepare(fmt, content, keep_links=bool(getattr(self.policy, "keep_links", False)))
         except docwrite.ContentError as e:
             return {"ok": False, "guide": guide(), "observation": f"not written: {e}"}
         if not final:
             self.drafts[key] = {"content": content, "next": part + 1}
-            return {"ok": True, "guide": guide(), "observation": f"part {part} of {name} kept ({len(spec['blocks'])} "
-                                                                 f"blocks so far, nothing written yet); send part "
-                                                                 f"{part + 1}, with final=true on the last part"}
+            key_name = docwrite.LIST_KEY[fmt]
+            return {"ok": True, "guide": guide(), "observation": f"part {part} of {name} kept "
+                                                                 f"({len(spec[key_name])} {key_name} so far, nothing "
+                                                                 f"written yet); send part {part + 1}, with "
+                                                                 "final=true on the last part"}
         self.drafts.pop(key, None)
         based = None
         if a.get("based_on"):
@@ -442,15 +446,15 @@ class Driver:
             if len(data) > docwrite.MAX_FILE:
                 return {"ok": False, "observation": f"not written: the file would be {len(data) // 2 ** 20} MB; at "
                                                     f"most {docwrite.MAX_FILE // 2 ** 20} MB. Split it."}
-            back = docgate.run("read", fmt, data, {"inventory": True}, name=name)
+            back = docgate.run("read", fmt, data, {"inventory": True, "formulas": True}, name=name)
             problem = (docwrite.check_package(fmt, back.get("inventory") or {}, counts.get("links", 0))
-                       or docwrite.check_readback(spec, back))                       # RT19-1
+                       or docwrite.check_readback(spec, back, fmt))                  # RT19-1
         except (docgate.DocError, KeyError, ValueError) as e:
             problem = str(e)[:200]
         if problem:
             self.session.ledger.append("document-build-error", step_id=step_id, fmt=fmt, problem=problem)
             return {"ok": False, "observation": "copuppet could not verify the file it built; nothing was written"}
-        shown = docwrite.preview(back.get("passages") or [])
+        shown = docwrite.preview(back.get("passages") or [], fmt)
         if len(shown) > docwrite.MAX_PREVIEW:
             return {"ok": False, "observation": f"not written: {name} is too large to show for approval "
                                                 f"({len(shown):,} characters of text, at most "
@@ -464,6 +468,11 @@ class Driver:
             facts.append(f"{counts['links_as_text']} links written as plain text (not https, http or mailto)")
         if counts.get("removed"):
             facts.append(f"{counts['removed']} hidden or control characters removed")
+        found = counts.get("formulas") or []
+        outside = [f for f in found if f[2]]
+        if found:
+            facts.append(f"{len(found)} formulas" + (f", {len(outside)} of them reach outside the file" if outside
+                                                     else ""))
         if counts.get("idn"):
             facts.append(f"WARNING: {counts['idn']} links go to an international (xn--) host name; check them")
         card = (f"Copilot asks to write a NEW file {visible(name)} in the output folder "
@@ -478,6 +487,10 @@ class Driver:
             card += (f"Based on {visible(based[0])}: the new file is rebuilt from text; layout, styles, images and "
                      "comments of the original are not carried over. Changes in the text:\n"
                      + render_diff(name, old, new) + "\n")
+        if found:
+            card += "Formulas (each one is calculated by Excel when the file opens):\n" + "\n".join(
+                f"  {cell} {visible(f)}" + ("".join(f"\n      ! {why}" for why in flags) if flags else "")
+                for cell, f, flags in found) + "\n"
         if counts.get("targets"):
             card += "Links in the file (the whole target each one opens):\n" + "\n".join(
                 f"  {n}. {visible(t)}" for n, t in enumerate(counts["targets"], 1)) + "\n"
@@ -569,11 +582,12 @@ class Driver:
             parts.append("Documents: read_document(path) reads a .docx, .pdf, .xlsx or .pptx file for you; its lines "
                          "carry ids like [s1.p12]. When you use them, cite the id in square brackets. A long document "
                          "comes in parts: read_document(path, part=2).")
-        if "write_document" in self.catalog:      # #151 S4
-            parts.append("Word files: write_document(path, content) makes a NEW .docx file in your output folder "
-                         "from JSON content (copuppet sends the format with the first use; use_skill('docx', 'write') "
-                         "shows it). A long document goes in parts: part=1, 2, ... with final=false until the last. "
-                         "The person approves the whole file before it is written.")
+        if "write_document" in self.catalog:      # #151 S4, S5
+            parts.append("Files: write_document(path, content) makes a NEW .docx, .xlsx, .pptx or .pdf file in your "
+                         "output folder from JSON content (copuppet sends the format with the first use; "
+                         "use_skill('<docx|xlsx|pptx|pdf>', 'write') shows it). A long file goes in parts: part=1, "
+                         "2, ... with final=false until the last. The person approves the whole file before it is "
+                         "written.")
         if "write_file" in self.catalog:          # live relay run: the stand-in had to guess "output/missing.md"
             parts.append("Writing: write_file creates a NEW file in your own output folder; give only a file name "
                          "such as notes.md (a subfolder is allowed, no other location). Existing files are never "

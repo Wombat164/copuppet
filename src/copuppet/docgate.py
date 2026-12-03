@@ -26,6 +26,8 @@ NAMES = {"docx": "Word", "pdf": "PDF", "xlsx": "Excel", "pptx": "PowerPoint"}
 MODULES = {"docx": ["docx", "lxml", "typing_extensions"], "pdf": ["pypdf", "typing_extensions"],
            "xlsx": ["openpyxl", "et_xmlfile", "defusedxml"], "pptx": ["pptx", "lxml", "PIL", "xlsxwriter",
                                                                       "typing_extensions"]}
+WRITE_MODULES = {"pdf": ["typst"]}         # S5: PDF is built by Typst, read by pypdf
+THREADED = {"pdf"}                         # write ops whose library starts threads (POSIX limits differ)
 OPTIONAL = {"typing_extensions"}            # needed on older Pythons only
 MAX_DOC_BYTES = 25 * 2 ** 20
 MEMORY_MB = 768
@@ -61,19 +63,24 @@ def check_bytes(name: str, fmt: str, data: bytes) -> None:
         raise DocError(f"{name} is not a {NAMES[fmt]} file (it is not a zip package); it was not opened")
 
 
-def available(fmt: str) -> str:
+def modules(fmt: str, op: str = "read") -> list:
+    return WRITE_MODULES.get(fmt, MODULES[fmt]) if op == "write" else MODULES[fmt]
+
+
+def available(fmt: str, op: str = "read") -> str:
     """'' when the libraries for this format can be imported, else the reason with the next step."""
-    missing = [m for m in MODULES[fmt] if importlib.util.find_spec(m) is None and m not in OPTIONAL]
+    missing = [m for m in modules(fmt, op) if importlib.util.find_spec(m) is None and m not in OPTIONAL]
     if missing:
-        return (f"reading {NAMES[fmt]} files needs copuppet's document libraries ({', '.join(missing)} missing). "
+        verb = "making" if op == "write" else "reading"
+        return (f"{verb} {NAMES[fmt]} files needs copuppet's document libraries ({', '.join(missing)} missing). "
                 'Next: run install.ps1 again, or pip install --user "copuppet[docs]".')
     return ""
 
 
-def lib_dirs(fmt: str) -> list:
+def lib_dirs(fmt: str, op: str = "read") -> list:
     """The folders the worker may import from: where copuppet itself and this format's libraries live."""
     dirs = [str(Path(__file__).resolve().parent.parent)]
-    for name in MODULES[fmt]:
+    for name in modules(fmt, op):
         spec = importlib.util.find_spec(name)
         if spec is None:
             continue
@@ -87,19 +94,22 @@ def lib_dirs(fmt: str) -> list:
 def run(op: str, fmt: str, payload: bytes, options: dict | None = None, *, name: str = "the document") -> dict:
     """One operation in a fresh contained worker. Returns the worker's JSON result or raises DocError."""
     from .skills import module_sha, verify
-    problem = verify() or available(fmt)
+    problem = verify() or available(fmt, op)
     if problem:
         raise DocError(problem)
-    header = {"op": op, "fmt": fmt, "lib_dirs": lib_dirs(fmt), "module_sha": module_sha(fmt, op),
-              "modules": ["copuppet", *MODULES[fmt]], "options": options or {}}
+    header = {"op": op, "fmt": fmt, "lib_dirs": lib_dirs(fmt, op), "module_sha": module_sha(fmt, op),
+              "modules": ["copuppet", *modules(fmt, op)], "options": options or {}}
     with tempfile.TemporaryDirectory(prefix="copuppet-doc-") as tmp:
         env = {"SYSTEMROOT": os.environ.get("SYSTEMROOT", "")} if os.name == "nt" else {}
+        pool = op == "write" and fmt in THREADED                  # Typst builds with a small thread pool
+        if pool:
+            env["RAYON_NUM_THREADS"] = "2"
         flags = 0x00000004 | 0x08000000 if os.name == "nt" else 0          # CREATE_SUSPENDED | CREATE_NO_WINDOW
         try:
             proc = subprocess.Popen([sys.executable, "-I", "-S", "-B", "-X", "utf8", str(WORKER)], cwd=tmp, env=env,
                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                     creationflags=flags,
-                                    preexec_fn=None if os.name == "nt" else posix_limits(CPU_S, MEMORY_MB))
+                                    preexec_fn=None if os.name == "nt" else posix_limits(CPU_S, MEMORY_MB, threads=pool))
         except OSError as e:
             raise DocError(f"could not start the document reader ({e}). Next: show copuppet doctor to IT.") from None
         job = contain(proc, memory_mb=MEMORY_MB, cpu_s=CPU_S) if os.name == "nt" else None

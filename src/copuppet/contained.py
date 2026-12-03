@@ -5,13 +5,16 @@ change."""
 from __future__ import annotations
 
 
-def posix_limits(cpu_s: float = 30, memory_mb: int = 512):
-    """A preexec_fn for POSIX: CPU time, address space and no child processes."""
+def posix_limits(cpu_s: float = 30, memory_mb: int = 512, threads: bool = False):
+    """A preexec_fn for POSIX: CPU time, address space and no child processes. On Linux RLIMIT_NPROC counts
+    threads too, so a worker whose library needs a thread pool (Typst, S5) passes threads=True: the limit is left
+    off and the worker's audit hooks still refuse every child process."""
     def apply():                                     # pragma: no cover - POSIX only
         import resource
         resource.setrlimit(resource.RLIMIT_CPU, (int(cpu_s), int(cpu_s)))
         resource.setrlimit(resource.RLIMIT_AS, (memory_mb * 2 ** 20, memory_mb * 2 ** 20))
-        resource.setrlimit(resource.RLIMIT_NPROC, (0, 0)) if hasattr(resource, "RLIMIT_NPROC") else None
+        if not threads and hasattr(resource, "RLIMIT_NPROC"):
+            resource.setrlimit(resource.RLIMIT_NPROC, (0, 0))
     return apply
 
 

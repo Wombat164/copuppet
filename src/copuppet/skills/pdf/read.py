@@ -79,4 +79,33 @@ def run(data: bytes, options: dict) -> dict:
     if counts["empty_pages"]:
         notes.append(f"{counts['empty_pages']} pages have no text layer (scanned or images); their content is "
                      "unknown, not empty")
-    return {"format": "pdf", "passages": passages, "counts": counts, "notes": notes}
+    out = {"format": "pdf", "passages": passages, "counts": counts, "notes": notes}
+    if options.get("inventory"):                         # S5: the read-back of a PDF copuppet built
+        out["inventory"] = inventory(reader, root, names)
+    return out
+
+
+def inventory(reader, root, names) -> dict:
+    """What a built PDF holds beyond text: catalog keys, name trees, annotation kinds and link targets, and
+    whether any action other than a URI link exists. The parent compares it with what was approved."""
+    annots, uris, actions = {}, [], set()
+    for page in reader.pages:
+        for ref in page.get("/Annots") or []:
+            a = ref.get_object()
+            kind = str(a.get("/Subtype", "")).lstrip("/")
+            annots[kind] = annots.get(kind, 0) + 1
+            act = a.get("/A")
+            if act is not None:
+                act = act.get_object()
+                s = str(act.get("/S", "")).lstrip("/")
+                if s == "URI":
+                    uris.append(str(act.get("/URI", "")))
+                else:
+                    actions.add(s)
+            if "/AA" in a:
+                actions.add("AA")
+        if "/AA" in page:
+            actions.add("page AA")
+    return {"catalog": sorted(str(k).lstrip("/") for k in root.keys()),
+            "names": sorted(str(k).lstrip("/") for k in names.keys()),
+            "annots": annots, "uris": uris, "actions": sorted(actions)}

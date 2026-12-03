@@ -39,8 +39,9 @@ def show(v) -> str:
 def run(data: bytes, options: dict) -> dict:
     import openpyxl
 
-    wb = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True, keep_links=False)
-    passages, notes, hidden = [], [], []
+    formulas_too = bool(options.get("formulas"))     # S5 read-back: formula text, and which cells hold formulas
+    wb = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=not formulas_too, keep_links=False)
+    passages, notes, hidden, formulas = [], [], [], []
     counts = {"sheets": len(wb.sheetnames), "hidden_sheets": 0, "clipped_cells": 0, "rows": 0}
     cells = chars = 0
     stop = ""
@@ -52,10 +53,15 @@ def run(data: bytes, options: dict) -> dict:
             hidden.append(ws.title)
             continue
         empty = 0
-        for r, row in enumerate(ws.iter_rows(values_only=True), start=1):
+        for r, row in enumerate(ws.iter_rows(values_only=not formulas_too), start=1):
             if r > MAX_ROWS:
                 notes.append(f"sheet {ws.title!r}: stopped after {MAX_ROWS} rows")
                 break
+            if formulas_too:
+                for c, cell in enumerate(row, 1):
+                    if getattr(cell, "data_type", "") == "f":
+                        formulas.append({"cell": f"{ws.title}!{col(c)}{r}", "f": str(cell.value)})
+                row = [getattr(cell, "value", None) for cell in row]
             vals = [show(v) for v in row]
             used = [i for i, v in enumerate(vals) if v]
             if not used:
@@ -88,4 +94,7 @@ def run(data: bytes, options: dict) -> dict:
     counts["hidden_sheets"] = len(hidden)
     if hidden:
         notes.append("hidden sheets not read: " + ", ".join(repr(h) for h in hidden[:20]))
-    return {"format": "xlsx", "passages": passages, "counts": counts, "notes": notes}
+    out = {"format": "xlsx", "passages": passages, "counts": counts, "notes": notes}
+    if formulas_too:
+        out["formulas"] = formulas
+    return out

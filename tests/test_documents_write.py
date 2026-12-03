@@ -56,8 +56,8 @@ def test_unknown_keys_wrong_types_and_bad_tables_are_refused_with_their_path():
         with pytest.raises(docwrite.ContentError) as e:
             docwrite.prepare("docx", content)
         assert want in str(e.value), (want, str(e.value))
-    with pytest.raises(docwrite.ContentError, match="comes in a later copuppet version"):
-        docwrite.prepare("xlsx", {"sheets": []})
+    with pytest.raises(docwrite.ContentError, match="cannot write .odt files"):
+        docwrite.prepare("odt", {"blocks": []})
 
 
 @pytest.mark.model("CM-83")
