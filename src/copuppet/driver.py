@@ -75,6 +75,8 @@ class DriverResult:
     plan: list = field(default_factory=list)
     reason: str = ""
     files: list = field(default_factory=list)      # #151 S7: paths of documents written in this task
+    ledger: str = ""                               # #155: the run's ledger (undo reads its change journal)
+    changed: int = 0                               # #155: files this task changed
 
 
 UNTRUSTED_WORD = "untrusted"
@@ -193,6 +195,7 @@ class Driver:
         self.doc_read: dict = {}               # path -> file sha of documents read in this run (based_on, S4)
         self.drafts: dict = {}                 # output path -> {"content", "next"}: write_document parts (S4)
         self.produced: list = []               # full paths of documents written in this task (S7)
+        self.changed = 0                       # #155: change-made entries journalled in this task
 
     def _chat_id(self):
         chat = getattr(self.session, "chat", None)
@@ -540,6 +543,8 @@ class Driver:
             return {"ok": False, "observation": "the written file differed from the approved one and was removed"}
         marked_ok = motw
         self.produced.append(str(target))
+        from .undo import journal
+        journal(self.policy, "created", target)
         self.session.ledger.append("document-written", step_id=step_id, name=name, fmt=fmt, bytes=len(data),
                                    sha=sha, motw=marked_ok, based_on=based[1].id if based else None,
                                    links=counts.get("links", 0))
@@ -872,6 +877,11 @@ class Driver:
                 result = {"ok": False, "observation": f"refused by policy: {e}"}
             led.append("result", step_id=step_id, action=action.name, ok=result["ok"],
                        chars=len(result["observation"]), change=change or None, args=brief_args)
+            for c in getattr(self.policy, "journal", None) or []:      # #155: what undo needs, step by step
+                led.append("change-made", step_id=step_id, **c)
+                self.changed += 1
+            if getattr(self.policy, "journal", None):
+                self.policy.journal.clear()
             if action.name == "set_plan" and result["ok"]:
                 led.append("plan", step_id=step_id, steps=[self.policy.redact(s) for s in self.plan])
             if change and result["ok"]:
@@ -1066,4 +1076,4 @@ class Driver:
         self.session.ledger.append("task-end", status=status, steps=steps, reason=reason,
                                    redactions=self.policy.redactions, bytes_out=self.policy.sent)
         return DriverResult(status=status, answer=answer, steps=steps, plan=list(self.plan), reason=reason,
-                            files=list(self.produced))
+                            files=list(self.produced), ledger=str(self.session.ledger.path), changed=self.changed)

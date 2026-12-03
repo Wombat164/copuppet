@@ -181,6 +181,18 @@ Now:
   three samples. A run confirms earlier prompt bounds with two prompts, sizes recall fillers at 80% of the prompt
   cap, and stops recall once it passes RECALL_TARGET.
 
+## Undo (2026-12-03, #155, CM-101)
+- Each change appends `change-made` to the run's ledger: file, edited or created, backup, sha256 after the change.
+- `copuppet undo LEDGER [--step ID]` and the app's "Undo this task" plan the reverse and show it whole on one card:
+  the text that changes back for each edit, each created file to remove, and each skipped file with the reason.
+  Undoing takes one approval.
+- Each file is checked again right before it is touched. Edited files go back to the oldest backup of the task by
+  atomic replace. Created files are moved to `~/.copuppet/backups/undone/`, never deleted.
+- Files changed since, gone, or reached through a link are skipped. Tasks from before 0.1.8 have no journal.
+
+- **CM-101** (enforced): Every change is journalled in the ledger. Undo shows everything that changes back, asks
+  once, re-checks each file right before it is touched, restores by atomic replace, moves created files away
+  instead of deleting them, and skips files changed since.
 ## Updates (2026-12-03, #153, CM-100)
 Red team 18 (RT18-5 to RT18-7) shaped this.
 - **The check only tells.** It runs at most once a day, at an interactive start (and in doctor), with a generic

@@ -145,6 +145,8 @@ def run(action, policy, *, plan: list, confirm, ask, admit=None) -> dict:
         target.parent.mkdir(parents=True, exist_ok=True)
         with target.open("x", encoding="utf-8", newline="") as fh:   # never overwrite; the approved bytes
             fh.write(text)
+        from .undo import journal
+        journal(policy, "created", target)
         return {"ok": True, "observation": f"wrote {target.relative_to(policy.output).as_posix()}"}
     if action.name == "create_file":
         from .edits import create_file

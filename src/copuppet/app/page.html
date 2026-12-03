@@ -565,12 +565,13 @@ function changeView(text) {
 
 const ASKS = {"edit": "Edit", "write-output": "Write", "script": "Run this script", "memory-keep": "Keep in your memory",
   "memory-read": "Read your memory", "project-rules": "Send the project rules", "mix": "Mix private and web content",
-  "resume": "Resume the task", "document-send": "Send to Copilot", "write-document": "Write"};
+  "resume": "Resume the task", "document-send": "Send to Copilot", "write-document": "Write", "undo": "Undo the task"};
 const WHY = {"edit": "Copilot wants to change this file. Read the change to the end; Allow opens after that.",
   "write-output": "Copilot wants to write this new file. Read it to the end; Allow opens after that.",
   "document-send": "This text from your document would go to Copilot. Read it to the end; Allow opens after that.",
   "write-document": "Copilot wants to write this new document. Read its text to the end; Allow opens after that.",
-  "script": "Copilot wants to run this script. Read all of it; Allow opens after that."};
+  "script": "Copilot wants to run this script. Read all of it; Allow opens after that.",
+  "undo": "These files go back to how they were before the task. Read it to the end; Allow opens after that."};
 
 // CM-56: a card's Allow works only after the whole content was scrolled to the end and on screen for 700 ms
 function card(ev) {
@@ -691,6 +692,17 @@ function ended(ev) {
   const d = el("div", "end" + (ok ? "" : " bad"));
   d.append(el("b", "", ok ? "Finished" : "Stopped (" + ev.status + ")"),
            document.createTextNode(" after " + (ev.steps || steps) + " steps" + (ev.reason ? ". " + ev.reason : ".")));
+  if (ev.undo) {                                         // #155: one click shows what would change back
+    const u = el("button", "link", "Undo this task");
+    u.type = "button";
+    u.addEventListener("click", async (e) => {
+      if (!e.isTrusted) return;
+      u.disabled = true;
+      const r = await api("/api/undo", {});
+      if (r.status !== 200) { u.disabled = false; push($("task-log"), el("div", "error", r.data.error || "Not undone.")); }
+    });
+    d.append(document.createTextNode(" "), u);
+  }
   push($("task-log"), d);
   if (ev.answer) say($("task-log"), "copilot", ev.answer, false);
   busy("task", "");
@@ -912,6 +924,7 @@ function handle(ev) {
   else if (ev.type === "error") { busy("chat", ""); busy("task", ""); push(ev.where === "chat" ? c : screen === "task" ? t : c, el("div", "error", ev.text)); }
   else if (ev.type === "attached") { attached(ev); }
   else if (ev.type === "file") { fileRow(ev); }
+  else if (ev.type === "undone") { (ev.lines || []).forEach(x => push(t, el("div", "note", x))); }
   else if (ev.type === "step") { tool(ev); }
   else if (ev.type === "copilot") {
     if (ev.kind === "why") { const w = el("div", "why-line"); w.append(el("b", "", "Copilot"), document.createTextNode(ev.text)); push(t, w); }
