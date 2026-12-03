@@ -120,7 +120,7 @@ class Runner:
         is retried once in a fresh chat, then raises), the calibrated limits; files are fed first."""
         from .policy import redact_text
         self._session = None                  # ask opens its own chat: a session's handle would be stale
-        s = Session(self.backend, self.ledger("ask"), **self._reply_rules(), limits=Limits(), adopt=self._adopt, oneshot=not files,
+        s = Session(self.backend, self.ledger("ask"), **self._reply_rules(), usage=True, limits=Limits(), adopt=self._adopt, oneshot=not files,
                     temporary=self.temporary())
         for name, text in files:
             s.feed(name, text)
@@ -165,7 +165,7 @@ class Runner:
         if reset or self._session is None:
             if self.personal is not None:
                 self.personal.project = None          # a chat has no work folder: no project rules (CM-41)
-            self._session = Session(self.backend, self.ledger("session"), **self._reply_rules(), limits=Limits(), temporary=self.temporary(),
+            self._session = Session(self.backend, self.ledger("session"), **self._reply_rules(), usage=True, limits=Limits(), temporary=self.temporary(),
                                     brief=(lambda: brief) if brief else None, adopt=self._adopt,
                                     personal=self.personal)
         return self._session
@@ -207,7 +207,7 @@ class Runner:
             ask_rules = ((lambda q: bool(broker.request("project-rules", q, paths=["AGENTS.md"], step="start")))
                          if broker.can("project-rules") else None)
             self.personal.project = ProjectRules(policy.root, ask=ask_rules)
-        s = Session(self.backend, led, **self._reply_rules(), limits=limits, adopt=self._adopt, temporary=self.temporary(),
+        s = Session(self.backend, led, **self._reply_rules(), usage=True, limits=limits, adopt=self._adopt, temporary=self.temporary(),
                     personal=self.personal)
         return Driver(s, policy, goal=goal, max_steps=self.cfg.max_steps, max_seconds=self.cfg.max_seconds,
                       confirm=confirm, ask=ask, show=show, resume=bool(resume), progress=progress,

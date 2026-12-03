@@ -53,6 +53,54 @@ class ChatState:
     since_check: list = field(default_factory=list)     # work replies since the last passed check
 
 
+def _usage_file():
+    from .skin import HOME
+    return HOME / "usage.json"
+
+
+def usage_today() -> dict:
+    """{"date", "turns", "chars"} sent to Copilot today from this PC (all of copuppet's front ends)."""
+    import json
+    import time as _t
+    today = _t.strftime("%Y-%m-%d")
+    try:
+        data = json.loads(_usage_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = {}
+    if data.get("date") != today:
+        data = {"date": today, "turns": 0, "chars": 0}
+    return data
+
+
+def count_today(turns: int, chars: int) -> None:
+    import json
+    import os
+    data = usage_today()
+    data["turns"] += turns
+    data["chars"] += chars
+    try:
+        p = _usage_file()
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_suffix(f".{os.getpid()}.tmp")
+        tmp.write_text(json.dumps(data), encoding="utf-8")
+        os.replace(tmp, p)
+    except OSError:
+        pass                              # a meter never stops a turn
+
+
+def meter_line(m: dict, *, sent: int | None = None, budget: int | None = None) -> str:
+    """The meter for a terminal, in words; the chat fill is marked as an estimate."""
+    est = "provisional limits" if m.get("provisional") else ("calibrated" if m.get("calibrated") else
+                                                            "uncalibrated limits")
+    line = (f"This chat: about {m['fill']}% full ({m['chat_chars']:,} of {m['chat_room']:,} characters before copuppet "
+            f"moves to a fresh chat; an estimate, {est}), {m['chat_turns']} of {m['turn_room']} turns; "
+            f"fresh chats so far: {m['rotations']}. Today from this PC: {m['today_turns']} turns, "
+            f"{m['today_chars']:,} characters sent to Copilot.")
+    if sent is not None and budget:
+        line += f" This run: {sent:,} of {budget:,} characters it may send."
+    return line
+
+
 REFUSAL = re.compile(r"(?i)\b(can.?t|cannot|unable to|won.?t|not able to|not allowed to)\b.{0,60}"
                      r"\b(provide|share|reveal|disclose|repeat|give)\b")
 
@@ -64,7 +112,8 @@ class SessionStop(BackendError):
 class Session:
     def __init__(self, backend, ledger, *, limits: Limits | None = None, brief=None, rule_probe=None, adopt=None,
                  oneshot: bool = False, temporary: bool = True, personal=None, keep_links: bool = False,
-                 allow_web: bool = False):
+                 allow_web: bool = False, usage: bool = False):
+        self.usage = usage                    # #154: count today's turns in ~/.copuppet/usage.json (real runs only)
         self.personal = personal              # #47: the person's AGENTS.md and Always memory (rules.Personal)
         self.keep_links = keep_links          # CM-68: the person opted out of neutralising reply links
         self.allow_web = allow_web            # CM-68: the person allowed a skin's web-search toggle to be on
@@ -229,6 +278,21 @@ class Session:
         self.ledger.append("fed", name=name, chars=len(text), parts=len(parts))
         return len(parts)
 
+    # ---------- the usage meter (#154) ----------
+    def meter(self) -> dict:
+        """What copuppet measures, never Copilot's tokens: this chat's characters and turns against the point where
+        copuppet moves to a fresh chat (an estimate: Copilot counts tokens, copuppet counts characters), the
+        rotations so far and today's totals on this PC."""
+        L, c = self.limits, self.chat
+        room = int(L.recall_chars * L.char_safety)
+        chars, turns = (c.chars, c.turns) if c else (0, 0)
+        today = usage_today()
+        return {"chat_chars": chars, "chat_room": room, "chat_turns": turns,
+                "turn_room": L.max_turns - L.margin_turns, "fill": min(100, round(100 * chars / room)) if room else 0,
+                "rotations": self.rotations, "calibrated": bool(L.calibrated),
+                "provisional": bool(getattr(L, "provisional", False)),
+                "today_turns": today["turns"], "today_chars": today["chars"]}
+
     # ---------- turns ----------
     def _send(self, prompt: str, *, kind: str, allowed: set = frozenset()):
         c = self.chat
@@ -242,6 +306,8 @@ class Session:
         self.ledger.reply(c.handle.chat_id, reply, role=kind)
         c.turns += 1
         c.chars += len(prompt) + len(reply.text)
+        if self.usage:
+            count_today(1, len(prompt))                                   # #154: what went to Copilot today
         self._track_latency(kind, reply.first_token_s)
         if not (reply.complete and getattr(reply, "bound", True)):
             raise _Unusable(kind, reply)

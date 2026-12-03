@@ -216,6 +216,25 @@ Red team 18 (RT18-5 to RT18-7) shaped this.
   goes back with the settings restored when the test fails. Nothing goes below MIN_SAFE, and a downgrade needs
   an explicit flag.
 
+## Usage meter (2026-12-03, #154, CM-103)
+- Copilot shows no token counts, so the meter states what copuppet measures:
+  - this chat's characters against the rotation point (recall_chars x char_safety), as a percentage marked as an
+    estimate (RT18-16);
+  - turns against the turn cap;
+  - fresh chats so far, and whether the limits are calibrated, provisional or uncalibrated;
+  - for a drive, the run's characters against `bytes_out_budget`.
+- Today's turns and characters sent from this PC live in `~/.copuppet/usage.json`. Only sessions a runner made
+  count, and a failing count never stops a turn.
+- Where it shows:
+  - the app's chat: a bar in the mode line;
+  - the task rail: Chat, Sent, Today;
+  - the terminal chat: `/usage`.
+- Copilot's own daily limit is not known in advance. calibrate and the backend stop on its notice (#167).
+
+- **CM-103** (enforced): The usage meter states what it measures. The chat fill is marked as an estimate, and the
+  calibration state is shown. Today's totals are counted only by real runs, and a failing count never stops a
+  turn.
+
 ## Backend contract
 ```
 probe()             -> Probe{temporary, signed_in, model_label, display, busy, markers[], url}
