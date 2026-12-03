@@ -397,6 +397,22 @@ def start(key: str, *, serve_port: int = 18470, admin=None, popen=None):
                                        stdin=subprocess.DEVNULL, stdout=log, stderr=log, creationflags=flags)
 
 
+def stop(proc, *, run=None) -> None:
+    """End Open WebUI and everything it started. open-webui.exe is a launcher: ending only it left Open WebUI's
+    Python running (live 2026-12-03), so the whole tree goes, by the process id copuppet started."""
+    import subprocess
+    import sys
+    if sys.platform == "win32":
+        (run or (lambda a: subprocess.run(a, capture_output=True, check=False)))(
+            ["taskkill", "/PID", str(proc.pid), "/T", "/F"])
+    else:
+        proc.terminate()
+    try:
+        proc.wait(timeout=20)
+    except Exception:  # noqa: BLE001 - it is ours; make sure it ends
+        proc.kill()
+
+
 def wait_up(proc, *, port: int = PORT, seconds: float = 300, get=None) -> bool:
     """Open WebUI's first start takes minutes on a managed PC; it is up when /health answers."""
     import urllib.request
@@ -506,9 +522,4 @@ def launch(serve_args, *, out=print) -> int:
     try:
         return serve_main(serve_args)
     finally:
-        if proc.poll() is None:
-            proc.terminate()
-            try:
-                proc.wait(timeout=20)
-            except Exception:  # noqa: BLE001 - it is ours; make sure it ends
-                proc.kill()
+        stop(proc)

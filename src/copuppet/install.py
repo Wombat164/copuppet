@@ -618,11 +618,7 @@ def _setup_openwebui(*, dry, yes, ask, out, getpass=None) -> int:
                 f"sent. Run {command()} install again to retry.")
         finally:
             del pw
-            proc.terminate()
-            try:
-                proc.wait(timeout=30)
-            except Exception:  # noqa: BLE001
-                proc.kill()
+            owui.stop(proc)
     lnk = START_MENU / "copuppet (Open WebUI).lnk"
     if not lnk.exists() and yes("Add 'copuppet (Open WebUI)' to your Start menu? It starts Open WebUI with "
                                 "copuppet and opens your browser."):

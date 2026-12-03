@@ -273,3 +273,14 @@ def test_open_webuis_own_extraction_gets_no_text(served):
     assert st == 200 and "Train" not in out["page_content"] and out["page_content"].strip()
     assert req(p, "PUT", "/copuppet/v1/loader/process", b"x", {})[0] == 401
     assert served.opened == []                                   # extraction never opens an approval
+
+
+def test_stopping_open_webui_ends_its_whole_process_tree(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+    monkeypatch.setattr(sys, "platform", "win32")
+    ran, waited = [], []
+    proc = SimpleNamespace(pid=4242, wait=lambda timeout: waited.append(timeout), kill=lambda: None,
+                           terminate=lambda: ran.append("terminate only"))
+    owui.stop(proc, run=ran.append)
+    assert ran == [["taskkill", "/PID", "4242", "/T", "/F"]] and waited     # live: the launcher alone left Python running
