@@ -10,7 +10,9 @@ the folder and the processes it starts.
 ## Principles
 - **P1 Python owns all state**, including the plan and step ids. A chat is a disposable worker.
 - **P2 Measure, do not assume.** Limits are calibrated (n >= 3, keep the minimum, dated, keyed) or marked as
-  uncalibrated conservative defaults.
+  uncalibrated conservative defaults. Amended (operator, 2026-12-03, CM-99): from the first sample on, limits are
+  used provisionally (the minimum minus 10%, marked provisional), and calibration takes one run per day, so it
+  never spends a day's Copilot allowance.
 - **P3 Deterministic decisions.** Rotation, validation and stopping are rules over counted facts.
 - **P4 Untrusted both ways.** Replies are untrusted input; everything sent leaves the machine.
 - **P5 Fail closed, with a reason.** When a precondition cannot be proven, stop instead of continuing weaker.
@@ -158,6 +160,26 @@ Copilot reads and proposes (P4), and the person decides. Each step goes through 
 - **CM-94** (planned): Triage proposes one outcome per item with resolving citations; one card per run shows each register change and its source; the person accepts, edits or rejects per line.
 - **CM-95** (planned): The decide loop orders decisions by dependency, proposes precedents, types each item, brings cited context, relevance, 2 to 4 options and a recommended path with its counter-argument; only a trusted person's decision approval records an answer; the graph is recomputed after each one.
 - **H-12** (open): at least 60% of loop proposals are accepted without edits in live runs.
+
+## Calibration that spares the daily allowance (2026-12-03, CM-99)
+Measured on a managed PC (2026-12-02): three full calibration runs on one day used Copilot's daily chat limit.
+A run used to send about 30 prompts and 1.3 million characters:
+- prompt probes of 32k, 64k, 128k and 256k characters, then bisection;
+- recall fillers of 25k characters until about 378k characters were filled.
+
+Now:
+- The longest-prompt measure confirms earlier bounds with two prompts, one under and one over.
+- Recall fillers are 80% of the prompt cap, so about four turns instead of twenty.
+- Recall stops once it passes 200,000 characters (RECALL_TARGET). That is more than any session uses, because
+  rotation happens at half of the recall budget.
+- One run per day is the default (`calibrate --more` runs up to three now).
+- Limits are provisional from the first sample on, so serve starts after one run. serve offers one more sample a
+  day until three exist, and doctor and calibrate say "provisional".
+
+- **CM-99** (enforced): Calibration takes one run per day unless the person asks for more. Limits are used from the
+  first sample on as provisional (the minimum minus 10%, recorded as provisional in the ledger) and adopted at
+  three samples. A run confirms earlier prompt bounds with two prompts, sizes recall fillers at 80% of the prompt
+  cap, and stops recall once it passes RECALL_TARGET.
 
 ## Backend contract
 ```

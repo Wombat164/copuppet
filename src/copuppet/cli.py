@@ -144,8 +144,9 @@ def main(argv=None) -> int:
     ra.add_argument("--meta", help='optional reply fields as JSON, e.g. {"bound": false, "markers": ["limit_marker"]}')
     k = sub.add_parser("calibrate", help="measure prompt length and recall depth (paced, budgeted)")
     k.add_argument("--budget", type=int, default=30, help="hard cap on prompts sent per run")
-    k.add_argument("--once", action="store_true", help="one run only (default: repeat until the limits are adopted, "
-                                                       "at most 3 runs)")
+    k.add_argument("--once", action="store_true", help="one run (the default: one run per day keeps Copilot's daily "
+                                                       "allowance free; limits are used provisionally from the first)")
+    k.add_argument("--more", action="store_true", help="repeat until the limits are adopted, at most 3 runs now")
     k.add_argument("--full", action="store_true", help="measure the longest prompt again even when it already has "
                                                        "its 3 samples")
     k.add_argument("--skin")
@@ -450,9 +451,10 @@ def calibrate(a) -> int:
         return 2
     name = runner.skin.name
     try:
-        results = until_calibrated(runner.backend, done=lambda: known_limits(name) is not None, skin_name=name,
+        results = until_calibrated(runner.backend, done=lambda: known_limits(name, provisional=False) is not None,
+                                   skin_name=name,
                                    account=(runner.skin.backends.get("edge") or {}).get("account_kind", ""),
-                                   budget=a.budget, runs=1 if a.once else RUNS, full=a.full,
+                                   budget=a.budget, runs=RUNS if getattr(a, "more", False) else 1, full=a.full,
                                    log=lambda m: print(m, file=sys.stderr))
     except KeyboardInterrupt:
         print("\ncalibrate stopped (Ctrl+C): the run in progress was not saved; finished runs were", file=sys.stderr)
@@ -478,18 +480,22 @@ def calibrate(a) -> int:
                   " (the run was limited by Copilot, or the value is under half of the earlier ones); kept in "
                   "limits.yaml for the record")
     last = results[-1]
-    print(calibrate_verdict(name, last, once=a.once))
+    print(calibrate_verdict(name, last, once=not getattr(a, "more", False)))
     return 0 if not last.stopped or "budget" in last.stopped else 1
 
 
 def calibrate_verdict(name: str, last, once: bool = False) -> str:
     """One line: adopted, or what is missing and the one command that completes it."""
     from .calibrate import calibration_gap, known_limits
-    if known_limits(name) is not None:
+    lim = known_limits(name)
+    if lim is not None and not lim.provisional:
         return f"calibrated: serve can start (skin '{name}')"
+    if lim is not None:
+        return (f"provisional limits in use: serve can start ({calibration_gap(name)}). One more run on another day "
+                f"completes it: {command()} calibrate (serve offers it once a day)")
     if once and (not last.stopped or "budget" in last.stopped):
-        return (f"not calibrated yet ({calibration_gap(name)}). Next: {command()} calibrate (without --once it "
-                "repeats until done)")
+        return (f"not calibrated yet ({calibration_gap(name)}). Next: {command()} calibrate again (tomorrow keeps "
+                "today's Copilot allowance free; --more runs now)")
     if last.stopped and "budget" not in last.stopped:
         return (f"not calibrated yet ({calibration_gap(name)}): the run stopped ({last.stopped}). Next: wait, then "
                 f"{command()} calibrate again")

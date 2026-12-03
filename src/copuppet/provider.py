@@ -773,9 +773,18 @@ def prepare(args, ask=None, log=None):
         raise StartError(str(e)) from None
     name = runner.skin.name
     limits = known_limits(name)
+    from .calibrate import ran_today
+    if limits is not None and limits.provisional and ask is not None and not ran_today(name) and ask(
+            f"serve runs on provisional limits for the skin '{name}' ({calibration_gap(name)}). Take one more "
+            "calibration sample now? About 10 paced Copilot prompts; once a day at most"):
+        from .calibrate import until_calibrated
+        until_calibrated(runner.backend, done=lambda: False, skin_name=name,
+                         account=(runner.skin.backends.get("edge") or {}).get("account_kind", ""),
+                         log=log or (lambda m: None))
+        limits = known_limits(name)
     if limits is None and ask is not None and ask(
             f"serve needs Copilot's measured limits for the skin '{name}' ({calibration_gap(name)}). Measure them "
-            "now? Up to 3 runs of at most 30 paced Copilot prompts, a few minutes each"):
+            "now? One run of about 10 to 20 paced Copilot prompts; serve then starts on provisional limits"):
         from .calibrate import until_calibrated
         until_calibrated(runner.backend, done=lambda: known_limits(name) is not None, skin_name=name,
                          account=(runner.skin.backends.get("edge") or {}).get("account_kind", ""),

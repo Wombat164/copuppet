@@ -140,16 +140,20 @@ class Runner:
         return False
 
     def _adopt(self, model_label: str, display: str) -> dict:
-        """Calibrated limits for this skin, model and display, once there are 3 samples (P2)."""
+        """Calibrated limits for this skin, model and display: adopted at 3 samples (P2), provisional (the minimum
+        minus 10%) from the first sample on."""
         from .calibrate import measured
         edge = (getattr(self.skin, "backends", {}) or {}).get("edge", {}) or {}
         got = measured({"skin": getattr(self.skin, "name", ""), "model_label": model_label, "display": display,
-                        "account": edge.get("account_kind", ""), "locale": getattr(self._backend, "locale", "") or ""})
+                        "account": edge.get("account_kind", ""), "locale": getattr(self._backend, "locale", "") or ""},
+                       provisional=True)
         out = {}
         if "max_prompt_chars" in got:
             out["max_prompt_chars"] = int(got["max_prompt_chars"] * 0.9)       # a margin below the measured cap
         if "recall_chars" in got:
             out["recall_chars"] = got["recall_chars"]
+        if out and got.get("provisional"):
+            out["provisional"] = True
         return out
 
     def _reply_rules(self) -> dict:
