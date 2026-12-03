@@ -195,3 +195,22 @@ def test_live_excel_to_pdf_and_recalculated():
     assert r["data"].startswith(b"%PDF-") and r["pid"] is not None
     r = office.convert(data, "xlsx", "recalculated")
     assert r["ok"] and r["data"].startswith(b"PK")
+
+
+@pytest.mark.model("CM-85")
+def test_the_script_hands_office_plain_strings():
+    # live 2026-12-03: Word's save waited forever on the PowerShell-wrapped string Join-Path returns (Excel and
+    # PowerPoint accept it), so every path Office gets is cast to a plain [string]
+    src = (HERE / office.SCRIPT_REL).read_text(encoding="utf-8-sig")
+    assert re.search(r"^\[string\]\$in = Join-Path", src, re.M)
+    assert re.search(r"^\[string\]\$out = if", src, re.M)
+
+
+@pytest.mark.skipif(os.environ.get("COPUPPET_LIVE_OFFICE") != "1", reason="live Office run: COPUPPET_LIVE_OFFICE=1")
+@pytest.mark.model("CM-85")
+def test_live_word_to_pdf():
+    from test_skills_docs import make_docx
+    assert office.unavailable("docx", "pdf") == ""
+    r = office.convert(make_docx("Word live check", "second paragraph"), "docx", "pdf", timeout=90)
+    assert r["ok"], r["reason"]
+    assert r["data"].startswith(b"%PDF-") and r["ended"] == ""
