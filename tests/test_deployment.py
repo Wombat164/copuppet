@@ -110,6 +110,8 @@ def test_a_bare_start_opens_the_chosen_front_end(monkeypatch):
     monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
     monkeypatch.setattr(sys.stdout, "isatty", lambda: True)
     monkeypatch.setattr(copuppet.runner, "Runner", lambda cfg: "runner")
+    import copuppet.update
+    monkeypatch.setattr(copuppet.update, "check", lambda: "")            # no network in tests
     opened = []
     monkeypatch.setattr(copuppet.app.launch, "main", lambda runner, out: opened.append(runner) or 0)
     assert C.main([]) == 0 and opened == ["runner"]

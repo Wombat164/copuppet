@@ -153,13 +153,14 @@ def diagnose(*, online: bool = True) -> Report:
     rep.add(Check("python", "Python", "copuppet runs on Python 3.10 or newer.",
                   OK if v >= (3, 10) else FAIL, f"{v.major}.{v.minor}.{v.micro} at {sys.executable}",
                   "" if v >= (3, 10) else "install Python 3.10+ (install.ps1 does this with uv)"))
-    c = rep.add(Check("copuppet", "copuppet version", "Newer releases carry fixes; copuppet never updates itself.",
-                      detail=__version__))
+    c = rep.add(Check("copuppet", "copuppet version", "Newer releases carry fixes; copuppet never updates itself "
+                      "without you.", detail=__version__))
     if online:
+        from .update import vkey
         newest = latest_version()
-        if newest and newest != __version__:
+        if newest and vkey(newest) > vkey(__version__):
             c.state, c.detail = WARN, f"{__version__} installed, {newest} available"
-            c.fix = "run install.ps1 again, or: uv tool upgrade copuppet"
+            c.fix = f"{command()} update (it checks the file, keeps your settings and goes back if a test fails)"
     try:
         import playwright  # noqa: F401
         rep.add(Check("playwright", "Playwright", "It lets copuppet drive Edge.", detail="installed"))
