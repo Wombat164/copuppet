@@ -134,6 +134,7 @@ class App:
         self.sent_docs = 0
         from ..provenance import Register
         self.register = Register()           # #152: the sources this app's chat was given
+        self.last_ledger = ""                # #155: the last task's ledger when it changed files
         self._sweep()
 
     # ---------- events ----------
@@ -287,6 +288,36 @@ class App:
         self.worker.submit(go)
         return ""
 
+    def undo_last(self) -> str:
+        """#155: the last task's changes go back, after one card with everything that changes back."""
+        if not self.last_ledger:
+            return "the last task changed no file"
+        with self.lock:
+            if self.busy:
+                return f"copuppet is busy with a {self.busy}; wait for it to finish"
+            self.busy = "task"
+        ledger = self.last_ledger
+
+        def go():
+            from ..approvals import Broker
+            from ..undo import undo
+            lines = []
+            try:
+                broker = Broker([AppAdapter(self)], run="undo")
+                rc = undo(ledger, lambda text: bool(broker.request("undo", text, capability="undo")),
+                          out=lines.append)
+                if rc == 0:
+                    self.last_ledger = ""
+                self.emit({"type": "undone", "lines": lines[:50]})
+            except Exception as e:                      # noqa: BLE001
+                self.emit({"type": "error", "text": f"{type(e).__name__}: {e}"[:500]})
+            finally:
+                with self.lock:
+                    self.busy = ""
+                self.emit({"type": "idle"})
+        self.worker.submit(go)
+        return ""
+
     def produced(self, paths) -> None:
         """After a task: each document it wrote gets an id the page can ask a download ticket for."""
         for p in paths or []:
@@ -395,13 +426,14 @@ class App:
                 self.runner.cfg = cfg
                 self.run = AgentRun(self.runner, [AppAdapter(self)], ask=ask, show=show, progress=progress)
                 res = self.run.run(goal)
+                self.last_ledger = getattr(res, "ledger", "") if getattr(res, "changed", 0) else ""
                 self.produced(getattr(res, "files", None))
                 for aid in [k for k, a in self.attachments.items() if a.get("for") == "task"]:
                     self.attachments[aid]["for"] = None          # an attachment serves one task
                 self.emit({"type": "task-end", "status": res.status, "reason": res.reason, "answer": res.answer,
                            "cites": list(getattr(res, "sources", None) or []),
                            "links": list(getattr(res, "links", None) or []),
-                           "steps": res.steps})
+                           "steps": res.steps, "undo": bool(self.last_ledger)})
             except Exception as e:                      # noqa: BLE001
                 self.emit({"type": "error", "text": f"{type(e).__name__}: {e}"[:500]})
             finally:
@@ -672,6 +704,8 @@ def make_handler(app: App):
             elif path == "/api/file-ticket":
                 t = app.ticket(str(body.get("id", "")))
                 return self._json(200 if t else 404, {"ticket": t} if t else {"error": "unknown file"})
+            elif path == "/api/undo":
+                why = app.undo_last()
             elif path == "/api/reveal":
                 return self._json(app.show_in_folder(str(body.get("id", ""))), {})
             elif path == "/api/chat":
