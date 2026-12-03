@@ -23,6 +23,7 @@ MAX_PARTS = 20
 MAX_FILE = 10 * 2 ** 20
 MAX_PREVIEW = 60_000
 MAX_CELLS = 5000
+MAX_PARAGRAPHS = 8000                    # far below the reader's 20,000, so the read-back always reaches the end
 KEEP = {"‌", "‍"}              # joiners some scripts need
 DOCX_PARTS = {"[Content_Types].xml", "_rels/.rels", "docProps/app.xml", "docProps/core.xml",
               "word/_rels/document.xml.rels", "word/document.xml", "word/fontTable.xml", "word/numbering.xml",
@@ -97,7 +98,7 @@ def validate(value, schema: dict, root: dict | None = None, path: str = "content
             key = schema["discriminator"]
             kinds = schema["oneOf"]
             kind = value.get(key)
-            if kind not in kinds:
+            if not isinstance(kind, str) or kind not in kinds:          # RT19-6: never a TypeError
                 out.append(f"{path}.{key}: must be one of {', '.join(kinds)}, not {_show(kind)}")
                 return out
             schema = kinds[kind]
@@ -150,13 +151,14 @@ def schema_text(fmt: str) -> str:
 
 # ---------- text, inline marks and links ----------
 def clean(text: str) -> tuple:
-    """(text, removed): bidi overrides, tag characters, controls and other invisible characters removed; newline,
-    tab and the two joiners kept."""
+    """(text, removed): every character policy.hidden_char marks on a card is removed from the file (bidi overrides,
+    tag characters, controls, surrogates, fillers, variation selectors); newline, tab and the two joiners kept."""
+    from .policy import hidden_char
     out, removed = [], 0
     for ch in text:
         if ch in "\n\t" or ch in KEEP:
             out.append(ch)
-        elif unicodedata.category(ch) in ("Cc", "Cf", "Co", "Cn", "Zl", "Zp") or 0xE0000 <= ord(ch) <= 0xE007F:
+        elif hidden_char(ch):
             removed += 1
         else:
             out.append(ch)
@@ -177,10 +179,15 @@ def link(url: str, keep_links: bool = False) -> tuple:
         return f"mailto:{addr}", addr.rpartition("@")[2].lower()
     if scheme not in ("https", "http") or not u.hostname or u.username or u.password or "@" in u.netloc:
         return "", ""
-    host = u.hostname.lower()
+    try:                                 # RT19-4: the host as it resolves (IDNA), so a lookalike shows as xn--
+        port = u.port
+        host = u.hostname.encode("idna").decode("ascii").lower()
+    except (ValueError, UnicodeError):
+        return "", ""
+    netloc = (f"[{host}]" if ":" in host else host) + (f":{port}" if port else "")
     if keep_links:
-        return urlunsplit((scheme, u.netloc, u.path, u.query, u.fragment)), host
-    return urlunsplit((scheme, u.netloc, u.path, "", "")), host
+        return urlunsplit((scheme, netloc, u.path, u.query, u.fragment)), host
+    return urlunsplit((scheme, netloc, u.path, "", "")), host
 
 
 def spans(text: str, counts: dict, keep_links: bool) -> list:
@@ -205,6 +212,9 @@ def spans(text: str, counts: dict, keep_links: bool) -> list:
             else:
                 shown = label if label.strip() in (target, url, target.removeprefix("mailto:")) else f"{label} ({host})"
                 counts["links"] = counts.get("links", 0) + 1
+                counts.setdefault("targets", []).append(target)               # every target, whole, on the card
+                if host.startswith("xn--") or ".xn--" in host:
+                    counts["idn"] = counts.get("idn", 0) + 1
                 if target != url.strip():
                     counts["links_rewritten"] = counts.get("links_rewritten", 0) + 1
                 out.append({"t": shown, "link": target})
@@ -230,20 +240,35 @@ def prepare(fmt: str, content, *, keep_links: bool = False) -> tuple:
         s, n = clean(str(s))
         counts["removed"] += n
         return s
+
+    def filled(s, where: str) -> str:    # text that would read back as nothing is refused, not silently dropped
+        s = txt(s)
+        if not s.split():
+            raise ContentError(f"{where}: the text is empty or only spaces and hidden characters. Fix it and send it "
+                               "again.")
+        return s
     cells = sum(len(b["header"]) * (1 + len(b["rows"])) for b in content["blocks"] if b["type"] == "table")
     if cells > MAX_CELLS:
         raise ContentError(f"the tables hold {cells} cells; at most {MAX_CELLS} per file. Split it into two files.")
+    paras = sum(len(b["items"]) if b["type"] == "list" else 0 if b["type"] == "table" else 1
+                for b in content["blocks"])
+    if paras > MAX_PARAGRAPHS:
+        raise ContentError(f"the content makes {paras} paragraphs; at most {MAX_PARAGRAPHS} per file. Split it into "
+                           "two files.")
     blocks = []
     for i, b in enumerate(content["blocks"]):
         kind = b["type"]
+        at = f"content.blocks[{i}]"
         if kind == "heading":
-            blocks.append({"type": kind, "level": b["level"], "spans": spans(txt(b["text"]), counts, keep_links)})
+            blocks.append({"type": kind, "level": b["level"],
+                           "spans": spans(filled(b["text"], at), counts, keep_links)})
         elif kind == "paragraph":
             blocks.append({"type": kind, "style": b.get("style", "normal"),
-                           "spans": spans(txt(b["text"]), counts, keep_links)})
+                           "spans": spans(filled(b["text"], at), counts, keep_links)})
         elif kind == "list":
             blocks.append({"type": kind, "ordered": bool(b.get("ordered")),
-                           "items": [spans(txt(x), counts, keep_links) for x in b["items"]]})
+                           "items": [spans(filled(x, f"{at}.items[{n}]"), counts, keep_links)
+                                     for n, x in enumerate(b["items"])]})
         elif kind == "table":
             width = len(b["header"])
             for r, row in enumerate(b["rows"]):
@@ -253,7 +278,7 @@ def prepare(fmt: str, content, *, keep_links: bool = False) -> tuple:
             blocks.append({"type": kind, "header": [txt(h) for h in b["header"]],
                            "rows": [[txt(c if isinstance(c, str) else _number(c)) for c in row] for row in b["rows"]]})
         elif kind == "code":
-            blocks.append({"type": kind, "text": txt(b["text"])})
+            blocks.append({"type": kind, "text": filled(b["text"], at)})
         else:
             blocks.append({"type": kind})
     spec = {"title": txt(content.get("title", ""))[:200], "page": content.get("page", "A4"),
@@ -268,8 +293,12 @@ def _number(v) -> str:
 def merge(draft: dict | None, content: dict) -> dict:
     """A later part adds its blocks to the draft; title, page and landscape are kept from the first part that
     names them."""
+    if not isinstance(content, dict):                     # RT19-6: a refusal, never a TypeError
+        raise ContentError("content must be a JSON object with a blocks list")
     if not draft:
         return dict(content)
+    if not isinstance(content.get("blocks", []), list):
+        raise ContentError("content.blocks: must be a list of blocks")
     out = dict(draft)
     for k in ("title", "page", "landscape"):
         if k not in out and k in content:
@@ -295,6 +324,45 @@ def preview(passages: list) -> str:
         else:
             lines.append("    " + text)
     return "\n".join(lines)
+
+
+def expected_text(spec: dict) -> list:
+    """The passages the reader must give back for a built spec, whitespace-collapsed, in order (docx)."""
+    def flat(s) -> str:
+        return " ".join(str(s).split())
+
+    def joined(sp) -> str:
+        return flat("".join(x["t"] for x in sp))
+    out = []
+    for b in spec["blocks"]:
+        kind = b["type"]
+        if kind in ("heading", "paragraph"):
+            out.append(joined(b["spans"]))
+        elif kind == "list":
+            out += [joined(item) for item in b["items"]]
+        elif kind == "table":
+            for row in [b["header"], *b["rows"]]:
+                vals = [flat(c) for c in row]
+                if any(vals):
+                    out.append(" | ".join(vals))
+        elif kind == "code":
+            out.append(flat(b["text"]))
+    return [t for t in out if t]
+
+
+def check_readback(spec: dict, back: dict) -> str:
+    """RT19-1 (CM-84): '' when the read-back is complete and equal to the spec, passage by passage; else what
+    differs. The card shows the read-back, so a reader that stopped early or lost text would hide it."""
+    if back.get("notes"):
+        return "the read-back is incomplete: " + "; ".join(str(n) for n in back["notes"])[:200]
+    want = expected_text(spec)
+    got = [" ".join(str(p.get("text", "")).split()) for p in back.get("passages") or []]
+    if len(want) != len(got):
+        return f"the read-back has {len(got)} passages, the content {len(want)}"
+    for n, (w, g) in enumerate(zip(want, got)):
+        if w != g:
+            return f"passage {n + 1} reads back differently from the content"
+    return ""
 
 
 def check_package(fmt: str, inventory: dict, links: int) -> str:

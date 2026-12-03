@@ -1,6 +1,6 @@
 ---
 name: docx
-description: Word documents (.docx) - read_document reads them, write_document makes new ones from JSON content.
+description: Word documents (.docx).
 version: "1.0"
 triggers:
   extensions: [".docx"]
@@ -8,6 +8,7 @@ triggers:
   actions: [read_document, write_document]
 requires:
   actions: [read_document, write_document]
+  parts: {read: [read_document], write: [write_document]}
   extras: [docx, lxml]
 license: MIT
 origin: copuppet

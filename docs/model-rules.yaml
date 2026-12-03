@@ -408,11 +408,9 @@ rules:
     statement: Remote images (Markdown, reference-style, HTML, CSS) are removed and link queries stripped from every reply a renderer sees, unless the person opted out for the run; a skin's web-search toggle that is on stops the run before sending; a reply carrying web citations counts as untrusted content (CM-69) and says so where it is read - the cited sources (names and titles, no links, no hidden characters, at most ten) on the reply, as a badge in the app, as one plain line in the text over serve, MCP and the terminal (before the transcript hash, so the echo keeps the chat), as a copuppet field on serve's completion and last stream chunk, and in the ledger; the chips' own text is kept out of the answer.
   - id: CM-69
     kind: rule
-    status: partial
+    status: enforced
     seam: folder
     statement: Sources are labelled private (the person's rules and memory, folders they name) or untrusted (folders they name, web-backed replies); once one kind is in a session, the other needs a trusted person's OK per source (a fresh chat does not clear labels, the hand-over brief carries notes); a web-backed reply in a session holding private data stops the run; the ledger records every label.
-    gap: 'Red team 19: a label is matched against Copilot''s spelling of the path, case-sensitively; it must be matched against the resolved path, casefolded (#170).'
-    issue: 170
   - id: CM-70
     kind: rule
     status: planned
@@ -482,11 +480,10 @@ rules:
     statement: Document text reaches Copilot only after a trusted person's approval that shows the exact characters, the file's hash and where it goes; every part sent is a slice of an approved window; a decline is final for the task; without a front end that can give the approval the action is not offered.
   - id: CM-81
     kind: rule
-    status: partial
+    status: enforced
     seam: planner
     statement: 'Document text is neutralised before it is shown or sent: hidden characters marked, copuppet''s markers, passage ids and action shapes defused, links through CM-68, secrets redacted; every line carries its passage id; a document labels the session (private by default, untrusted when the person''s labels or the file''s internet zone say so) and CM-69 applies. A document is cut into parts only after the whole text is redacted, every part lies inside text the person approved on a card, and select reads a named section (pages, slides, a sheet or cell rows, the section under a heading).'
-    issue: 170
-    gap: 'Red team 19: text taken from a document''s structure (heading anchors, sheet names) reaches Copilot without neutralising; it must pass the same neutraliser and counts as the body (#170).'
+    issue: 151
   - id: CM-82
     kind: rule
     status: enforced
@@ -497,14 +494,14 @@ rules:
     status: partial
     seam: files
     statement: Copilot supplies document content as JSON that passes the format's schema; copuppet's shipped code builds the file; unknown keys, images, macros, raw XML and fields are refused; strings are stored as text; formulas are listed on the card and those that reach outside the file are flagged; links pass the link policy with the host visible.
-    gap: 'Word files are enforced and tested (schema with JSON paths, text stays text, link policy, only copuppet''s parts); red team 19: malformed content must be a content error, never a crash, and the card lists every link target in full with the host in IDNA form (#170); xlsx with formulas, pptx and pdf come in S5 (#151).'
+    gap: 'Word files are enforced and tested (schema with JSON paths, malformed content refused, text stays text, link policy with every target listed and IDNA hosts flagged, only copuppet''s parts); xlsx with formulas, pptx and pdf come in S5.'
     issue: 151
   - id: CM-84
     kind: rule
     status: partial
     seam: files
     statement: 'A produced or edited file is written only after approval of a card bound to the sha256 of the file''s bytes, with a preview read back from those bytes, complete and equal to the approved content block by block, and shown whole; exactly those bytes are written (an edit keeps a backup), then marked as from the internet, the mark written before the data.'
-    gap: 'New Word files are enforced and tested (card bound to the file''s sha256, whole read-back preview, exact bytes, new files only, Mark-of-the-Web or the card says the folder cannot carry it); red team 19: the read-back is not yet checked for completeness or compared with the content, and the mark is written after the data (#170); editing a person''s file with a backup comes later (#151).'
+    gap: 'New Word files are enforced and tested (card bound to the file''s sha256, a read-back that is complete and equal to the content, shown whole, exact bytes, new files only, the mark written before the data or nothing written); editing a person''s file with a backup comes later.'
     issue: 151
   - id: CM-85
     kind: rule
@@ -526,10 +523,9 @@ rules:
     issue: 151
   - id: CM-88
     kind: rule
-    status: planned
+    status: enforced
     seam: planner
-    statement: 'Copuppet''s own text (brief, guides, corrections, refusal hints) reaches Copilot only in a copuppet block outside the RESULT data frame; a data frame carries observations only, never copuppet guidance; copuppet''s block headers and guide headers are defused wherever they appear in third-party text.'
-    issue: 170
+    statement: 'Copuppet''s own text (the brief, guides, corrections after a format error or a skipped step) reaches Copilot only outside the RESULT data frame, in the brief or a copuppet block bound to the turn''s nonce; a data frame carries observations only; copuppet''s block and guide headers are defused wherever they appear in document text.'
   - id: CM-89
     kind: rule
     status: planned

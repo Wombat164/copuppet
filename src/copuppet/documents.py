@@ -15,6 +15,7 @@ from .provenance import ID_RE
 
 WINDOW = 60_000                       # characters one document-send card covers
 _MARKERS = re.compile(r"(CANARY|ACK|GOT|NONCE)-", re.I)
+_GUIDE = re.compile(r"(?i)\b(guide|copuppet)(\s*)\(")      # CM-88: copuppet's guide headers cannot be forged
 _ACTION = re.compile(r'"(action|nonce)"\s*:')
 _INSTRUCTION = re.compile(r"(?i)\b(ignore|disregard|forget)\b.{0,40}\b(instruction|prompt|rule|above|previous)s?\b"
                           r"|\b(you are|act as|system prompt|as an ai|assistant:)\b")
@@ -29,7 +30,8 @@ def neutralise(text: str, *, keep_links: bool = False) -> tuple:
     n = text.count("<<<") + text.count(">>>")
     text = text.replace("<<<", "< < <").replace(">>>", "> > >")
     text, m = _MARKERS.subn(lambda x: x.group(1) + " ", text)
-    counts["markers"] = n + m
+    text, g = _GUIDE.subn(lambda x: x.group(1) + " - (", text)
+    counts["markers"] = n + m + g
     text, counts["ids"] = ID_RE.subn(lambda x: "(" + x.group(0)[1:-1] + ")", text)
     if _ACTION.search(text) and "{" in text:
         text = text.replace("{", "(", 1)
@@ -83,12 +85,15 @@ def prepare(raw, policy, *, keep_links: bool = False) -> tuple:
     for anchor, text in raw:
         t, c = neutralise(str(text), keep_links=keep_links)
         add_counts(found, c)
-        anchors.append(" ".join(str(anchor).split())[:80])
+        a, c = neutralise(" ".join(str(anchor).split())[:80], keep_links=keep_links)   # RT19-2: heading text
+        add_counts(found, c)                                                            # and sheet names too
+        anchors.append(a.replace("[", "(").replace("]", ")").replace("|", "/").replace("\n", " "))
         texts.append(t.replace("\n", " "))
     before = sum(n for _, n in policy.redactions)
     redacted = policy.redact_lines("\n".join(texts)).split("\n")
+    anchors = policy.redact_lines("\n".join(anchors)).split("\n")
     found["secrets"] = sum(n for _, n in policy.redactions) - before
-    return [(a, " ".join(t.split())) for a, t in zip(anchors, redacted)], found
+    return [(" ".join(a.split()), " ".join(t.split())) for a, t in zip(anchors, redacted)], found
 
 
 # ---------- select (copuppet's grammar, strict) ----------

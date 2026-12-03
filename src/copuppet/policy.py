@@ -30,7 +30,8 @@ EDIT_SUFFIXES = (".md", ".txt")                 # files Copilot may create or ch
 INSTRUCTION_FILES = ("claude.md", "claude.local.md", "agents.md", "agent.md", "agents.override.md", "gemini.md",
                      "copilot-instructions.md", ".cursorrules", ".windsurfrules", "conventions.md")   # RD-9
 DOS_DEVICES = {"con", "prn", "aux", "nul", "conin$", "conout$", "clock$",
-               *(f"com{i}" for i in range(10)), *(f"lpt{i}" for i in range(10))}
+               *(f"com{i}" for i in (*range(10), "\u00b9", "\u00b2", "\u00b3")),
+               *(f"lpt{i}" for i in (*range(10), "\u00b9", "\u00b2", "\u00b3"))}   # RT19-9: COM\u00b9 too
 _KEY = r"(?:password|passwd|pwd|pass|secret|api[_-]?key|apikey|token|client[_-]?secret|access[_-]?key|auth)"
 SECRET_PATTERNS = [
     ("private-key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)",
@@ -71,7 +72,7 @@ def hidden_char(ch: str) -> bool:
     import unicodedata
     if ch in "\n\t":
         return False
-    return unicodedata.category(ch) in ("Cc", "Cf", "Co", "Cn", "Zl", "Zp") or ord(ch) in _IGNORABLE
+    return unicodedata.category(ch) in ("Cc", "Cf", "Co", "Cn", "Cs", "Zl", "Zp") or ord(ch) in _IGNORABLE
 
 
 def redact_text(text: str) -> str:
