@@ -106,7 +106,7 @@ seams. That is why their gaps were missed.
 
 - **CM-88** (enforced): Copuppet's own text (the brief, guides, corrections after a format error or a skipped step) reaches Copilot only outside the RESULT data frame, in the brief or a copuppet block bound to the turn's nonce; a data frame carries observations only; copuppet's block and guide headers are defused in document text.
 - **CM-89** (planned): Each action's arguments have one JSON Schema checked by the one validator copuppet ships; the signature line is rendered from it; each action has a description and MCP-style hints derived from its effect, published by copuppet's MCP server; every refusal names a next step.
-- **CM-90** (planned): A skill folder follows the Agent Skills format; copuppet's keys live under metadata; a standard SKILL.md loads unchanged; requires is declared per part; scripts and allowed-tools are ignored with a notice and never run.
+- **CM-90** (partial): A skill folder follows the Agent Skills format; copuppet's keys live under metadata; a standard SKILL.md loads unchanged; requires is declared per part; scripts and allowed-tools are ignored with a notice and never run.
 - **CM-91** (planned): The ledger's chain head is anchored outside copuppet's folder at the end of each run and verified by runs verify; record fields use the OpenTelemetry GenAI names where they exist.
 - **CM-92** (open): Which actions, if any, are approved by policy without a card. Options: none; reads already allowed in this task; a per-run policy in config.yaml, sending text always carded.
 
@@ -959,7 +959,7 @@ Copilot gets instructions and supplies content, never the code that reads or bui
 run. All four formats in and out; PDF through Typst; edits in place after approval with a backup; any formula,
 listed on the card; Office automation when installed and approved, also on the person's own files with a warning.
 
-**Built (slices S0 to S8; S4 in #169, S5 in #177).**
+**Built (slices S0 to S9; S4 in #169, S5 in #177).**
 - S0 and S1: the shared containment module; the skill loader with a hashed manifest; the contained document
   worker (job object, guards, zip precheck); the Word reader; `read_document` with the document-send card;
   `use_skill`; the guide index in the brief.
@@ -1002,18 +1002,28 @@ listed on the card; Office automation when installed and approved, also on the p
     file is refused; served as an octet-stream attachment with nosniff, a sandbox CSP and no-store) and Show in
     folder.
   - The tick boxes of the design became the selection field, with the same grammar as chat `/attach`.
+- S9: the person's own guides in `~/.copuppet/skills`, in the Agent Skills format.
+  - Frontmatter: name, description, license, compatibility and metadata. copuppet's keys go under metadata, for
+    example `copuppet-requires-actions`.
+  - The body is the `use` part and `references/*.md` are further parts.
+  - `scripts/`, `assets/` and `allowed-tools` are ignored with a notice, and nothing is run. A shipped name cannot
+    be shadowed.
+  - Trust is keyed to the hash of the folder's path and every file in it. At task start a trusted person sees the
+    full text (approval kind `skill-trust`), and any change asks again. With nobody to ask, the guide is not
+    offered, and the ledger says why.
+  - Its text reaches Copilot labelled as the person's preferences. `/skills` shows its trust state.
 - S8: doctor and installer.
   - Doctor reports `docs-libs` (a real build and read-back per format in the contained worker), `docs-contain`,
     `docs-versions` (against `skills/reviewed-versions.json`), `docs-motw` and `skills`.
   - `install.ps1` and the Python path install the `docs` extra, and the wizard's last lines mention `/attach`.
 
 Red team 19 (2026-12-03) found gaps in S0 to S4. They are listed on the rules below and in the seam map, and fixed
-in #170 before S4 merged. Next: S11, then S9 and S10; the order and the deferral line are in
+in #170 before S4 merged. Next: S10 (Office), which may move to 0.1.9; the order and the deferral line are in
 docs/roadmap.md. The design spec is in the private repository.
 
-- **CM-73** (partial): Skill text is read only from the package (and, later, from ~/.copuppet/skills); nothing in a document, an observation, a reply, memory or project rules is ever loaded as a skill; Copilot can name only offered skills.
-- **CM-74** (partial): Shipped skills carry a manifest of hashes (line endings normalised) checked in CI and at run time; a mismatch turns skills and document actions off with the reason; shipped names cannot be shadowed.
-- **CM-75** (planned): A user skill is trusted by the hash of its folder path and contents after the person saw its full text (hidden characters shown); any change asks again; with nobody to ask it is not offered; its text goes in as fenced preferences; nothing in its folder is run.
+- **CM-73** (enforced): Skill text is read only from the package (and, later, from ~/.copuppet/skills); nothing in a document, an observation, a reply, memory or project rules is ever loaded as a skill; Copilot can name only offered skills.
+- **CM-74** (enforced): Shipped skills carry a manifest of hashes (line endings normalised) checked in CI and at run time; a mismatch turns skills and document actions off with the reason; shipped names cannot be shadowed.
+- **CM-75** (enforced): A user skill is trusted by the hash of its folder path and contents after the person saw its full text (hidden characters shown); any change asks again; with nobody to ask it is not offered; its text goes in as fenced preferences; nothing in its folder is run.
 - **CM-76** (enforced): A skill never widens a run: requires only narrows, the catalog is filtered before skills are read, and no skill field adds an action, effect, path, host or switch.
 - **CM-77** (planned): The brief carries one index line per offered skill and never a part; a part is sent whole with one step, charged to the prompt and bytes-out budgets; with default limits and every switch on the brief stays within I5 and the largest step prompt within max_prompt_chars; after a rotation the brief names the skills in use.
 - **CM-78** (partial): Documents are parsed only in the contained worker: job object (memory, CPU time, one process, kill on close), environment of SYSTEMROOT only, a temporary cwd, bytes on stdin, no bytecode written, audit-hook guards against network, processes and writes outside its folder, and an operating-system boundary (restricted low-integrity token or AppContainer, UI limits) so native parser code is held too (#172); uncontained means not run, a weaker boundary is shown.

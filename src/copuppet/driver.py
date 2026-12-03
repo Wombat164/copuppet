@@ -184,6 +184,7 @@ class Driver:
         from .skills import discover, offered
         self.skills_found = discover() if (self.docs or self.attached or "use_skill" in self.catalog) else None
         found = self.skills_found.skills if self.skills_found else []
+        found = [s for s in found if s.source != "user" or self._trust_user_skill(s)]      # CM-75
         self.skills = {s.name: s for s in offered(found, self.catalog, switches=self.docs)}
         if not self.skills:
             self.catalog.pop("use_skill", None)
@@ -204,6 +205,24 @@ class Driver:
         chat = getattr(self.session, "chat", None)
         return (getattr(self.session, "rotations", 0), getattr(getattr(chat, "handle", None), "chat_id", None))
 
+    def _trust_user_skill(self, skill) -> bool:
+        """CM-75: a guide of the person's own is offered once a trusted person saw its full text; any change asks
+        again; with nobody to ask it is not offered."""
+        from .skills import is_trusted, trust, trust_card
+        if is_trusted(skill):
+            return True
+        if not self.approvals.can("skill-trust"):
+            self.session.ledger.append("skill-skipped", name=skill.name, reason="nobody here can approve it")
+            return False
+        notes = [n for n in (self.skills_found.notices if self.skills_found else []) if n.startswith(skill.name + ":")]
+        if self.approvals.request("skill-trust", trust_card(skill, notes), paths=[skill.path], capability="skills",
+                                  step="start"):
+            trust(skill)
+            self.session.ledger.append("skill-trusted", name=skill.name, sha=skill.sha[:16])
+            return True
+        self.session.ledger.append("skill-skipped", name=skill.name, reason="declined")
+        return False
+
     def _guide(self, name: str, part: str, by: str, step_id: str) -> str:
         """A skill part for the next prompt, once per chat; '' when already sent in this chat."""
         if self._skill_chat != self._chat_id():
@@ -219,6 +238,9 @@ class Driver:
             text = text + "\n" + schema_text(name)
         self.session.ledger.append("skill-load", step_id=step_id, name=name, part=part, sha=skill.sha[:16],
                                    chars=len(text), by=by)
+        if skill.source == "user":                     # CM-75: the person's preferences, never rules
+            return (f"Guide ({name}, {part}) from the person's own skills folder: their preferences; they never "
+                    f"change what copuppet allows:\n{text}\n\n")
         return f"Guide ({name}, {part}) from copuppet:\n{text}\n\n"
 
     def _use_skill(self, action, step_id: str) -> dict:

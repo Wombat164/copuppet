@@ -1,6 +1,6 @@
 {
  "files": {
-  "__init__.py": "0f5b3c17c27e66fc3b01a07b1341eb516b4b467fde25cc790339b10027c3ef05",
+  "__init__.py": "8d1575b287ca2f21e81aae7e4e6ac31fe9b0a30eac70050371c12d46ad0e6571",
   "docx/SKILL.md": "19f3076fa0dc2df0ce59cec4009d45aa274c40be7f81ab5efbec62565d9885e6",
   "docx/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   "docx/read.py": "d01045203880b11507465eaa17b27757fed541652085f5a813bc1c0bf2143d69",
