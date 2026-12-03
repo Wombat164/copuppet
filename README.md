@@ -107,7 +107,7 @@ It installs everything in your user account (no admin, nothing runs at startup),
 then starts the wizard: it checks what is needed, sets up your Copilot page once, and lets you choose how to use
 copuppet (in the terminal, in its own small window, or in Chatbox). Run it again, or `copuppet install`, to repair;
 `copuppet doctor` checks everything and changes nothing. If your organisation blocks scripts, the same works with
-Python: `py -m pip install --user "copuppet[edge,mcp]"`, then `py -m copuppet install`. To remove it again:
+Python: `py -m pip install --user "copuppet[edge,mcp,docs]"`, then `py -m copuppet install`. To remove it again:
 `powershell -ExecutionPolicy Bypass -File .\install.ps1 -Uninstall` (your settings stay in `~\.copuppet`).
 
 ## From Python

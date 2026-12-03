@@ -74,6 +74,7 @@ class DriverResult:
     steps: int = 0
     plan: list = field(default_factory=list)
     reason: str = ""
+    files: list = field(default_factory=list)      # #151 S7: paths of documents written in this task
 
 
 UNTRUSTED_WORD = "untrusted"
@@ -189,6 +190,7 @@ class Driver:
         self.doc_declined: set = set()
         self.doc_read: dict = {}               # path -> file sha of documents read in this run (based_on, S4)
         self.drafts: dict = {}                 # output path -> {"content", "next"}: write_document parts (S4)
+        self.produced: list = []               # full paths of documents written in this task (S7)
 
     def _chat_id(self):
         chat = getattr(self.session, "chat", None)
@@ -525,6 +527,7 @@ class Driver:
                                        problem="the written file differs from the approved bytes")
             return {"ok": False, "observation": "the written file differed from the approved one and was removed"}
         marked_ok = motw
+        self.produced.append(str(target))
         self.session.ledger.append("document-written", step_id=step_id, name=name, fmt=fmt, bytes=len(data),
                                    sha=sha, motw=marked_ok, based_on=based[1].id if based else None,
                                    links=counts.get("links", 0))
@@ -842,10 +845,12 @@ class Driver:
                 else:
                     result = A.run(action, self.policy, plan=self.plan, confirm=self.confirm, ask=self.ask,
                                    admit=self._admit)
-                if (action.name in ("read_file", "search_text") and not result["ok"] and "read_document" in self.catalog
+                if (action.name in ("read_file", "search_text") and not result["ok"]
                         and str(action.args.get("path", "")).lower().endswith((".docx", ".pdf", ".xlsx", ".pptx"))):
-                    result = {"ok": False, "observation": result["observation"] + "; this is a document: use "
-                                                                                 "read_document(path)"}
+                    hint = ("; this is a document: use read_document(path)" if "read_document" in self.catalog else
+                            "; this is a document: documents can be read in copuppet's terminal chat (/attach) or "
+                            "the app, or in a drive started with --docs read")
+                    result = {"ok": False, "observation": result["observation"] + hint}
                 if action.name == "read_file" and result["ok"] and action.args["path"] not in self.files_read:
                     self.files_read.append(action.args["path"])
             except PermissionError as e:
@@ -1045,4 +1050,5 @@ class Driver:
         self.approvals.close()                                   # CM-61: approvals expire with their run
         self.session.ledger.append("task-end", status=status, steps=steps, reason=reason,
                                    redactions=self.policy.redactions, bytes_out=self.policy.sent)
-        return DriverResult(status=status, answer=answer, steps=steps, plan=list(self.plan), reason=reason)
+        return DriverResult(status=status, answer=answer, steps=steps, plan=list(self.plan), reason=reason,
+                            files=list(self.produced))

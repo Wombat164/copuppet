@@ -275,11 +275,25 @@ def ask(skin, a) -> int:
     import json
 
     from .runner import RunConfig, Runner
+    from .attach import NO_TERMINAL, AttachError, approved_text, is_document, load
     try:
-        files = [read_text_file(f) for f in a.file]
+        files = [read_text_file(f) for f in a.file if not is_document(f)]
+        docs = [f for f in a.file if is_document(f)]
+        if docs and not sys.stdin.isatty():
+            raise ValueError(NO_TERMINAL)
+        if docs:                                          # #151 S7: the same card as in a drive, at this terminal
+            from .approvals import Broker, terminal
+
+            def confirm(text: str) -> bool:
+                print(text, file=sys.stderr)
+                return input("Send this to Copilot? [y/N] ").strip().lower() in ("y", "yes", "j", "ja")
+            broker = Broker([terminal(confirm, True)], run="ask")
+            for n, f in enumerate(docs, 1):
+                att = load(f, sid=f"s{n}")
+                files.append((att.name, approved_text(att, broker, "one new Copilot chat")))
         runner = Runner(RunConfig(skin=a.skin, backend=a.backend, display=a.display, verbose=a.verbose,
                                   allow_kept_chats=a.allow_kept_chats))
-    except (ValueError, SkinError, BackendError) as e:
+    except (ValueError, AttachError, SkinError, BackendError) as e:
         print(f"copuppet: {e}", file=sys.stderr)
         return 2
     try:
@@ -547,9 +561,12 @@ def drive_or_serve(a) -> int:
             relay.end(res.status if res is not None else "error")
     if a.json:
         print(json.dumps({"status": res.status, "copilot_output": res.answer, "steps": res.steps, "plan": res.plan,
-                          "reason": res.reason}, ensure_ascii=False))
+                          "reason": res.reason, "files": list(getattr(res, "files", None) or [])},
+                         ensure_ascii=False))
     else:
         print(f"[{res.status} after {res.steps} steps{': ' + res.reason if res.reason else ''}]")
+        for f in getattr(res, "files", None) or []:       # #151 S7: produced files by their path
+            print(f"wrote {f}")
         if res.answer:
             print(res.answer)
     return 0 if res.status == "finished" else 1

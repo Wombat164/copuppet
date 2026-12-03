@@ -235,7 +235,109 @@ def diagnose(*, online: bool = True) -> Report:
     if clients:
         rep.add(Check("clients", "App keys for serve", "Each app that talks to serve has its own key.",
                       detail=", ".join(f"{k} ({v})" for k, v in clients.items())))
+    document_checks(rep)
     return rep
+
+
+# ---------- documents (#151 S8, CM-87): read only; the probes run in the contained worker on built-in samples ----------
+DOC_SAMPLES = {"docx": {"blocks": [{"type": "paragraph", "text": "copuppet doctor"}]},
+               "xlsx": {"sheets": [{"name": "Doctor", "rows": [["copuppet doctor", 1]]}]},
+               "pptx": {"slides": [{"title": "copuppet doctor"}]},
+               "pdf": {"blocks": [{"type": "paragraph", "text": "copuppet doctor"}]}}
+DOCS_PIP = 'pip install --user "copuppet[docs]" (install.ps1 installs it)'
+
+
+def probe_documents() -> dict:
+    """{fmt: {"read": problem or "", "write": problem or ""}}: a sample built and read back in the real contained
+    worker; "missing" when the libraries are not installed. Cached for the process (doctor runs once)."""
+    if _PROBE:
+        return _PROBE
+    import base64
+    import json
+
+    from . import __version__, docgate, docwrite
+    for fmt, sample in DOC_SAMPLES.items():
+        res = {"read": "missing" if docgate.available(fmt) else "",
+               "write": "missing" if docgate.available(fmt, "write") else ""}
+        if not res["write"]:
+            try:
+                spec, _ = docwrite.prepare(fmt, sample)
+                data = base64.b64decode(docgate.run("write", fmt, json.dumps(spec).encode(), {"version": __version__},
+                                                    name="the doctor sample")["file"])
+                if not res["read"]:
+                    back = docgate.run("read", fmt, data, {"inventory": True}, name="the doctor sample")
+                    if "copuppet doctor" not in " ".join(str(p.get("text", "")) for p in back.get("passages") or []):
+                        res["read"] = "the sample did not read back"
+            except docgate.DocError as e:
+                res["write"] = str(e)[:160]
+        _PROBE[fmt] = res
+    return _PROBE
+
+
+_PROBE: dict = {}
+
+
+def document_checks(rep: Report) -> None:
+    import importlib.metadata as md
+    import os
+
+    from . import docwrite
+    from .skills import HERE, discover
+    probe = probe_documents()
+    installed = [f for f, r in probe.items() if r["read"] != "missing"]
+    if not installed:
+        rep.add(Check("docs-libs", "Documents", "Copilot can read and make PDF, Word, Excel and PowerPoint files.",
+                      detail=f"not installed: documents are off (a supported state). To add them: {DOCS_PIP}"))
+    else:
+        parts, bad = [], []
+        for fmt, r in probe.items():
+            can = [x for x in ("read", "write") if not r[x]]
+            parts.append(f"{fmt} {' and '.join(can) or 'not available'}")
+            bad += [f"{fmt} {x}: {r[x]}" for x in ("read", "write") if r[x] and r[x] != "missing"]
+            if r["write"] == "missing" and r["read"] != "missing":
+                bad.append(f"{fmt} write needs a library that is not installed")
+        working = any(not r["read"] or not r["write"] for r in probe.values())
+        rep.add(Check("docs-libs", "Documents", "Copilot can read and make PDF, Word, Excel and PowerPoint files.",
+                      OK if not bad else WARN if working else FAIL, "; ".join(parts),
+                      ("; ".join(bad)[:400] + f". Next: {DOCS_PIP}, or show this to IT") if bad else ""))
+        contained = not any("could not start the document reader" in str(r["write"]) for r in probe.values())
+        rep.add(Check("docs-contain", "Document containment",
+                      "Files are opened in a separate Python with a job object, no network and no writes outside its "
+                      "folder (Python-level guards; an operating-system boundary follows, #172).",
+                      OK if contained else FAIL, "documents are parsed in the contained worker" if contained else
+                      "the contained worker could not start, so document actions are off",
+                      "" if contained else "ask IT: copuppet needs to start python.exe in a job object"))
+        try:
+            reviewed = json.loads((HERE / "reviewed-versions.json").read_text(encoding="utf-8"))["reviewed"]
+        except (OSError, ValueError, KeyError):
+            reviewed = {}
+        diff = []
+        for dist, want in reviewed.items():
+            try:
+                have = md.version(dist)
+            except md.PackageNotFoundError:
+                continue
+            if have != want:
+                diff.append(f"{dist} {have} installed, {want} reviewed")
+        rep.add(Check("docs-versions", "Document library versions",
+                      "copuppet reviewed these library versions for safety; others usually work.",
+                      WARN if diff else OK, "; ".join(diff) if diff else "as reviewed",
+                      f"to match the reviewed versions: {DOCS_PIP.split(' (')[0].replace('pip install', 'pip install -U')}"
+                      if diff else ""))
+    from .skin import HOME
+    places = {"copuppet's folder": HOME, "Downloads": Path(os.path.expanduser("~")) / "Downloads"}
+    can = {k: docwrite.can_mark(v) for k, v in places.items() if v.exists()}
+    no = [k for k, ok in can.items() if not ok]
+    rep.add(Check("docs-motw", "Internet mark on produced files",
+                  "Files copuppet produces are marked as from the internet, so Office opens them in Protected View.",
+                  WARN if no else OK, ("cannot be marked in: " + ", ".join(no)) if no else
+                  "files can be marked here",
+                  "files written there open without Protected View; the approval says so each time" if no else ""))
+    d = discover()
+    rep.add(Check("skills", "Guides", "Instructions copuppet gives Copilot for each kind of file.",
+                  OK if d.manifest_ok else FAIL,
+                  ", ".join(s.name for s in d.skills) if d.manifest_ok else "; ".join(d.notices[:2]),
+                  "" if d.manifest_ok else "reinstall copuppet: its guide files differ from the released ones"))
 
 
 def render(rep: Report) -> str:
@@ -450,7 +552,8 @@ def _next_steps(front: str) -> str:
     pm = command()
     new = " (in a new terminal, so it finds copuppet)" if pm == "copuppet" else ""
     common = (f"Also{new}: {pm} ask \"your question\" for one answer in the terminal, and "
-              f"{pm} doctor to check everything again.")
+              f"{pm} doctor to check everything again. Documents: in {pm} chat, /attach PATH gives Copilot a PDF, "
+              "Word, Excel or PowerPoint file after you see its exact text.")
     if front == "app":
         return (f"Ready. Start 'copuppet' from the Start menu (or: {pm} app). You can chat with Copilot, "
                 "or pick a folder and let it work there; every change asks your OK first. " + common)

@@ -516,9 +516,10 @@ rules:
     issue: 151
   - id: CM-87
     kind: rule
-    status: planned
+    status: partial
     seam: core
     statement: Doctor reports, read only and with stable ids, whether each format works in the contained worker, the reviewed versions, the mark-of-the-web support and Office; a missing extra is a supported state with a next step.
+    gap: 'Formats (a real round trip in the contained worker), reviewed versions, the internet mark and the guides are reported and tested; Office and whether PowerShell allows automation come with S10.'
     issue: 151
   - id: CM-88
     kind: rule

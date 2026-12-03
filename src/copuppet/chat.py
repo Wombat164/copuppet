@@ -15,6 +15,9 @@ from .backend import BackendError
 
 HELP = """commands:
   /file PATH  give Copilot a .md or .txt file to read (sent in parts); then ask about it
+  /attach PATH [select]  give Copilot a PDF, Word, Excel or PowerPoint file: you see the exact text first
+              (select: pages 3-7, slides 2-5, heading: words, Sheet or Sheet!A1:F40)
+  /skills show the guides copuppet ships and where they come from
   /new    start a fresh session (Copilot forgets this conversation)
   /rules  edit your personal rules (~/.copuppet/AGENTS.md), sent at the start of every chat
   /remember TEXT  add a line to your Always memory, sent at the start of every chat
@@ -29,12 +32,18 @@ _CTRL = re.compile("[\x00-\x08\x0b-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\
 
 
 FILES_HINT = "\n".join([
-    "(about files: Copilot cannot see your computer. /file PATH gives it a .md or .txt file to read here.",
+    "(about files: Copilot cannot see your computer. /file PATH gives it a .md or .txt file to read here,",
+    " /attach PATH a PDF, Word, Excel or PowerPoint file, after you see its exact text.",
     " To let it create or change files, use driver mode, where you approve every change, for example:",
     f'   {command()} drive "Write a summary.md of my notes" --root C:\\path\\to\\folder --allow-edits)',
 ])
 _FILE_WORDS = re.compile(r"(?i)\b(files?|folders?|bestand(en)?|map(pen)?|documents?|my computer|local disk|"
                          r"c:\\)|\.md\b|\.txt\b")      # file nouns only: "write two sentences" is not about files
+
+
+def _is_doc(rest: str) -> bool:
+    from .attach import is_document
+    return is_document(_split_path(rest)[0])
 
 
 def safe_text(text: str) -> str:
@@ -94,7 +103,70 @@ def ask_memory_ok(runner, out=print, read=input) -> None:
     runner.personal.memory_ok = answer in ("y", "yes")
 
 
-def run(runner, *, brief: str = "", out=print, read=input) -> int:
+def _split_path(rest: str) -> tuple:
+    """'"C:\\a b\\x.pdf" pages 1-2' -> (path, select); an unquoted path ends at the first space."""
+    rest = rest.strip()
+    if rest.startswith('"'):
+        end = rest.find('"', 1)
+        if end > 0:
+            return rest[1:end], rest[end + 1:].strip()
+    path, _, sel = rest.partition(" ")
+    return path, sel.strip()
+
+
+def list_skills(out=print) -> None:
+    from .skills import discover
+    d = discover()
+    if not d.manifest_ok:
+        out("copuppet's guides are off: " + "; ".join(d.notices[:2]))
+        return
+    for s in d.skills:
+        out(f"  {s.name} ({'shipped with copuppet' if s.source == 'package' else 'yours'}, version {s.version}): "
+            f"{s.description} Parts: {', '.join(s.parts)}.")
+    for n in d.notices[:5]:
+        out(f"  note: {n}")
+
+
+def attach_document(runner, session, line: str, *, brief: str, out, read, interactive: bool, count: int):
+    """/attach or /file with a document: card per window, then fed to the chat. Returns the session."""
+    from .approvals import Broker, terminal
+    from .attach import AttachError, approved_text, load, usage
+    cmd, _, rest = line.partition(" ")
+    path, sel = _split_path(rest)
+    if not path:
+        out(usage())
+        return session
+
+    def confirm(text: str) -> bool:
+        out(text)
+        return read("Send this to Copilot? [y/N] ").strip().lower() in ("y", "yes", "j", "ja")
+    try:
+        att = load(path, sel if cmd == "/attach" else "", sid=f"s{count}")
+        if session is None:
+            out("(starting Copilot; the first message takes a few seconds longer)")
+            session = runner.session(reset=True, brief=brief)
+        broker = Broker([terminal(confirm, interactive)], ledger=session.ledger, run="chat")
+        if not session.admit(att.label, att.name):
+            held = next(iter(session.labels.items()), ("", ""))
+            ok = broker.request("mix", f"{att.name} is {att.label}, and this chat already holds {held[0]} data "
+                                       f"({held[1]}). With both in one chat, text in the untrusted one could steer "
+                                       "Copilot to send the private one out. Allow it in this chat",
+                                paths=[att.name], capability="labels")
+            if not ok:
+                out(f"(not sent: {att.name} stays out of this chat; /new starts a fresh one)")
+                return session
+            session.mark(att.label, att.name, allowed_by_person=True)
+        text = approved_text(att, broker)
+        session.mark(att.label, att.name)
+        n = session.feed(att.name, text)
+        out(f"(sent {att.name} to Copilot in {n} part(s); ask your question about it, citing lines like "
+            f"[s{count}.p3])")
+    except (AttachError, ValueError, BackendError) as e:
+        out(f"copuppet: {safe_text(str(e))}")
+    return session
+
+
+def run(runner, *, brief: str = "", out=print, read=input, interactive: bool | None = None) -> int:
     skin_note = getattr(runner, "skin_source", "")
     out(f"copuppet chat: skin '{runner.skin.name}'{f' ({skin_note})' if skin_note else ''}. /help for commands.")
     out("Copilot answers here as text; /file PATH gives it a file to read. Creating or editing files: "
@@ -103,6 +175,8 @@ def run(runner, *, brief: str = "", out=print, read=input) -> int:
     ask_memory_ok(runner, out, read)
     hinted = False
     rotations = 0
+    attached = 0
+    interactive = sys.stdin.isatty() if interactive is None else interactive
     while True:
         try:
             line = read("you> ").strip()
@@ -122,6 +196,15 @@ def run(runner, *, brief: str = "", out=print, read=input) -> int:
         if line == "/new":
             session, rotations = None, 0
             out("(a fresh session starts with your next message)")
+            continue
+        if line == "/skills":
+            list_skills(out)
+            continue
+        if line.startswith("/attach") or (line.startswith("/file ") and _is_doc(line[6:])):
+            attached += 1
+            session = attach_document(runner, session, line, brief=brief, out=out, read=read,
+                                      interactive=interactive, count=attached)
+            rotations = session.rotations if session is not None else 0
             continue
         if line.startswith("/file"):
             path = line[5:].strip().strip('"')
