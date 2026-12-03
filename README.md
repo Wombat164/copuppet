@@ -240,7 +240,12 @@ any library reads it (size, zip bombs, macros, external links).
   only those exact bytes are written, as a new file in the folder's `_copuppet_out`, marked as from the internet
   so Office opens it in Protected View. In Excel files, text stays text and every formula is listed for you, with
   a warning on formulas that reach outside the file (web, other workbooks, DDE). PDF files are made with Typst.
-- `copuppet doctor` checks each format, the library versions and whether files can be marked.
+- **Office's own layout (optional):** with Office installed, `drive --docs office` (in the app: the switch) lets
+  Copilot have Word, Excel or PowerPoint make a PDF, or recalculate a workbook into a new one. You OK starting
+  Office (invisibly, macros disabled, read-only, closed after at most two minutes), then the new file as above. On
+  a file of your own, the card warns that Protected View is skipped.
+- `copuppet doctor` checks each format, the library versions, whether files can be marked and whether Office can
+  be used.
 
 ## Using copuppet as an MCP server
 
