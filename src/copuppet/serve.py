@@ -74,8 +74,11 @@ class LoopbackServer(ThreadingHTTPServer):
             self.conn_slots.release()
 
 
-def make_handler(service: Service, token: str, port: int):
+def make_handler(service: Service, token: str, port: int, desk=None):
+    """desk (#182, CM-97): documents from copuppet's Open WebUI filter and their approval pages; None turns the
+    /copuppet/ routes off."""
     host_ok = f"127.0.0.1:{port}"
+    origin_ok = f"http://{host_ok}"
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "copuppet"
@@ -100,6 +103,7 @@ def make_handler(service: Service, token: str, port: int):
             self._send_json(e.status, e.body(), e.headers())
 
         def _guard(self) -> bool:
+            self.client = ""
             if self.headers.get("Host", "") != host_ok:
                 self._error(ServeError(403, "copuppet_host", "wrong Host"))
                 return False
@@ -109,16 +113,111 @@ def make_handler(service: Service, token: str, port: int):
             auth = self.headers.get("Authorization", "")
             given = auth[7:] if auth.startswith("Bearer ") else ""
             own = bool(token) and hmac.compare_digest(given.encode(), token.encode())
-            if not own and not service.clients.matches(given):           # or a GUI app's own token (D1)
+            client = "" if own else service.clients.matches(given)
+            if not own and not client:                                    # or a GUI app's own token (D1)
                 self._error(ServeError(401, "copuppet_token", "missing or wrong token; opencode reads it "
                                                 "from ~/.copuppet/serve-token, rotated at every start"))
                 return False
+            self.client = client or "serve"
             return True
 
+        # ---------- the approval page (CM-97): the person's browser, never Open WebUI ----------
+        def _page_guard(self, need_origin: bool) -> str | None:
+            """The page's own requests: right Host, same origin, and the token only the opened address holds."""
+            if desk is None or self.headers.get("Host", "") != host_ok:
+                self._error(ServeError(403, "copuppet_host", "wrong Host"))
+                return None
+            origin = self.headers.get("Origin")
+            if (origin is not None and origin != origin_ok) or (need_origin and origin != origin_ok):
+                self._error(ServeError(403, "copuppet_origin", "requests from other pages are refused"))
+                return None
+            if self.headers.get("Sec-Fetch-Site", "same-origin") != "same-origin":
+                self._error(ServeError(403, "copuppet_origin", "requests from other pages are refused"))
+                return None
+            return self.headers.get("X-Copuppet-Approval", "")
+
+        def _page(self) -> None:
+            from .openwebui import APPROVE_PAGE
+            data = APPROVE_PAGE.encode("utf-8")
+            self.send_response(200)
+            for k, v in (("Content-Type", "text/html; charset=utf-8"), ("Cache-Control", "no-store"),
+                         ("X-Content-Type-Options", "nosniff"), ("X-Frame-Options", "DENY"),
+                         ("Referrer-Policy", "no-referrer"), ("Content-Length", str(len(data)))):
+                self.send_header(k, v)
+            self.end_headers()
+            self.wfile.write(data)
+
+        def _read_body(self, cap: int) -> bytes | None:
+            try:
+                n = int(self.headers.get("Content-Length", ""))
+            except ValueError:
+                self._error(ServeError(411, "length_required", "Content-Length required"))
+                return None
+            if n < 0 or n > cap:
+                self._error(ServeError(413, "too_large", f"body over {cap} bytes"))
+                return None
+            return self.rfile.read(n)
+
+        def _copuppet_get(self, path: str) -> None:
+            parts = path.split("/")                      # ["", "copuppet", kind, id, sub?]
+            if len(parts) == 4 and parts[2] == "approve":
+                if self.headers.get("Host", "") != host_ok or desk is None:
+                    return self._error(ServeError(403, "copuppet_host", "wrong Host"))
+                return self._page()
+            if len(parts) == 5 and parts[2] == "approve" and parts[4] == "card":
+                tok = self._page_guard(need_origin=False)
+                if tok is None:
+                    return
+                card = desk.card(parts[3], tok)
+                return self._send_json(200, card, {"Cache-Control": "no-store"}) if card else \
+                    self._error(ServeError(404, "not_found", "no open approval"))
+            if len(parts) == 5 and parts[2] == "v1" and parts[3] == "documents":
+                if desk is None or not self._guard():
+                    return None if desk is not None else self._error(ServeError(404, "not_found", "not found"))
+                return self._send_json(200, desk.status(self.client, parts[4]))
+            self._error(ServeError(404, "not_found", "not found"))
+
+        def _copuppet_post(self, path: str) -> None:
+            parts = path.split("/")
+            if len(parts) == 5 and parts[2] == "approve" and parts[4] == "decide":
+                tok = self._page_guard(need_origin=True)
+                if tok is None:
+                    return
+                raw = self._read_body(4096)
+                if raw is None:
+                    return
+                try:
+                    b = json.loads(raw or b"{}")
+                    allow, sha = b["allow"] is True, str(b["sha"])
+                except (ValueError, KeyError, TypeError):
+                    return self._error(ServeError(400, "invalid_json", "allow and sha are required"))
+                state = desk.decide(parts[3], tok, sha, allow)
+                if state == "unknown":
+                    return self._error(ServeError(404, "not_found", "no open approval"))
+                return self._send_json(200, {"state": state})
+            if desk is None or not self._guard():
+                return None if desk is not None else self._error(ServeError(404, "not_found", "not found"))
+            if path == "/copuppet/v1/documents":
+                from urllib.parse import unquote
+                raw = self._read_body(26 * 2 ** 20)
+                if raw is None:
+                    return
+                name = unquote(self.headers.get("X-Filename", ""))
+                return self._send_json(200, desk.submit(self.client, name, raw))
+            if path.startswith("/copuppet/v1/loader"):
+                # Open WebUI's own extraction (CM-97): the file is read and dropped; no text comes back
+                if self._read_body(26 * 2 ** 20) is None:
+                    return
+                from .openwebui import LOADER_TEXT
+                return self._send_json(200, {"page_content": LOADER_TEXT, "metadata": {"source": "copuppet"}})
+            self._error(ServeError(404, "not_found", "not found"))
+
         def do_GET(self):
+            path = self.path.split("?", 1)[0].rstrip("/")
+            if path.startswith("/copuppet/"):
+                return self._copuppet_get(path)
             if not self._guard():
                 return
-            path = self.path.rstrip("/")
             if path == "/v1/models":
                 return self._send_json(200, {"object": "list", "data": [model_object(m) for m in MODELS]})
             if path.startswith("/v1/models/"):
@@ -130,6 +229,9 @@ def make_handler(service: Service, token: str, port: int):
             self._error(ServeError(404, "not_found", "not found"))
 
         def do_POST(self):
+            path = self.path.split("?", 1)[0].rstrip("/")
+            if path.startswith("/copuppet/"):
+                return self._copuppet_post(path)
             if not self._guard():
                 return
             if self.path.rstrip("/") != "/v1/chat/completions":
@@ -146,6 +248,8 @@ def make_handler(service: Service, token: str, port: int):
                 return self._error(ServeError(400, "invalid_json", "the body is not JSON"))
             if not isinstance(body, dict):
                 return self._error(ServeError(400, "invalid_json", "the body must be an object"))
+            if desk is not None:                         # CM-97: approved documents, and nothing else
+                desk.expand_messages(self.client, body.get("messages"))
             if body.get("stream"):
                 return self._stream(body)
             try:
@@ -232,7 +336,13 @@ def make_handler(service: Service, token: str, port: int):
         def do_OPTIONS(self):                                 # no CORS, no preflight
             self._error(ServeError(405, "method_not_allowed", "not allowed"))
 
-        do_PUT = do_DELETE = do_PATCH = do_HEAD = do_OPTIONS
+        def do_PUT(self):                                     # Open WebUI's external loader sends PUT
+            path = self.path.split("?", 1)[0].rstrip("/")
+            if path.startswith("/copuppet/v1/loader"):
+                return self._copuppet_post(path)
+            self.do_OPTIONS()
+
+        do_DELETE = do_PATCH = do_HEAD = do_OPTIONS
 
     return Handler
 
@@ -324,13 +434,16 @@ def main(args) -> int:
         print(json.dumps(opencode_config(args.port, limits, tools), indent=2))
         return 0
     service, temporary = start(runner, limits, tools, args, log=out if args.verbose else None)
+    from .openwebui import Desk
+    desk = Desk(args.port, ledger=getattr(runner, "ledger", lambda *_: None)("documents")
+                if callable(getattr(runner, "ledger", None)) else None)                  # #182, CM-97
     try:                                     # RT-10: bind first; a failed start leaves the token as it was
-        srv = LoopbackServer(("127.0.0.1", args.port), make_handler(service, "", args.port))
+        srv = LoopbackServer(("127.0.0.1", args.port), make_handler(service, "", args.port, desk))
     except OSError as e:
         out(f"copuppet: cannot listen on 127.0.0.1:{args.port} ({e}); another program has it. Next: --port N")
         return 2
     token = rotate_token()
-    srv.RequestHandlerClass = make_handler(service, token, args.port)
+    srv.RequestHandlerClass = make_handler(service, token, args.port, desk)
     srv.conn_slots = threading.BoundedSemaphore(MAX_CONNECTIONS)
     if tools:
         out("copuppet serve: Copilot may ask opencode to run these tools: " + ", ".join(sorted(tools)) + ".\n"

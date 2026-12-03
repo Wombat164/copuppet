@@ -14,6 +14,10 @@ Documents, a window first, and calibration that spares Copilot's daily allowance
   window you chose; a first start or an update offers only the setup steps that are missing or new.
 - Calibration (#184): one run a day by default, about 6 to 10 prompts, used provisionally from the first run, so
   `serve` starts the same day and your daily Copilot allowance stays free.
+- Open WebUI as a second window (#180, #182): setup can install Open WebUI 0.13.4 in copuppet's folder, checked
+  against shipped hashes, and lock it down (this PC only, sign-in on, no code execution, tools or web search, one
+  Copilot turn per message). Start it with 'copuppet (Open WebUI)' or `copuppet openwebui`. A file you attach there
+  goes to copuppet, which shows you its exact text on a page of its own before any of it goes to Copilot.
 - Hardening from red team 19 (#170): a produced file's read-back must be complete and equal to its content;
   copuppet's guidance travels outside the data Copilot reads; folder labels follow the real path.
 

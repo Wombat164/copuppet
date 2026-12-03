@@ -242,6 +242,15 @@ any library reads it (size, zip bombs, macros, external links).
   a warning on formulas that reach outside the file (web, other workbooks, DDE). PDF files are made with Typst.
 - `copuppet doctor` checks each format, the library versions and whether files can be marked.
 
+## Open WebUI
+
+`copuppet install` can set up [Open WebUI](https://github.com/open-webui/open-webui) as a second window: version
+0.13.4 in copuppet's own folder, every package checked against hashes copuppet ships (about 2.7 GB). It runs on this
+PC only, with sign-in on, sign-up off, and no code execution, tools or web search; its titles are made locally, so
+each message is one Copilot turn. Start it with 'copuppet (Open WebUI)' in the Start menu or `copuppet openwebui`.
+A file you attach in Open WebUI goes to copuppet, which opens a page showing you the exact text; nothing goes to
+Copilot before you allow it there.
+
 ## Using copuppet as an MCP server
 
 Install with the MCP extra (`pip install --user "copuppet[edge,mcp]"`), then register the stdio command in your MCP

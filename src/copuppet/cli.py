@@ -202,11 +202,13 @@ def main(argv=None) -> int:
     sv.add_argument("--skin")
     sv.add_argument("--display", choices=("auto", "headless", "offscreen", "visible"))
     sv.add_argument("--verbose", action="store_true")
+    sub.add_parser("openwebui", help="start Open WebUI with copuppet (set up by copuppet install) and open it in "
+                                     "your browser; this window is copuppet serve")
     ini = sub.add_parser("init-skin", help="copy the packaged example skin to DIR as the start of your own")
     ini.add_argument("dir")
     a = ap.parse_args(argv)
     interactive = sys.stdin.isatty() and sys.stdout.isatty()
-    if a.cmd in (None, "chat", "app", "serve", "drive", "mcp", "ask", "calibrate"):
+    if a.cmd in (None, "chat", "app", "serve", "openwebui", "drive", "mcp", "ask", "calibrate"):
         from .deployment import gate                  # #178: setup missing or new steps after an update
         rc = gate(interactive=interactive, err=lambda s: print(s, file=sys.stderr))
         if rc is not None:
@@ -222,7 +224,7 @@ def main(argv=None) -> int:
             return 2
         from .skin import read_config
         front = read_config().get("frontend") or "none"
-        a = ap.parse_args({"app": ["app"], "chatbox": ["serve"]}.get(front, ["chat"]))
+        a = ap.parse_args({"app": ["app"], "chatbox": ["serve"], "openwebui": ["openwebui"]}.get(front, ["chat"]))
         if front == "chatbox":
             print("copuppet: serving Copilot for Chatbox; open Chatbox and pick the model 'Copilot'. Ctrl+C stops.",
                   file=sys.stderr)
@@ -263,6 +265,9 @@ def main(argv=None) -> int:
     if a.cmd == "doctor":
         from .install import doctor
         return doctor(a)
+    if a.cmd == "openwebui":                          # #180: serve here, Open WebUI in the background
+        from .openwebui import launch
+        return launch(ap.parse_args(["serve"]), out=lambda s: print(s, file=sys.stderr, flush=True))
     if a.cmd == "app":
         from .app.launch import main as app_main
         from .runner import RunConfig, Runner

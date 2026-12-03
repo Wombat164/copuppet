@@ -569,15 +569,17 @@ rules:
     issue: 175
   - id: CM-96
     kind: rule
-    status: planned
+    status: partial
     seam: agent
     statement: 'The setup wizard recommends a GUI: copuppet''s app first, Open WebUI second. Open WebUI is installed and configured by the wizard: pinned, in user scope, its size stated; listening on 127.0.0.1 only with sign-in on; no code execution, tools, functions or web search; copilot-local for its tasks with tags, follow-ups and autocomplete off; its own serve key. One Start-menu entry starts the chosen GUI (with serve for Open WebUI); when Open WebUI cannot be installed or started the wizard says why and offers the app; the terminal is offered as the advanced choice.'
+    gap: 'Built and tested without Open WebUI itself: the hashed lock file (tools/openwebui_lock.py) needs network and the operator''s OK, and a live install, first start and chat on a Windows PC are not yet recorded.'
     issue: 180
   - id: CM-97
     kind: rule
-    status: planned
+    status: partial
     seam: agent
     statement: 'In Open WebUI a document reaches Copilot only through copuppet''s own shipped tool: the file goes unchanged to the contained worker, the document-send card is shown and decided by copuppet on 127.0.0.1 (an external front end does not attest exact rendering), Open WebUI''s extraction and retrieval are off, a decline or timeout sends nothing, and the tool is installed by the wizard, never fetched.'
+    gap: 'Built and tested over HTTP with the shipped filter''s contract; a live upload through Open WebUI 0.13.4 (file shape in the filter, the loader call, the approval page in a real browser) is not yet recorded.'
     issue: 182
   - id: CM-98
     kind: rule
