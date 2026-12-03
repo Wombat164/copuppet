@@ -11,12 +11,17 @@ description: Files you attach go to copuppet, which shows you their exact text a
 import asyncio
 import json
 import os
+import re
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 
 from pydantic import BaseModel, Field
+
+# Open WebUI lists attached files by name in the message for its own tools, before filters run (live 2026-12-03:
+# Copilot saw a declined file's name). copuppet's markers are the only trace of a file that reaches Copilot.
+ATTACHED = re.compile(r"<attached_files>.*?</attached_files>\s*", re.S)
 
 
 class Filter:
@@ -123,6 +128,17 @@ class Filter:
             body["metadata"].pop("files", None)
         marks = self.markers.get(chat) or []
         msgs = body.get("messages") or []
+        for m in msgs:
+            if not isinstance(m, dict):
+                continue
+            m.pop("files", None)
+            c = m.get("content")
+            if isinstance(c, str):
+                m["content"] = ATTACHED.sub("", c)
+            elif isinstance(c, list):
+                for part in c:
+                    if isinstance(part, dict) and isinstance(part.get("text"), str):
+                        part["text"] = ATTACHED.sub("", part["text"])
         first = next((m for m in msgs if isinstance(m, dict) and m.get("role") == "user"), None)
         if marks and first is not None:                 # the same place every turn, so the transcript is stable
             head = "\n".join(marks) + "\n\n"

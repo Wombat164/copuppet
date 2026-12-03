@@ -129,7 +129,25 @@ def test_the_shipped_filter_hands_files_over_and_never_decides():
     assert "/copuppet/approve" not in FILTER and "/decide" not in FILTER   # the page is copuppet's alone
     imports = {n.names[0].name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import)}
     froms = {n.module.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
-    assert imports | froms <= {"asyncio", "json", "os", "time", "urllib", "inspect", "pydantic", "open_webui"}
+    assert imports | froms <= {"asyncio", "json", "os", "re", "time", "urllib", "inspect", "pydantic", "open_webui"}
+
+
+
+@pytest.mark.model("CM-97")
+def test_the_filter_removes_open_webuis_file_list_so_a_declined_name_is_not_sent():
+    import asyncio
+    pytest.importorskip("pydantic")
+    ns = {}
+    exec(compile(FILTER, "copuppet_filter.py", "exec"), ns)                  # noqa: S102 - our own shipped file
+    f = ns["Filter"]()
+    body = {"messages": [
+        {"role": "user", "content": '<attached_files>\n<file type="file" id="1" name="secret-plan.docx"/>\n'
+                                    '</attached_files>\n\nWhat is in it?', "files": [{"id": "1"}]},
+        {"role": "user", "content": [{"type": "text", "text": '<attached_files>\n<file name="b.docx"/>\n'
+                                                              '</attached_files>\n\nAnd this?'}]}]}
+    out = asyncio.run(f.inlet(body))
+    assert out["messages"][0]["content"] == "What is in it?" and "files" not in out["messages"][0]
+    assert out["messages"][1]["content"][0]["text"] == "And this?"
 
 
 # ---------- CM-97: the desk and its page ----------
