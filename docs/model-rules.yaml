@@ -586,6 +586,14 @@ rules:
     status: enforced
     seam: person
     statement: 'A finished setup wizard records in ~/.copuppet/deployment.json the copuppet version, the chosen front end and each setup step with its step version; before chat, app, serve, drive, mcp, ask and calibrate a start-up check offers setup when the record is missing or a step version rose, naming each new step and why, and runs the wizard only after a yes at a terminal; "later" is remembered for that version; without a person nothing is asked or run (a pending step is one stderr line); a bare python -m copuppet opens the chosen front end, the app first on the golden path.'
+  - id: CM-99
+    kind: rule
+    status: enforced
+    seam: backend
+    statement: 'Calibration takes one run per day unless the person asks for more; limits are used from the first sample on as provisional (the minimum minus 10%, recorded as provisional in the ledger) and adopted at three samples; a run confirms earlier prompt bounds with two prompts, sizes recall fillers at 80% of the prompt cap and stops recall once it passes RECALL_TARGET.'
+    binds:
+      - copuppet.calibrate:RECALL_TARGET = 200000
+      - copuppet.calibrate:PROVISIONAL = 0.9
   - id: H-10
     kind: hypothesis
     status: open
