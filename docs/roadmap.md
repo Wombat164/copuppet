@@ -84,7 +84,7 @@ The work goes in this order. Each step's rules land with it (docs/model.md, Skil
    - #154 a usage meter;
    - #155 undo;
    - #138 the live installer check.
-7. **Office automation** (S10, CM-85).
+7. **Office automation** (S10, CM-85): built; a Word run at the PC is still to be recorded.
 
 **Golden path** (operator, 2026-12-03): onboarding ends in a GUI. The wizard recommends copuppet's app, offers
 Open WebUI second and the terminal as the advanced choice.

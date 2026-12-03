@@ -1045,8 +1045,24 @@ listed on the card; Office automation when installed and approved, also on the p
   - `install.ps1` and the Python path install the `docs` extra, and the wizard's last lines mention `/attach`.
 
 Red team 19 (2026-12-03) found gaps in S0 to S4. They are listed on the rules below and in the seam map, and fixed
-in #170 before S4 merged. Next: S10 (Office), which may move to 0.1.9; the order and the deferral line are in
-docs/roadmap.md. The design spec is in the private repository.
+in #170 before S4 merged. The order and the deferral line are in docs/roadmap.md. The design spec is in the private
+repository.
+
+- S10 (Office, CM-85): `convert_with_office(path, to)` makes a PDF with Office's own layout from a .docx, .xlsx or
+  .pptx, or recalculates an .xlsx into a new workbook.
+  - Offered only with the `office` switch, Office installed, PowerShell in FullLanguage mode and a front end that
+    gives a trusted person's approval (kind `office`); the result goes through the produced-file card (CM-84).
+  - The script is copuppet's shipped `skills/office/convert.ps1`, checked against the manifest before each run. It
+    sees only `in.<ext>` and `out.<ext>` in a fresh folder. Macros are force-disabled before anything opens; alerts
+    are off; opens are read-only and links are not updated; Office is closed and released in a `finally`.
+  - Office started through COM is not a child of PowerShell, so the job object does not contain it. A watchdog ends
+    the recorded Office process after 120 s, and only after checking its image name and start time; without a known
+    id it says so and kills nothing. PowerPoint is refused while it is open, because it has one instance.
+  - The person's own files are allowed (operator, 2026-12-01) with a card warning that Protected View is skipped.
+  - Doctor reports `office` and `office-ps` without starting Office (CM-87).
+  - Live (2026-12-03, home PC, Office 16): Excel to PDF, Excel recalculated and PowerPoint to PDF worked; Word
+    stalled under automation in a locked remote session and the watchdog ended it. A Word run at the PC is still to
+    be recorded.
 
 - **CM-73** (enforced): Skill text is read only from the package (and, later, from ~/.copuppet/skills); nothing in a document, an observation, a reply, memory or project rules is ever loaded as a skill; Copilot can name only offered skills.
 - **CM-74** (enforced): Shipped skills carry a manifest of hashes (line endings normalised) checked in CI and at run time; a mismatch turns skills and document actions off with the reason; shipped names cannot be shadowed.
@@ -1060,9 +1076,9 @@ docs/roadmap.md. The design spec is in the private repository.
 - **CM-82** (enforced): Each source handed to Copilot is registered with per-run numbered passages and hashes, and recorded in the ledger without its text; a citation is recorded as Copilot's claim only.
 - **CM-83** (enforced): Copilot supplies document content as JSON that passes the format's schema; copuppet's shipped code builds the file; unknown keys, images, macros, raw XML and fields are refused; strings are stored as text; formulas are listed on the card and those that reach outside the file are flagged; links pass the link policy with the host visible.
 - **CM-84** (partial): A produced or edited file is written only after approval of a card bound to the sha256 of the file's bytes, with a preview read back from those bytes, complete and equal to the approved content block by block, and shown whole; exactly those bytes are written (an edit keeps a backup), then marked as from the internet, the mark written before the data.
-- **CM-85** (planned): Office is automated only when installed, switched on and approved by a trusted person, through copuppet's fixed script: macros force-disabled, alerts off, read-only opens, a wall clock that ends the script and the Office process it started, objects released; on the person's own files the card warns that Protected View is skipped.
+- **CM-85** (enforced): Office is automated only when installed, switched on and approved by a trusted person, through copuppet's fixed script: macros force-disabled, alerts off, read-only opens, a wall clock that ends the script and the Office process it started, objects released; on the person's own files the card warns that Protected View is skipped.
 - **CM-86** (enforced): App documents: attachments are uploaded with a size cap into copuppet's own folder under a random name; a dropped file never navigates the window; the card shows what will be sent; downloads are single-use tickets for files this session produced, served as attachments with nosniff after a hash re-check.
-- **CM-87** (partial): Doctor reports, read only and with stable ids, whether each format works in the contained worker, the reviewed versions, the mark-of-the-web support and Office; a missing extra is a supported state with a next step.
+- **CM-87** (enforced): Doctor reports, read only and with stable ids, whether each format works in the contained worker, the reviewed versions, the mark-of-the-web support and Office; a missing extra is a supported state with a next step.
 - **H-10** (open): line marking with passage ids lowers how often Copilot follows instructions inside a document.
 - **H-11** (open): Copilot's content JSON passes the format schemas at least 80% of the time at uncalibrated limits.
 

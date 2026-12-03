@@ -40,6 +40,9 @@ CATALOG = {
     "write_document": {"args": {"path": "str", "content": "dict", "part": "int", "final": "bool",
                                 "based_on": "str"}, "required": ["path", "content"],
                        "effect": "write-document", "docs": "write"},
+    # #151 S10 (CM-85): Word, Excel or PowerPoint on this PC, after a trusted person's OK; the result is a new file
+    "convert_with_office": {"args": {"path": "str", "to": "str"}, "required": ["path", "to"],
+                            "effect": "write-document", "docs": "office"},
 }
 TEXT_EXTS = {".txt", ".md", ".csv", ".json", ".yaml", ".yml", ".log", ".ini", ".toml", ".xml", ".html", ".py", ".ps1",
              ".js", ".ts", ".sql", ".cfg", ".tsv"}
