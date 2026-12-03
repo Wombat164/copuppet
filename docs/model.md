@@ -35,6 +35,7 @@ seams. That is why their gaps were missed.
     Copilot web UI ─[B backend + skin]──> CORE ──[P planner channel + action contract]──> Copilot as planner
     work folder ──[F folder: Policy]──> CORE ──[D produced files]──> disk ──> Office (Mark-of-the-Web)
     knowledge stores ─[N knowledge]──> CORE ──[L ledger]──> runs/ (hash chain, anchor)
+    todo and decision registers <──[R work registers]── CORE (triage and decide loops)
 
 | Seam | Sides | What crosses, and its single source of truth | Rules | Conformance | Open gaps |
 |---|---|---|---|---|---|
@@ -48,6 +49,7 @@ seams. That is why their gaps were missed.
 | D produced files | core / disk and Office | content JSON (format schema), built bytes, read-back inventory and text, card sha256, Zone.Identifier | CM-83, CM-84, CM-85 | write tests | CM-84: read-back not compared with the content (#170); S5 formats (#151) |
 | M model, A agent | core ports / wire adapters | ModelService, AgentRun (`ports.py`); /v1 field table; MCP tools | CM-60, CM-62 to CM-65, CM-67 | port import test, client fixtures, openai-python in CI | #125, #127, #120 |
 | N knowledge | core / knowledge stores | read port over the folder adapter; other stores as MCP tools | CM-53, CM-66 | (planned) | #119 |
+| R work registers | core loops / the person's registers in the folder | todo and decision registers (Markdown with YAML ids, one schema); proposals with citations; the `decision` approval | CM-93 to CM-95, H-12 | (planned) | #175 decide loop, #176 triage loop |
 | L ledger | core / runs folder | hash-chained JSONL records | CM-70, CM-91 | ledger tests, `runs verify` | CM-70 schema (#122), CM-91 anchor (#88) |
 
 **Contract principles** (from red team 19 and prior art 2):
@@ -105,6 +107,57 @@ seams. That is why their gaps were missed.
 - **CM-90** (planned): A skill folder follows the Agent Skills format; copuppet's keys live under metadata; a standard SKILL.md loads unchanged; requires is declared per part; scripts and allowed-tools are ignored with a notice and never run.
 - **CM-91** (planned): The ledger's chain head is anchored outside copuppet's folder at the end of each run and verified by runs verify; record fields use the OpenTelemetry GenAI names where they exist.
 - **CM-92** (open): Which actions, if any, are approved by policy without a card. Options: none; reads already allowed in this task; a per-run policy in config.yaml, sending text always carded.
+
+## Work loops: triage, todos and decisions (2026-12-03, #175, #176)
+Goal: copuppet runs the person's backlog loops the way it runs a drive. Python keeps the state and the order (P1),
+Copilot reads and proposes (P4), and the person decides. Each step goes through a seam that already exists:
+- mail through #158;
+- documents and attachments through the worker;
+- registers through the folder and knowledge ports;
+- every change through the approvals broker.
+
+**Prior art.**
+- The maintainer's own deterministic decide and triage scripts, used daily: a gate extracts and orders the decisions,
+  the model researches, the person answers one question at a time.
+- Architecture decision records (MADR).
+- Inbox triage in GTD style: act, defer, delegate, drop.
+- RAPID-style roles: the model recommends and gives input; only the person decides.
+
+**Design.**
+- **Registers (CM-93).**
+  - Plain files in the folder are the single source of truth. Nothing is deleted.
+  - A stale item is superseded with a reason and a successor, so its history stays readable.
+- **Triage (CM-94).**
+  - One proposal per item:
+    - add context to an existing todo;
+    - a new todo with a class;
+    - supersede a stale one;
+    - no action.
+  - Every proposal cites the passages it came from.
+  - One card per run, accepted line by line.
+  - Mail plus a private register plus a write is all three legs of the Rule of Two, so the card is never skipped
+    (CM-92 does not apply to register writes).
+- **Decide loop (CM-95).**
+  - Order by dependency, the keystone decision first. Precedents are proposed, not asked.
+  - A fact to establish is never offered as multiple choice.
+  - Every question goes back to the source of truth for its context and relevance.
+  - Every question offers several options and a recommended path, with the strongest counter-argument.
+  - Copilot never records a decision. After each answer, copuppet recomputes the graph and flags neighbouring
+    decisions for a recheck.
+
+**Risks.**
+- Injected mail text steering a proposal. Mitigations:
+  - the text is neutralised;
+  - proposals need resolving citations;
+  - the card shows the exact change.
+- Approval fatigue from many small lines. Mitigation: one card per run, accepted per line. H-12 measures whether the
+  loop pays off.
+- A wrong supersede. Mitigation: it is a status with a reason, never a deletion, and reversible.
+
+- **CM-93** (planned): Todos and decisions live in plain registers in the work folder with one schema; entries are never deleted (done, superseded with reason and successor, needs-establishing); every entry keeps its sources; every change is an approved card.
+- **CM-94** (planned): Triage proposes one outcome per item with resolving citations; one card per run shows each register change and its source; the person accepts, edits or rejects per line.
+- **CM-95** (planned): The decide loop orders decisions by dependency, proposes precedents, types each item, brings cited context, relevance, 2 to 4 options and a recommended path with its counter-argument; only a trusted person's decision approval records an answer; the graph is recomputed after each one.
+- **H-12** (open): at least 60% of loop proposals are accepted without edits in live runs.
 
 ## Backend contract
 ```

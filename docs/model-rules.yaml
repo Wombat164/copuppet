@@ -555,6 +555,24 @@ rules:
     statement: 'Which actions, if any, are approved by policy without a card, so cards appear only where they matter (approval fatigue).'
     options: '1) none, as today; 2) reads the person already allowed for a folder or file in this task; 3) a per-run policy in config.yaml naming action kinds and folders, sending text always carded.'
     issue: 173
+  - id: CM-93
+    kind: rule
+    status: planned
+    seam: registers
+    statement: 'Todos and decisions live in plain registers in the work folder (Markdown with YAML ids, readable without copuppet), with a versioned schema and one validator; entries are never deleted: they end done, superseded (with the reason and the successor) or needs-establishing; every entry keeps its sources (passage ids, mail ids) and links; every change is an approved card.'
+    issue: 175
+  - id: CM-94
+    kind: rule
+    status: planned
+    seam: registers, person
+    statement: 'Triage: mail, documents and attachments are read through their own seams, labelled untrusted and neutralised; Copilot proposes one outcome per item (add context to an existing todo, a new todo with a class, supersede a stale one with the reason, no action) citing passage ids, and a proposal whose citations do not resolve is refused; one card per run shows each item''s exact register change and its source passage; the person accepts, edits or rejects per line, and only accepted lines are written.'
+    issue: 176
+  - id: CM-95
+    kind: rule
+    status: planned
+    seam: registers, person
+    statement: 'Decide loop: copuppet extracts the open decisions, computes which blocks which and asks the one that unblocks most first; a recorded precedent yields a proposed answer, not a question; each item is typed (design choice; fact to establish, never multiple choice; external dependency; blocked); each question carries context cited from the source of truth, what it unblocks, 2 to 4 options differing in one dimension and a recommended path with the strongest argument against it; the answer is a decision approval only a trusted person can give, and Copilot never records a decision; after each answer the graph is recomputed and neighbours are flagged for a recheck; a MADR-style record is rendered at the end.'
+    issue: 175
   - id: H-10
     kind: hypothesis
     status: open
@@ -567,6 +585,12 @@ rules:
     statement: Copilot emits valid content JSON for a 3-page docx, a 200-cell xlsx and a 10-slide pptx within the part mechanism at uncalibrated limits (at least 80% pass the schema first try).
     experiment: 5 relay or live runs per format.
     issue: 151
+  - id: H-12
+    kind: hypothesis
+    status: open
+    statement: 'In live runs on a real backlog, at least 60% of triage and decide-loop proposals are accepted without edits; below that, the loops cost the person more than they save.'
+    experiment: '3 live runs per loop, 20 items each, on a synthetic and a real register; count accepted, edited and rejected lines.'
+    issue: 175
   # ---------------- hypotheses: tests of the model itself ----------------
   - id: H-1
     kind: hypothesis

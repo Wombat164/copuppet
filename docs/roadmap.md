@@ -128,6 +128,16 @@ document-specific, contracts first. If 0.1.9 runs long, everything after the fir
 ## 0.1.11: mail drafts
 - #160 Reply drafts to the sender, plain text, never sent.
 
+## Work loops (milestone to be chosen)
+copuppet runs the person's backlog: Python keeps the state, Copilot proposes, the person decides (docs/model.md, Work
+loops; seam R).
+- #175 **Decide loop.** Decisions are asked in dependency order, keystone first. Each question carries cited context,
+  what it unblocks, several options and a recommended path. Only the person records an answer. It needs documents
+  (#151) and provenance (#152), so it can follow 0.1.8.
+- #176 **Triage loop.** Mail, documents and attachments go into the todo register. Each item gets one proposal (add
+  context, new, supersede, no action), and the person accepts each line on one card. It needs mail (#158) and the
+  knowledge read port (#119).
+
 ## 0.2.0: Python end to end
 - #32 An own Edge backend over a CDP pipe, standard library only, replacing Playwright and its bundled Node.js;
   the default once it passes the same tests and live checks.
