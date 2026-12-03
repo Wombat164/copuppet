@@ -72,7 +72,8 @@ The work goes in this order. Each step's rules land with it (docs/model.md, Skil
      - job object limits.
 3. **Terminal and CLI** (S7), **extras, doctor and installer** (S8, CM-87): built. The docs (S11) follow. The
    drive's `--attach` waits for the app's attachment store (S6).
-4. **The app** (S6, CM-86): attach, the cards, single-use downloads, and Mark-of-the-Web on the saved copy.
+4. **The app** (S6, CM-86): attach, the cards, single-use downloads (built). Mark-of-the-Web on the downloaded
+   copy depends on Edge; the file in the output folder always carries copuppet's own mark.
 5. **User skills** (S9) in the Agent Skills format: copuppet's keys go under `metadata`, `requires` is per part, and
    scripts never run (CM-75, CM-90).
 6. **The rest of 0.1.8:**

@@ -861,7 +861,7 @@ Copilot gets instructions and supplies content, never the code that reads or bui
 run. All four formats in and out; PDF through Typst; edits in place after approval with a backup; any formula,
 listed on the card; Office automation when installed and approved, also on the person's own files with a warning.
 
-**Built (slices S0 to S5, S7 and S8; S4 in #169, S5 in #177).**
+**Built (slices S0 to S8; S4 in #169, S5 in #177).**
 - S0 and S1: the shared containment module; the skill loader with a hashed manifest; the contained document
   worker (job object, guards, zip precheck); the Word reader; `read_document` with the document-send card;
   `use_skill`; the guide index in the brief.
@@ -888,13 +888,29 @@ listed on the card; Office automation when installed and approved, also on the p
     (CM-69).
   - `/skills` lists the guides. A drive names the files it wrote (`files` in `--json`).
   - A document in an MCP or switched-off run says where it can be read.
+- S6: documents in the app.
+  - An Attach button in the chat and task composers, and drop anywhere: every drag is handled by the page, so a
+    dropped file never navigates the window.
+  - Bytes go to `POST /api/attach` (at most 25 MB, at most 5 waiting) and are stored under a random name in
+    `~/.copuppet/attachments/<launch>/`. Earlier launches' attachments are swept at start, and this launch's are
+    removed when the window closes.
+  - A panel shows what was found on this PC before anything is sent: format, size, fingerprint, label, secrets,
+    hidden characters, links, instruction-like lines, what was not read, and an optional selection.
+  - Chat: the document-send card appears in the chat, and only approved text is fed.
+  - Task: the attachment becomes `@attached/<name>`. read_document is offered for it even with folder reading off,
+    with the same card and a brief line.
+  - Switches `docs_read` and `docs_write` are added.
+  - Produced files get rows with Download (a single-use 30-second ticket; the hash is checked again and a changed
+    file is refused; served as an octet-stream attachment with nosniff, a sandbox CSP and no-store) and Show in
+    folder.
+  - The tick boxes of the design became the selection field, with the same grammar as chat `/attach`.
 - S8: doctor and installer.
   - Doctor reports `docs-libs` (a real build and read-back per format in the contained worker), `docs-contain`,
     `docs-versions` (against `skills/reviewed-versions.json`), `docs-motw` and `skills`.
   - `install.ps1` and the Python path install the `docs` extra, and the wizard's last lines mention `/attach`.
 
 Red team 19 (2026-12-03) found gaps in S0 to S4. They are listed on the rules below and in the seam map, and fixed
-in #170 before S4 merged. Next: S11, then S6, S9 and S10; the order and the deferral line are in
+in #170 before S4 merged. Next: S11, then S9 and S10; the order and the deferral line are in
 docs/roadmap.md. The design spec is in the private repository.
 
 - **CM-73** (partial): Skill text is read only from the package (and, later, from ~/.copuppet/skills); nothing in a document, an observation, a reply, memory or project rules is ever loaded as a skill; Copilot can name only offered skills.
@@ -910,7 +926,7 @@ docs/roadmap.md. The design spec is in the private repository.
 - **CM-83** (enforced): Copilot supplies document content as JSON that passes the format's schema; copuppet's shipped code builds the file; unknown keys, images, macros, raw XML and fields are refused; strings are stored as text; formulas are listed on the card and those that reach outside the file are flagged; links pass the link policy with the host visible.
 - **CM-84** (partial): A produced or edited file is written only after approval of a card bound to the sha256 of the file's bytes, with a preview read back from those bytes, complete and equal to the approved content block by block, and shown whole; exactly those bytes are written (an edit keeps a backup), then marked as from the internet, the mark written before the data.
 - **CM-85** (planned): Office is automated only when installed, switched on and approved by a trusted person, through copuppet's fixed script: macros force-disabled, alerts off, read-only opens, a wall clock that ends the script and the Office process it started, objects released; on the person's own files the card warns that Protected View is skipped.
-- **CM-86** (planned): App documents: attachments are uploaded with a size cap into copuppet's own folder under a random name; a dropped file never navigates the window; the card shows what will be sent; downloads are single-use tickets for files this session produced, served as attachments with nosniff after a hash re-check.
+- **CM-86** (enforced): App documents: attachments are uploaded with a size cap into copuppet's own folder under a random name; a dropped file never navigates the window; the card shows what will be sent; downloads are single-use tickets for files this session produced, served as attachments with nosniff after a hash re-check.
 - **CM-87** (partial): Doctor reports, read only and with stable ids, whether each format works in the contained worker, the reviewed versions, the mark-of-the-web support and Office; a missing extra is a supported state with a next step.
 - **H-10** (open): line marking with passage ids lowers how often Copilot follows instructions inside a document.
 - **H-11** (open): Copilot's content JSON passes the format schemas at least 80% of the time at uncalibrated limits.

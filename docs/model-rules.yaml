@@ -510,7 +510,7 @@ rules:
     issue: 151
   - id: CM-86
     kind: rule
-    status: planned
+    status: enforced
     seam: agent
     statement: 'App documents: attachments are uploaded with a size cap into copuppet''s own folder under a random name; a dropped file never navigates the window; the card shows what will be sent; downloads are single-use tickets for files this session produced, served as attachments with nosniff after a hash re-check.'
     issue: 151

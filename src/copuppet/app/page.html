@@ -186,6 +186,22 @@
   .switch form input { padding:.4rem .6rem; border:1px solid var(--strong); border-radius:7px; background:var(--bg); font-family:var(--mono); }
   .switch .err { color:var(--no); font-size:14px; margin-top:.4rem; }
 
+  /* ---------- documents (#151 S6) ---------- */
+  .attach-btn { border:1px solid var(--strong); background:var(--bg); border-radius:8px; padding:0 .7rem; cursor:pointer; }
+  .doc { margin-left:6rem; border:1px solid var(--line); border-radius:10px; padding:.8rem 1rem; background:var(--raise); }
+  .doc h4 { margin:0 0 .2rem; font:600 16px/1.3 var(--display); overflow-wrap:anywhere; }
+  .doc .facts { color:var(--muted); font-size:14px; margin:0 0 .35rem; }
+  .doc .facts code { font-family:var(--mono); }
+  .doc .label-untrusted { color:var(--gate); font-weight:600; }
+  .doc .row { display:flex; gap:.5rem; flex-wrap:wrap; align-items:center; margin-top:.55rem; }
+  .doc input { flex:1 1 14rem; padding:.4rem .6rem; border:1px solid var(--strong); border-radius:7px; background:var(--bg); }
+  .file { margin-left:6rem; display:flex; gap:.6rem; align-items:center; flex-wrap:wrap; font-size:14px; }
+  .file b { font-weight:600; overflow-wrap:anywhere; }
+  .file .facts { color:var(--muted); }
+  .drop-hint { position:fixed; inset:0; z-index:9; display:flex; align-items:center; justify-content:center;
+               background:color-mix(in srgb, var(--bg) 85%, transparent); border:3px dashed var(--act); font-weight:600; }
+  @media (max-width: 640px) { .doc, .file { margin-left:0; } }
+
   .blank { position:fixed; inset:0; background:var(--bg); display:flex; align-items:center; justify-content:center; padding:2rem; text-align:center; }
 
   @media (max-width: 1000px) { .screen.with-rail { grid-template-columns:minmax(0,1fr); } .rail { display:none; } }
@@ -225,6 +241,8 @@
         <div class="status" id="chat-status" hidden><span class="spin"></span><span class="what"></span><span class="clock"></span></div>
         <form class="compose" id="chat-form">
           <textarea id="chat-text" aria-label="Your message" placeholder="Message Copilot" rows="1"></textarea>
+          <button class="attach-btn" type="button" id="chat-attach" title="Attach a PDF, Word, Excel or PowerPoint file">Attach</button>
+          <input type="file" id="chat-file" accept=".pdf,.docx,.xlsx,.pptx" hidden>
           <button class="primary" type="submit">Send</button>
         </form>
         <div class="mode">
@@ -252,6 +270,8 @@
           <button class="plain" type="button" id="cancel" data-key="Esc">Stop</button></div>
         <form class="compose" id="task-form">
           <textarea id="task-goal" aria-label="What Copilot should do" placeholder="What should Copilot do in this folder?" rows="1"></textarea>
+          <button class="attach-btn" type="button" id="task-attach" title="Attach a PDF, Word, Excel or PowerPoint file to the next task">Attach</button>
+          <input type="file" id="task-file" accept=".pdf,.docx,.xlsx,.pptx" hidden>
           <button class="primary" type="submit">Start</button>
         </form>
         <div class="mode" id="task-mode">
@@ -559,7 +579,8 @@ function card(ev) {
   c.setAttribute("role", "group");
   c.setAttribute("aria-label", "copuppet asks your OK");
   const v = changeView(ev.text);
-  c.appendChild(el("div", "ask", "copuppet asks your OK" + (steps ? " for step " + (steps + 1) : "")));
+  const inChat = ev.where === "chat";
+  c.appendChild(el("div", "ask", "copuppet asks your OK" + (!inChat && steps ? " for step " + (steps + 1) : "")));
   const h = el("h3", "", (ASKS[ev.kind] || ev.kind) + (ev.paths.length ? " " + ev.paths.join(", ") : ""));
   if (v.isDiff) {
     const cnt = el("span", "count");
@@ -627,7 +648,8 @@ function card(ev) {
     else d.append(el("b", "", "Closed without your OK: "), document.createTextNode(what + " (the task ended or the OK expired)"));
     c.replaceWith(d);
   };
-  push($("task-log"), c);
+  push(inChat ? $("chat-log") : $("task-log"), c);
+  if (inChat) busy("chat", "Waiting for your OK", true);
   const typing = document.activeElement && ["TEXTAREA", "INPUT"].includes(document.activeElement.tagName);
   if (!typing) {                                          // Deny by default; never steal focus while typing
     deny.focus({preventScroll: true});
@@ -672,6 +694,118 @@ function ended(ev) {
   push($("task-log"), d);
   if (ev.answer) say($("task-log"), "copilot", ev.answer, false);
   busy("task", "");
+}
+
+// ---------- documents (#151 S6, CM-86) ----------
+// a dropped file must never navigate this window to file:// (that would end the page): every drag is handled here
+let dragDepth = 0;
+document.addEventListener("dragenter", (e) => { e.preventDefault(); dragDepth++; dropHint(true); });
+document.addEventListener("dragleave", (e) => { e.preventDefault(); if (--dragDepth <= 0) { dragDepth = 0; dropHint(false); } });
+document.addEventListener("dragover", (e) => { e.preventDefault(); });
+document.addEventListener("drop", (e) => {
+  e.preventDefault(); dragDepth = 0; dropHint(false);
+  if (!e.isTrusted) return;
+  const where = screen === "task" ? "task" : "chat";
+  [...(e.dataTransfer && e.dataTransfer.files || [])].slice(0, 5).forEach(f => upload(f, where));
+});
+function dropHint(on) {
+  let h = document.querySelector(".drop-hint");
+  if (on && !h && (screen === "chat" || screen === "task")) {
+    h = el("div", "drop-hint", screen === "task" ? "Drop to attach to the next task" : "Drop to attach to this chat");
+    document.body.appendChild(h);
+  } else if (!on && h) h.remove();
+}
+for (const where of ["chat", "task"]) {
+  $(where + "-attach").addEventListener("click", () => $(where + "-file").click());
+  $(where + "-file").addEventListener("change", () => {
+    [...$(where + "-file").files].slice(0, 5).forEach(f => upload(f, where));
+    $(where + "-file").value = "";
+  });
+}
+function size(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB"; }
+async function upload(file, where) {
+  const log = $(where + "-log");
+  const wait = push(log, el("div", "note", "Reading " + file.name + " on this PC (nothing is sent yet)..."));
+  let r;
+  try {
+    r = await fetch("/api/attach", {method: "POST", cache: "no-store", body: await file.arrayBuffer(),
+      headers: {"Authorization": "Bearer " + token, "Content-Type": "application/octet-stream",
+                "X-Copuppet-Name": encodeURIComponent(file.name)}});
+  } catch (e) { blank("copuppet stopped."); return; }
+  if (r.status === 401 || r.status === 403) { blank("This window lost its session."); return; }
+  const data = await r.json().catch(() => ({}));
+  wait.remove();
+  if (r.status !== 200) { push(log, el("div", "error", data.error || "Not attached.")); return; }
+  panel(data, where);
+}
+// what the person sees before any text goes to Copilot: the file's facts, what was found, and a choice
+function panel(d, where) {
+  const p = el("div", "doc");
+  p.appendChild(el("h4", "", d.name));
+  const facts = el("p", "facts");
+  facts.append(document.createTextNode(d.format.toUpperCase() + ", " + size(d.bytes) + ", " + d.chars.toLocaleString() +
+    " characters of text, fingerprint "), el("code", "", d.sha), document.createTextNode(". "));
+  const lab = el("span", d.label === "untrusted" ? "label-untrusted" : "",
+                 d.label === "untrusted" ? "From the internet: treated as untrusted." : "Treated as private.");
+  facts.appendChild(lab);
+  p.appendChild(facts);
+  const found = [];
+  if (d.secrets) found.push(d.secrets + " secrets will be replaced by [REDACTED]");
+  if (d.hidden) found.push(d.hidden + " hidden characters will be shown as <U+XXXX>");
+  if (d.links) found.push(d.links + " lines with links are neutralised");
+  if (d.instruction_like) found.push(d.instruction_like + " lines read like instructions to an AI (sent as marked data)");
+  if (d.missing) found.push("not read: " + d.missing);
+  (d.notes || []).forEach(n => found.push(n));
+  if (found.length) p.appendChild(el("p", "facts", "Found: " + found.join("; ") + "."));
+  const row = el("div", "row");
+  const sel = el("input");
+  sel.setAttribute("aria-label", "Only part of the file (optional)");
+  sel.placeholder = d.select ? "Only part of it? e.g. " + d.select.split(" or ")[0].replace(/^select=/, "").replace(/"/g, "") : "Only part of it?";
+  const go = el("button", "primary", where === "chat" ? "Show me the text to send" : "Use in the next task");
+  go.type = "button";
+  const rm = el("button", "plain", "Remove");
+  rm.type = "button";
+  row.append(...(where === "chat" ? [sel] : []), go, rm);
+  p.appendChild(row);
+  rm.addEventListener("click", async () => { await api("/api/attach-drop", {id: d.id}); p.replaceWith(el("div", "note", "Removed " + d.name + ".")); });
+  go.addEventListener("click", async (e) => {
+    if (!e.isTrusted) return;
+    if (where === "chat") {
+      busy("chat", "Preparing " + d.name);
+      const r = await api("/api/attach-send", {id: d.id, select: sel.value.trim()});
+      if (r.status !== 200) { busy("chat", ""); push($("chat-log"), el("div", "error", r.data.error || "Not sent.")); }
+    } else {
+      const r = await api("/api/attach-task", {id: d.id});
+      if (r.status === 200) p.replaceWith(el("div", "note", "Attached to the next task as @attached/" + d.name +
+        ". Copilot reads it only with your OK, like a file in the folder."));
+    }
+  });
+  push($(where + "-log"), p);
+}
+function attached(ev) {
+  busy("chat", "");
+  push($("chat-log"), el("div", "note", "Sent " + ev.name + " to Copilot in " + ev.parts + (ev.parts === 1 ? " part" : " parts") +
+    ". Ask about it; Copilot can cite lines like [" + ev.cite + ".p3]."));
+}
+function fileRow(ev) {
+  const r = el("div", "file");
+  r.append(el("b", "", ev.name), el("span", "facts", ev.format.toUpperCase() + ", " + size(ev.bytes) + ", fingerprint " + ev.sha));
+  const dl = el("button", "plain", "Download");
+  dl.type = "button";
+  const sh = el("button", "link", "Show in folder");
+  sh.type = "button";
+  dl.addEventListener("click", async (e) => {
+    if (!e.isTrusted) return;
+    const t = await api("/api/file-ticket", {id: ev.id});
+    if (t.status !== 200) { push($("task-log"), el("div", "error", t.data.error || "Not available.")); return; }
+    const a = el("a");
+    a.href = "/download/" + encodeURIComponent(t.data.ticket);
+    a.download = ev.name;
+    document.body.appendChild(a); a.click(); a.remove();
+  });
+  sh.addEventListener("click", (e) => { if (e.isTrusted) api("/api/reveal", {id: ev.id}); });
+  r.append(dl, sh);
+  push($("task-log"), r);
 }
 
 // ---------- history and settings ----------
@@ -775,7 +909,9 @@ async function stream() {
 function handle(ev) {
   const t = $("task-log"), c = $("chat-log");
   if (ev.type === "reply") { busy("chat", ""); say(c, "copilot", ev.text, ev.web, ev.sources); }
-  else if (ev.type === "error") { busy("chat", ""); busy("task", ""); push(screen === "task" ? t : c, el("div", "error", ev.text)); }
+  else if (ev.type === "error") { busy("chat", ""); busy("task", ""); push(ev.where === "chat" ? c : screen === "task" ? t : c, el("div", "error", ev.text)); }
+  else if (ev.type === "attached") { attached(ev); }
+  else if (ev.type === "file") { fileRow(ev); }
   else if (ev.type === "step") { tool(ev); }
   else if (ev.type === "copilot") {
     if (ev.kind === "why") { const w = el("div", "why-line"); w.append(el("b", "", "Copilot"), document.createTextNode(ev.text)); push(t, w); }
