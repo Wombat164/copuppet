@@ -46,7 +46,7 @@ seams. That is why their gaps were missed.
 | F folder | core / the work folder | `Policy.resolve`, `resolve_document`, output folder, labels from `config.yaml` | I6, CM-69 | path and label tests | none since #170 |
 | W worker | core / contained process | one job JSON on stdin (op, fmt, base64 bytes, options), one result JSON on stdout; manifest-checked modules | CM-78, CM-79 | worker and guard tests | CM-78: no OS boundary for native code (#172) |
 | K skills | core / skill folders | SKILL.md (frontmatter, parts), `MANIFEST.json`, offered set | CM-73 to CM-77, CM-90 | loader, lint, manifest tests | CM-90: not portable to the Agent Skills format; requires is per skill, not per part (#151) |
-| D produced files | core / disk and Office | content JSON (format schema), built bytes, read-back inventory and text, card sha256, Zone.Identifier | CM-83, CM-84, CM-85 | write tests | S5 formats (#151) |
+| D produced files | core / disk and Office | content JSON (format schema), built bytes, read-back inventory and text, card sha256, Zone.Identifier | CM-83, CM-84, CM-85 | write tests | editing a person's file with a backup; Office (#151) |
 | M model, A agent | core ports / wire adapters | ModelService, AgentRun (`ports.py`); /v1 field table; MCP tools | CM-60, CM-62 to CM-65, CM-67 | port import test, client fixtures, openai-python in CI | #125, #127, #120 |
 | N knowledge | core / knowledge stores | read port over the folder adapter; other stores as MCP tools | CM-53, CM-66 | (planned) | #119 |
 | R work registers | core loops / the person's registers in the folder | todo and decision registers (Markdown with YAML ids, one schema); proposals with citations; the `decision` approval | CM-93 to CM-95, H-12 | (planned) | #175 decide loop, #176 triage loop |
@@ -817,7 +817,7 @@ Copilot gets instructions and supplies content, never the code that reads or bui
 run. All four formats in and out; PDF through Typst; edits in place after approval with a backup; any formula,
 listed on the card; Office automation when installed and approved, also on the person's own files with a warning.
 
-**Built (slices S0 to S4; S4 in #169).**
+**Built (slices S0 to S5; S4 in #169, S5 in the PR after it).**
 - S0 and S1: the shared containment module; the skill loader with a hashed manifest; the contained document
   worker (job object, guards, zip precheck); the Word reader; `read_document` with the document-send card;
   `use_skill`; the guide index in the brief.
@@ -829,10 +829,18 @@ listed on the card; Office automation when installed and approved, also on the p
   - The file is built in the worker and read back with a package inventory.
   - One `write-document` card is bound to the file's sha256 and shows the whole read-back text.
   - The file is written new only, then marked with Mark-of-the-Web; parts and `based_on` are supported.
+- S5: Excel, PowerPoint and PDF writers on the same path.
+  - Excel: text always stays text, a formula exists only where the content names one, and the card lists every
+    formula and flags those that reach outside the file (web, other workbooks, DDE, DLLs, cubes, other sheets).
+    The read-back compares the formula cells exactly.
+  - PowerPoint: 16:9 slides from the default template, without its thumbnail and printer settings.
+  - PDF: a fixed Typst template that gets the content as one JSON string through `sys_inputs`; no files, packages
+    or system fonts. The read-back checks every passage in order, and the inventory refuses any PDF action or
+    annotation that is not an approved link.
 
 Red team 19 (2026-12-03) found gaps in S0 to S4. They are listed on the rules below and in the seam map, and fixed
-in #170 before S4 merges. Next: S5 (Excel, PowerPoint and PDF writers), then S6 to S11; the order and the
-deferral line are in docs/roadmap.md. The design spec is in the private repository.
+in #170 before S4 merged. Next: S7, S8 and S11, then S6, S9 and S10; the order and the deferral line are in
+docs/roadmap.md. The design spec is in the private repository.
 
 - **CM-73** (partial): Skill text is read only from the package (and, later, from ~/.copuppet/skills); nothing in a document, an observation, a reply, memory or project rules is ever loaded as a skill; Copilot can name only offered skills.
 - **CM-74** (partial): Shipped skills carry a manifest of hashes (line endings normalised) checked in CI and at run time; a mismatch turns skills and document actions off with the reason; shipped names cannot be shadowed.
@@ -844,7 +852,7 @@ deferral line are in docs/roadmap.md. The design spec is in the private reposito
 - **CM-80** (enforced): Document text reaches Copilot only after a trusted person's approval that shows the exact characters, the file's hash and where it goes; every part sent is a slice of an approved window; a decline is final for the task; without a front end that can give the approval the action is not offered.
 - **CM-81** (enforced): Document text is neutralised before it is shown or sent: hidden characters marked, copuppet's markers, passage ids and action shapes defused, links through CM-68, secrets redacted; every line carries its passage id; a document labels the session (private by default, untrusted when the person's labels or the file's internet zone say so) and CM-69 applies. A document is cut into parts only after the whole text is redacted, every part lies inside text the person approved on a card, and select reads a named section (pages, slides, a sheet or cell rows, the section under a heading).
 - **CM-82** (enforced): Each source handed to Copilot is registered with per-run numbered passages and hashes, and recorded in the ledger without its text; a citation is recorded as Copilot's claim only.
-- **CM-83** (partial): Copilot supplies document content as JSON that passes the format's schema; copuppet's shipped code builds the file; unknown keys, images, macros, raw XML and fields are refused; strings are stored as text; formulas are listed on the card and those that reach outside the file are flagged; links pass the link policy with the host visible.
+- **CM-83** (enforced): Copilot supplies document content as JSON that passes the format's schema; copuppet's shipped code builds the file; unknown keys, images, macros, raw XML and fields are refused; strings are stored as text; formulas are listed on the card and those that reach outside the file are flagged; links pass the link policy with the host visible.
 - **CM-84** (partial): A produced or edited file is written only after approval of a card bound to the sha256 of the file's bytes, with a preview read back from those bytes, complete and equal to the approved content block by block, and shown whole; exactly those bytes are written (an edit keeps a backup), then marked as from the internet, the mark written before the data.
 - **CM-85** (planned): Office is automated only when installed, switched on and approved by a trusted person, through copuppet's fixed script: macros force-disabled, alerts off, read-only opens, a wall clock that ends the script and the Office process it started, objects released; on the person's own files the card warns that Protected View is skipped.
 - **CM-86** (planned): App documents: attachments are uploaded with a size cap into copuppet's own folder under a random name; a dropped file never navigates the window; the card shows what will be sent; downloads are single-use tickets for files this session produced, served as attachments with nosniff after a hash re-check.

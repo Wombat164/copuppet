@@ -1,0 +1,28 @@
+{
+  "format": "xlsx",
+  "type": "object",
+  "properties": {
+    "title": {"type": "string", "maxLength": 200},
+    "sheets": {"type": "array", "minItems": 1, "maxItems": 20, "items": {"$ref": "sheet"}}
+  },
+  "required": ["sheets"],
+  "$defs": {
+    "sheet": {
+      "type": "object",
+      "properties": {
+        "name": {"type": "string", "minLength": 1, "maxLength": 31},
+        "header": {"type": "boolean"},
+        "widths": {"type": "array", "maxItems": 50, "items": {"type": "number", "minimum": 1, "maximum": 120}},
+        "rows": {"type": "array", "minItems": 1, "maxItems": 2000,
+                 "items": {"type": "array", "maxItems": 50, "items": {"$ref": "cell"}}}
+      },
+      "required": ["name", "rows"]
+    },
+    "cell": {
+      "type": ["string", "number", "boolean", "null", "object"],
+      "maxLength": 2000,
+      "properties": {"formula": {"type": "string", "minLength": 2, "maxLength": 2000}},
+      "required": ["formula"]
+    }
+  }
+}

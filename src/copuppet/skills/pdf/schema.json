@@ -1,0 +1,38 @@
+{
+  "format": "pdf",
+  "type": "object",
+  "properties": {
+    "title": {"type": "string", "maxLength": 200},
+    "page": {"enum": ["A4", "Letter"]},
+    "landscape": {"type": "boolean"},
+    "blocks": {"type": "array", "minItems": 1, "maxItems": 2000, "items": {"$ref": "block"}}
+  },
+  "required": ["blocks"],
+  "$defs": {
+    "block": {
+      "type": "object",
+      "discriminator": "type",
+      "oneOf": {
+        "heading": {"properties": {"type": {}, "level": {"type": "integer", "minimum": 1, "maximum": 3},
+                                   "text": {"type": "string", "minLength": 1, "maxLength": 10000}},
+                    "required": ["type", "level", "text"]},
+        "paragraph": {"properties": {"type": {}, "text": {"type": "string", "minLength": 1, "maxLength": 10000},
+                                     "style": {"enum": ["normal", "quote"]}},
+                      "required": ["type", "text"]},
+        "list": {"properties": {"type": {}, "ordered": {"type": "boolean"},
+                                "items": {"type": "array", "minItems": 1, "maxItems": 200,
+                                          "items": {"type": "string", "minLength": 1, "maxLength": 10000}}},
+                 "required": ["type", "items"]},
+        "table": {"properties": {"type": {}, "header": {"type": "array", "minItems": 1, "maxItems": 20,
+                                                        "items": {"type": "string", "maxLength": 10000}},
+                                 "rows": {"type": "array", "maxItems": 2000,
+                                          "items": {"type": "array", "maxItems": 20,
+                                                    "items": {"type": ["string", "number"], "maxLength": 10000}}}},
+                  "required": ["type", "header", "rows"]},
+        "code": {"properties": {"type": {}, "text": {"type": "string", "minLength": 1, "maxLength": 10000}},
+                 "required": ["type", "text"]},
+        "page_break": {"properties": {"type": {}}, "required": ["type"]}
+      }
+    }
+  }
+}

@@ -93,6 +93,8 @@ def install_guards(read_dirs, write_dir: str) -> None:
     roots = [os.path.normcase(os.path.abspath(d)) for d in [*read_dirs, write_dir] if d]
     _state["read"] = tuple(roots)
     _state["write"] = os.path.normcase(os.path.abspath(write_dir))
+    import tempfile
+    tempfile.tempdir = _state["write"]             # S5: a builder's temporary files stay in the allowed folder
     sys.addaudithook(_hook)
 
 

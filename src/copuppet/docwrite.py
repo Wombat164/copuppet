@@ -18,7 +18,9 @@ from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
 SKILLS = Path(__file__).resolve().parent / "skills"
-WRITABLE = ("docx",)                     # S4; xlsx, pptx and pdf follow in S5
+WRITABLE = ("docx", "xlsx", "pptx", "pdf")
+LIST_KEY = {"docx": "blocks", "pdf": "blocks", "xlsx": "sheets", "pptx": "slides"}
+MAX_SHEET_CELLS = 20_000
 MAX_PARTS = 20
 MAX_FILE = 10 * 2 ** 20
 MAX_PREVIEW = 60_000
@@ -42,7 +44,8 @@ def load_schema(fmt: str) -> dict:
 
 
 # ---------- the validator (a strict subset of JSON Schema, plus a discriminated oneOf) ----------
-_TYPES = {"object": dict, "array": list, "string": str, "boolean": bool, "integer": int, "number": (int, float)}
+_TYPES = {"object": dict, "array": list, "string": str, "boolean": bool, "integer": int, "number": (int, float),
+          "null": type(None)}
 
 
 def _type_ok(value, names) -> bool:
@@ -130,7 +133,8 @@ def schema_text(fmt: str) -> str:
         if "$ref" in spec:
             return spec["$ref"]
         if isinstance(t, list):
-            return " or ".join("text" if x == "string" else x for x in t)
+            names = {"string": "text", "boolean": "true|false", "object": obj(spec)}
+            return " or ".join(names.get(x, x) for x in t)
         return {"string": "text", "boolean": "true|false", "number": "number", "integer": "integer"}.get(t, "value")
 
     def obj(spec, fixed=None) -> str:
@@ -141,11 +145,20 @@ def schema_text(fmt: str) -> str:
             bits.append(f'"{k}"{"" if k in req else "?"}: {val}')
         return "{" + ", ".join(bits) + "}"
     lines = [f"content = {obj(s)}"]
-    block = s["$defs"]["block"]
-    lines.append("block is one of:")
-    lines += [f"  {obj(v, k)}" for k, v in block["oneOf"].items()]
-    lines.append("In text: **bold**, *italic*, `code` and [text](https://...) links; nothing else is formatting. "
-                 "Keys with ? may be left out.")
+    for name, spec in s.get("$defs", {}).items():
+        if "oneOf" in spec:
+            lines.append(f"{name} is one of:")
+            lines += [f"  {obj(v, k)}" for k, v in spec["oneOf"].items()]
+        elif spec.get("type") == "object":
+            lines.append(f"{name} = {obj(spec)}")
+        else:
+            lines.append(f"{name} = {one(spec)}")
+    if fmt == "xlsx":
+        lines.append('Text is stored as text, even when it starts with "=". A formula is {"formula": "=SUM(B2:B9)"}; '
+                     "every formula is shown to the person, and those that reach outside the file are flagged.")
+    else:
+        lines.append("In text: **bold**, *italic*, `code` and [text](https://...) links; nothing else is formatting.")
+    lines.append("Keys with ? may be left out.")
     return "\n".join(lines)
 
 
@@ -225,14 +238,14 @@ def spans(text: str, counts: dict, keep_links: bool) -> list:
 
 
 def prepare(fmt: str, content, *, keep_links: bool = False) -> tuple:
-    """(spec for the worker, counts) or ContentError. Only docx in S4."""
+    """(spec for the worker, counts) or ContentError."""
     if fmt not in WRITABLE:
-        raise ContentError(f"writing .{fmt} files comes in a later copuppet version; write a .docx file")
+        raise ContentError(f"copuppet cannot write .{fmt} files; write a .docx, .xlsx, .pptx or .pdf file")
     if not isinstance(content, dict):
         raise ContentError("content must be a JSON object")
     problems = validate(content, load_schema(fmt))
     if problems:
-        raise ContentError("the content does not fit the .docx format: " + "; ".join(problems)
+        raise ContentError(f"the content does not fit the .{fmt} format: " + "; ".join(problems)
                            + ". Fix these and send it again.")
     counts: dict = {"removed": 0}
 
@@ -247,6 +260,10 @@ def prepare(fmt: str, content, *, keep_links: bool = False) -> tuple:
             raise ContentError(f"{where}: the text is empty or only spaces and hidden characters. Fix it and send it "
                                "again.")
         return s
+    if fmt == "xlsx":
+        return _prepare_xlsx(content, txt, counts), counts
+    if fmt == "pptx":
+        return _prepare_pptx(content, txt, filled, counts, keep_links), counts
     cells = sum(len(b["header"]) * (1 + len(b["rows"])) for b in content["blocks"] if b["type"] == "table")
     if cells > MAX_CELLS:
         raise ContentError(f"the tables hold {cells} cells; at most {MAX_CELLS} per file. Split it into two files.")
@@ -286,32 +303,164 @@ def prepare(fmt: str, content, *, keep_links: bool = False) -> tuple:
     return spec, counts
 
 
+_SHEET_BAD = re.compile(r"[\[\]:*?/\\]")
+
+
+def _prepare_xlsx(content: dict, txt, counts: dict) -> dict:
+    names, sheets, cells = set(), [], 0
+    for i, sh in enumerate(content["sheets"]):
+        at = f"content.sheets[{i}]"
+        name = " ".join(txt(sh["name"]).split())
+        if not name or _SHEET_BAD.search(name) or name.startswith("'") or name.endswith("'") \
+                or name.casefold() == "history":
+            raise ContentError(f"{at}.name: {name!r} is not a valid sheet name (1 to 31 characters, none of "
+                               "[ ] : * ? / \\, not History). Fix it and send it again.")
+        if name.casefold() in names:
+            raise ContentError(f"{at}.name: {name!r} is used twice. Fix it and send it again.")
+        names.add(name.casefold())
+        rows = []
+        for r, row in enumerate(sh["rows"]):
+            out = []
+            for c, cell in enumerate(row):
+                cells += 1
+                if isinstance(cell, dict):
+                    f = txt(cell["formula"]).strip()
+                    if not f.startswith("="):
+                        raise ContentError(f"{at}.rows[{r}][{c}].formula: a formula starts with =. Fix it and send "
+                                           "it again.")
+                    out.append({"formula": f})
+                elif isinstance(cell, str):
+                    out.append(txt(cell))
+                else:
+                    out.append(cell)
+            while out and out[-1] in (None, ""):
+                out.pop()
+            rows.append(out)
+        sheets.append({"name": name, "header": bool(sh.get("header")), "widths": list(sh.get("widths") or []),
+                       "rows": rows})
+    if cells > MAX_SHEET_CELLS:
+        raise ContentError(f"the sheets hold {cells} cells; at most {MAX_SHEET_CELLS} per file. Split it into two "
+                           "files.")
+    spec = {"title": txt(content.get("title", ""))[:200], "sheets": sheets}
+    counts["formulas"] = formulas(spec)
+    return spec
+
+
+def _prepare_pptx(content: dict, txt, filled, counts: dict, keep_links: bool) -> dict:
+    slides = []
+    for i, sl in enumerate(content["slides"]):
+        at = f"content.slides[{i}]"
+        if sl.get("bullets") and sl.get("table"):
+            raise ContentError(f"{at}: a slide has bullets or a table, not both. Split it into two slides.")
+        if sl.get("subtitle") and (sl.get("bullets") or sl.get("table")):
+            raise ContentError(f"{at}: a subtitle goes on a slide with no bullets or table. Fix it and send it again.")
+        kind = "bullets" if sl.get("bullets") else "table" if sl.get("table") else "title" if sl.get("subtitle") \
+            else "plain"
+        out = {"kind": kind, "title": spans(filled(sl["title"], f"{at}.title"), counts, keep_links)}
+        if kind == "title":
+            out["subtitle"] = spans(filled(sl["subtitle"], f"{at}.subtitle"), counts, keep_links)
+        elif kind == "bullets":
+            out["bullets"] = [spans(filled(x, f"{at}.bullets[{n}]"), counts, keep_links)
+                              for n, x in enumerate(sl["bullets"])]
+        elif kind == "table":
+            t = sl["table"]
+            width = len(t["header"])
+            for r, row in enumerate(t["rows"]):
+                if len(row) != width:
+                    raise ContentError(f"{at}.table.rows[{r}]: {len(row)} cells, the table has {width} columns. "
+                                       "Fix it and send it again.")
+            out["table"] = {"header": [txt(h) for h in t["header"]],
+                            "rows": [[txt(c if isinstance(c, str) else _number(c)) for c in row] for row in t["rows"]]}
+        if sl.get("notes"):
+            out["notes"] = filled(sl["notes"], f"{at}.notes")
+        slides.append(out)
+    return {"title": txt(content.get("title", ""))[:200], "slides": slides}
+
+
+# ---------- formulas (xlsx): every one listed, those that reach outside the file flagged ----------
+OUTSIDE = {"WEBSERVICE": "fetches a web address", "HYPERLINK": "makes a clickable link",
+           "RTD": "reads live data from a program on the PC", "DDE": "talks to another program",
+           "CALL": "calls code in a DLL", "REGISTER": "loads code from a DLL", "REGISTER.ID": "loads code from a DLL",
+           "IMAGE": "fetches a picture from the web", "INDIRECT": "can refer to other workbooks",
+           "STOCKHISTORY": "fetches data from an online service", "INFO": "reads facts about the PC",
+           "CELL": "can read the file's path on the PC"}
+_LITERAL = re.compile(r'"(?:[^"]|"")*"')
+_FUNC = re.compile(r"(?<![A-Za-z0-9_.])([A-Za-z_][A-Za-z0-9_.]*)\s*\(")
+_SHEETREF = re.compile(r"(?:'((?:[^']|'')+)'|([A-Za-z_][\w.]*))!")
+_ADDRESS = re.compile(r"(?i)(?:https?|ftp|file)://|\\\\")
+
+
+def _col(n: int) -> str:
+    out = ""
+    while n:
+        n, r = divmod(n - 1, 26)
+        out = chr(65 + r) + out
+    return out
+
+
+def flags(formula: str, sheets) -> list:
+    """Why a formula reaches outside the file ([] when it does not, as far as copuppet can tell)."""
+    out = []
+    known = {x.casefold() for x in sheets}
+    if any(_ADDRESS.search(m.group(0)) for m in _LITERAL.finditer(formula)):
+        out.append("contains an address")
+    body = _LITERAL.sub('""', formula)
+    for name in dict.fromkeys(f.upper() for f in _FUNC.findall(body)):
+        if name in OUTSIDE or name.startswith("CUBE"):
+            out.append(f"{name}: {OUTSIDE.get(name, 'reads an outside data cube')}")
+    if "[" in body:
+        out.append("refers to another workbook")
+    if "|" in body:
+        out.append("DDE: talks to another program")
+    for quoted, bare in _SHEETREF.findall(body):
+        name = (quoted.replace("''", "'") if quoted else bare)
+        if name.casefold() not in known:
+            out.append(f"refers to a sheet not in this file ({name})")
+    return out
+
+
+def formulas(spec: dict) -> list:
+    """[(cell, formula, flags)] for every formula in an xlsx spec, in sheet and row order."""
+    names = [sh["name"] for sh in spec["sheets"]]
+    out = []
+    for sh in spec["sheets"]:
+        for r, row in enumerate(sh["rows"], 1):
+            for c, cell in enumerate(row, 1):
+                if isinstance(cell, dict):
+                    out.append((f"{sh['name']}!{_col(c)}{r}", cell["formula"], flags(cell["formula"], names)))
+    return out
+
+
 def _number(v) -> str:
     return str(int(v)) if isinstance(v, float) and v.is_integer() and abs(v) < 1e15 else str(v)
 
 
-def merge(draft: dict | None, content: dict) -> dict:
+def merge(draft: dict | None, content: dict, fmt: str = "docx") -> dict:
     """A later part adds its blocks to the draft; title, page and landscape are kept from the first part that
     names them."""
     if not isinstance(content, dict):                     # RT19-6: a refusal, never a TypeError
         raise ContentError("content must be a JSON object with a blocks list")
     if not draft:
         return dict(content)
-    if not isinstance(content.get("blocks", []), list):
-        raise ContentError("content.blocks: must be a list of blocks")
+    key = LIST_KEY.get(fmt, "blocks")
+    if not isinstance(content.get(key, []), list):
+        raise ContentError(f"content.{key}: must be a list")
     out = dict(draft)
     for k in ("title", "page", "landscape"):
         if k not in out and k in content:
             out[k] = content[k]
-    extra = set(content) - {"title", "page", "landscape", "blocks"}
+    extra = set(content) - {"title", "page", "landscape", key}
     out.update({k: content[k] for k in extra})            # unknown keys still reach the validator
-    out["blocks"] = list(draft.get("blocks") or []) + list(content.get("blocks") or [])
+    out[key] = list(draft.get(key) or []) + list(content.get(key) or [])
     return out
 
 
 # ---------- after the build ----------
-def preview(passages: list) -> str:
-    """The read-back as an outline: headings indented by level, paragraphs and list items whole, tables as rows."""
+def preview(passages: list, fmt: str = "docx") -> str:
+    """The read-back as an outline: headings indented by level, paragraphs and list items whole, tables as rows;
+    for other formats each passage with its place (sheet range, slide part, page)."""
+    if fmt != "docx":
+        return "\n".join(f"[{p.get('anchor', '')}] {p.get('text', '')}" for p in passages)
     lines = []
     for p in passages:
         text, anchor, level = str(p.get("text", "")), str(p.get("anchor", "")), p.get("level")
@@ -326,8 +475,9 @@ def preview(passages: list) -> str:
     return "\n".join(lines)
 
 
-def expected_text(spec: dict) -> list:
-    """The passages the reader must give back for a built spec, whitespace-collapsed, in order (docx)."""
+def expected_text(spec: dict, cells_apart: bool = False) -> list:
+    """The passages the reader must give back for a built spec, whitespace-collapsed, in order (docx); with
+    cells_apart each table cell is its own passage (a PDF's text has no cell separators)."""
     def flat(s) -> str:
         return " ".join(str(s).split())
 
@@ -343,19 +493,79 @@ def expected_text(spec: dict) -> list:
         elif kind == "table":
             for row in [b["header"], *b["rows"]]:
                 vals = [flat(c) for c in row]
-                if any(vals):
+                if cells_apart:
+                    out += vals
+                elif any(vals):
                     out.append(" | ".join(vals))
         elif kind == "code":
             out.append(flat(b["text"]))
     return [t for t in out if t]
 
 
-def check_readback(spec: dict, back: dict) -> str:
+def _cell_text(v) -> str:
+    """A cell as the xlsx reader shows it."""
+    if v is None:
+        return ""
+    if isinstance(v, bool):
+        return "TRUE" if v else "FALSE"
+    if isinstance(v, dict):
+        return " ".join(v["formula"].split())
+    if isinstance(v, float):
+        return str(int(v)) if v.is_integer() and abs(v) < 1e15 else repr(v)
+    return " ".join(str(v).split())
+
+
+def expected_xlsx(spec: dict) -> list:
+    out = []
+    for sh in spec["sheets"]:
+        for row in sh["rows"]:
+            vals = [_cell_text(v) for v in row]
+            used = [i for i, v in enumerate(vals) if v]
+            if used:
+                out.append(" | ".join(vals[used[0]:used[-1] + 1]))
+    return out
+
+
+def expected_pptx(spec: dict) -> list:
+    def flat(t) -> str:
+        return " ".join(str(t).split())
+
+    def joined(sp) -> str:
+        return flat("".join(x["t"] for x in sp))
+    out = []
+    for sl in spec["slides"]:
+        out.append(joined(sl["title"]))
+        if sl["kind"] == "title":
+            out.append(joined(sl["subtitle"]))
+        elif sl["kind"] == "bullets":
+            out += [joined(b) for b in sl["bullets"]]
+        elif sl["kind"] == "table":
+            t = sl["table"]
+            out += [flat(" | ".join(flat(c) for c in row)) for row in [t["header"], *t["rows"]]]
+        out += [flat(line) for line in str(sl.get("notes", "")).split("\n")]
+    return [t for t in out if t]
+
+
+def check_readback(spec: dict, back: dict, fmt: str = "docx") -> str:
     """RT19-1 (CM-84): '' when the read-back is complete and equal to the spec, passage by passage; else what
     differs. The card shows the read-back, so a reader that stopped early or lost text would hide it."""
     if back.get("notes"):
         return "the read-back is incomplete: " + "; ".join(str(n) for n in back["notes"])[:200]
-    want = expected_text(spec)
+    if fmt == "pdf":                     # text extraction adds list markers and breaks lines: every expected
+        got = "".join("".join(str(p.get("text", "")).split()) for p in back.get("passages") or [])
+        pos = 0                          # passage must appear, in order, with the spaces ignored
+        for n, w in enumerate(expected_text(spec, cells_apart=True)):
+            w = "".join(w.split())
+            at = got.find(w, pos)
+            if at < 0:
+                return f"passage {n + 1} is missing from the read-back"
+            pos = at + len(w)
+        return ""
+    if fmt == "xlsx":
+        want_f = [{"cell": c, "f": f} for c, f, _ in formulas(spec)]
+        if (back.get("formulas") or []) != want_f:
+            return "the formulas in the file differ from the approved ones"
+    want = {"xlsx": expected_xlsx, "pptx": expected_pptx}.get(fmt, expected_text)(spec)
     got = [" ".join(str(p.get("text", "")).split()) for p in back.get("passages") or []]
     if len(want) != len(got):
         return f"the read-back has {len(got)} passages, the content {len(want)}"
@@ -365,10 +575,34 @@ def check_readback(spec: dict, back: dict) -> str:
     return ""
 
 
+XLSX_PARTS = re.compile(r"^(\[Content_Types\]\.xml|_rels/\.rels|docProps/(app|core)\.xml|xl/workbook\.xml"
+                        r"|xl/_rels/workbook\.xml\.rels|xl/styles\.xml|xl/theme/theme1\.xml|xl/sharedStrings\.xml"
+                        r"|xl/worksheets/sheet\d{1,2}\.xml)$")
+PPTX_PARTS = re.compile(r"^(\[Content_Types\]\.xml|_rels/\.rels|docProps/(app|core)\.xml|ppt/presentation\.xml"
+                        r"|ppt/_rels/presentation\.xml\.rels|ppt/(presProps|viewProps|tableStyles)\.xml"
+                        r"|ppt/theme/theme\d\.xml|ppt/(slides|slideLayouts|slideMasters|notesSlides|notesMasters)/"
+                        r"(_rels/)?(slide|slideLayout|slideMaster|notesSlide|notesMaster)\d{1,3}\.xml(\.rels)?)$")
+PDF_CATALOG = {"Type", "Pages", "Outlines", "Lang", "MarkInfo", "Metadata", "StructTreeRoot", "ViewerPreferences",
+               "PageLabels"}
+
+
 def check_package(fmt: str, inventory: dict, links: int) -> str:
     """'' when the built package holds only what copuppet writes, else what is wrong (a copuppet bug)."""
+    if fmt == "pdf":
+        extra = set(inventory.get("catalog") or []) - PDF_CATALOG
+        if extra or inventory.get("names") or inventory.get("actions"):
+            return "unexpected PDF features: " + ", ".join(sorted(extra | set(inventory.get("names") or [])
+                                                                  | set(inventory.get("actions") or [])))
+        annots = inventory.get("annots") or {}
+        if set(annots) - {"Link"} or annots.get("Link", 0) != links or len(inventory.get("uris") or []) != links:
+            return f"{annots} annotations in the file, {links} links approved"
+        return ""
     names = set(inventory.get("parts") or [])
-    extra = names - DOCX_PARTS if fmt == "docx" else set()
+    if fmt == "docx":
+        extra = names - DOCX_PARTS
+    else:
+        pattern = XLSX_PARTS if fmt == "xlsx" else PPTX_PARTS
+        extra = {n for n in names if not pattern.match(n)}
     if extra:
         return "unexpected parts " + ", ".join(sorted(extra))
     external = inventory.get("external") or {}

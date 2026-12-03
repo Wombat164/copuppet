@@ -491,10 +491,9 @@ rules:
     statement: Each source handed to Copilot is registered with per-run numbered passages and hashes, and recorded in the ledger without its text; a citation is recorded as Copilot's claim only.
   - id: CM-83
     kind: rule
-    status: partial
+    status: enforced
     seam: files
     statement: Copilot supplies document content as JSON that passes the format's schema; copuppet's shipped code builds the file; unknown keys, images, macros, raw XML and fields are refused; strings are stored as text; formulas are listed on the card and those that reach outside the file are flagged; links pass the link policy with the host visible.
-    gap: 'Word files are enforced and tested (schema with JSON paths, malformed content refused, text stays text, link policy with every target listed and IDNA hosts flagged, only copuppet''s parts); xlsx with formulas, pptx and pdf come in S5.'
     issue: 151
   - id: CM-84
     kind: rule

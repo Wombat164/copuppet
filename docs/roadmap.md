@@ -59,7 +59,7 @@ The work goes in this order. Each step's rules land with it (docs/model.md, Skil
    - full link targets on the card;
    - content errors that never end a run;
    - copuppet's guidance outside the data frame (CM-88).
-2. **Excel, PowerPoint and PDF writers** (#151 S5; CM-83 for all four formats):
+2. **Excel, PowerPoint and PDF writers** (#151 S5; CM-83 for all four formats; built):
    - Excel:
      - every formula is listed on the card;
      - formulas that reach outside the file are flagged (external links, connections, WEBSERVICE, HYPERLINK, RTD,

@@ -1,13 +1,14 @@
 ---
 name: xlsx
-description: Excel workbooks (.xlsx) - read them with read_document; anchors are sheet and row ranges.
+description: Excel workbooks (.xlsx).
 version: "1.0"
 triggers:
   extensions: [".xlsx"]
   attach: true
-  actions: [read_document]
+  actions: [read_document, write_document]
 requires:
-  actions: [read_document]
+  actions: [read_document, write_document]
+  parts: {read: [read_document], write: [write_document]}
   extras: [openpyxl, defusedxml]
 license: MIT
 origin: copuppet
@@ -26,3 +27,13 @@ Excel files are read for you by copuppet; you see one line per non-empty row, li
   select="Sales!A1:F40".
 - When you use a value in your answer, cite the line id in square brackets, for example [s1.p14]. Do arithmetic
   step by step and say which lines it uses.
+
+## write
+copuppet builds the workbook from your JSON content; you never write XML or Office code.
+- Call write_document(path, content) with a new file name such as costs.xlsx; it goes to the output folder and
+  never replaces a file.
+- One sheet per entry in sheets; rows are lists of cells; the first row is a bold, frozen header with header=true.
+- A cell is text, a number, true/false, null (empty) or {"formula": "=..."}. Text stays text, even "=1+1".
+- Every formula is listed for the person; formulas that reach outside the file (web, other workbooks, DDE, DLLs)
+  are flagged, so use them only when the task needs them.
+- The person approves the whole workbook before it is written. If they decline, do not send it again.
