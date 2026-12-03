@@ -186,8 +186,8 @@ def module_sha(fmt: str, op: str) -> str:
 
 
 # ---------- discovery and selection ----------
-def discover() -> Discovery:
-    """Shipped skills (user skills in ~/.copuppet/skills follow in a later slice, #151 S9)."""
+def discover(user: bool = True) -> Discovery:
+    """Shipped skills, then the person's own from ~/.copuppet/skills (S9; offered only once trusted)."""
     d = Discovery()
     problem = verify()
     if problem:
@@ -199,6 +199,10 @@ def discover() -> Discovery:
             d.skills.append(parse((folder / "SKILL.md").read_text(encoding="utf-8"), folder.name, source="package"))
         except SkillError as e:
             d.notices.append(str(e))
+    if user:
+        mine, notes = discover_user({s.name for s in d.skills})
+        d.skills += mine
+        d.notices += notes
     return d
 
 
@@ -232,3 +236,145 @@ def for_suffix(skills, suffix: str):
     """The offered skill that handles files with this suffix, or None."""
     suffix = suffix.lower()
     return next((s for s in skills if suffix in [str(x).lower() for x in s.triggers.get("extensions") or []]), None)
+
+
+# ---------- the person's own skills (#151 S9; CM-75, CM-90) ----------
+# A folder in ~/.copuppet/skills follows the Agent Skills format (agentskills.io): SKILL.md with name, description
+# and optional license, compatibility and metadata; copuppet's own keys live under metadata. The body is one "use"
+# part; references/*.md are further parts. Nothing in the folder is ever run: scripts/, assets/ and allowed-tools
+# are ignored with a notice. A skill is offered only after a trusted person saw its full text, trusted by the hash
+# of its folder path and every file in it; any change asks again; with nobody to ask it is not offered.
+USER_KEYS = {"name", "description", "license", "compatibility", "metadata", "allowed-tools"}
+USER_NAME_RE = re.compile(r"^[a-z0-9](?:[a-z0-9]|-(?=[a-z0-9])){0,63}$")
+MAX_USER_PART = 4000
+MAX_USER_SKILL = 12000
+MAX_USER_DESCRIPTION = 1024
+
+
+def user_dir() -> Path:
+    from ..skin import HOME
+    return HOME / "skills"
+
+
+def folder_sha(folder: Path) -> str:
+    """The hash of the folder's path and of every file in it (names and bytes), so any change asks again."""
+    h = hashlib.sha256(str(folder.resolve()).encode("utf-8"))
+    for f in sorted(p for p in folder.rglob("*") if p.is_file()):
+        h.update(f.relative_to(folder).as_posix().encode("utf-8") + b"\0" + f.read_bytes() + b"\0")
+    return h.hexdigest()
+
+
+def parse_user(folder: Path) -> tuple:
+    """(Skill, notices) for one folder in the person's skills folder, or SkillError with the line to fix."""
+    import yaml
+    name_dir = folder.name
+    text = (folder / "SKILL.md").read_text(encoding="utf-8")
+    if not text.startswith("---\n") or "\n---\n" not in text[4:]:
+        raise SkillError(f"{name_dir}/SKILL.md must start with a YAML block between --- lines")
+    head, body = text[4:].split("\n---\n", 1)
+    try:
+        meta = yaml.safe_load(head) or {}
+    except yaml.YAMLError as e:
+        raise SkillError(f"{name_dir}/SKILL.md: the frontmatter is not valid YAML ({e})") from None
+    if not isinstance(meta, dict):
+        raise SkillError(f"{name_dir}/SKILL.md: the frontmatter must be a mapping")
+    unknown = set(meta) - USER_KEYS
+    if unknown:
+        raise SkillError(f"{name_dir}/SKILL.md: unknown keys {sorted(unknown)}; the Agent Skills format allows "
+                         f"{sorted(USER_KEYS)}; put copuppet's own keys under metadata")
+    name = str(meta.get("name", ""))
+    if not USER_NAME_RE.match(name) or name != name_dir:
+        raise SkillError(f"{name_dir}/SKILL.md: name must be the folder name: lower case letters, digits and single "
+                         "hyphens, at most 64")
+    desc = " ".join(str(meta.get("description", "")).split())
+    if not desc or len(desc) > MAX_USER_DESCRIPTION:
+        raise SkillError(f"{name_dir}/SKILL.md: description is required, at most {MAX_USER_DESCRIPTION} characters")
+    md = meta.get("metadata") or {}
+    if not isinstance(md, dict) or any(not isinstance(v, (str, int, float)) for v in md.values()):
+        raise SkillError(f"{name_dir}/SKILL.md: metadata must map keys to plain values")
+    actions = str(md.get("copuppet-requires-actions", "")).split()
+    switches = str(md.get("copuppet-requires-switches", "")).split()
+    notices = []
+    if meta.get("allowed-tools"):
+        notices.append(f"{name}: allowed-tools is ignored (copuppet decides what Copilot may do)")
+    for sub in ("scripts", "assets"):
+        if (folder / sub).exists():
+            notices.append(f"{name}: {sub}/ is not used; copuppet never runs or sends files from a skill")
+    parts = {}
+    for title, raw in [("use", body)] + [(f"ref-{re.sub(r'[^a-z0-9-]', '-', p.stem.lower())[:40]}",
+                                          p.read_text(encoding="utf-8"))
+                                         for p in sorted((folder / "references").glob("*.md"))
+                                         if (folder / "references").is_dir()]:
+        t = _strip_comments(raw).strip()
+        problems = lint(t, shipped=False)
+        if problems:
+            raise SkillError(f"{name_dir}/{'SKILL.md' if title == 'use' else 'references'}: " + "; ".join(problems))
+        if len(t) > MAX_USER_PART:
+            raise SkillError(f"{name_dir}: part '{title}' has {len(t)} characters (at most {MAX_USER_PART})")
+        if t:
+            parts[title] = t
+    if not parts:
+        raise SkillError(f"{name_dir}/SKILL.md: the body is empty")
+    if sum(len(p) for p in parts.values()) > MAX_USER_SKILL:
+        raise SkillError(f"{name_dir}: more than {MAX_USER_SKILL} characters in all")
+    short = desc if len(desc) <= MAX_DESCRIPTION else desc[:MAX_DESCRIPTION - 3] + "..."
+    requires = ({"actions": actions} if actions else {}) | ({"switches": switches} if switches else {})
+    return Skill(name=name, description=short, version=str(md.get("version", "1.0")), triggers={},
+                 requires=requires, parts=parts, source="user", sha=folder_sha(folder),
+                 origin="your skills folder", license=str(meta.get("license", "")), path=str(folder)), notices
+
+
+def discover_user(shipped_names) -> tuple:
+    """([Skill], [notice]) from ~/.copuppet/skills; a shipped name cannot be shadowed (CM-74)."""
+    skills, notices = [], []
+    root = user_dir()
+    if not root.is_dir():
+        return skills, notices
+    for folder in sorted(p for p in root.iterdir() if p.is_dir() and (p / "SKILL.md").is_file()):
+        if folder.name in shipped_names:
+            notices.append(f"{folder.name}: a guide copuppet ships has this name; yours is ignored (rename it)")
+            continue
+        try:
+            s, n = parse_user(folder)
+            skills.append(s)
+            notices += n
+        except (SkillError, OSError, UnicodeDecodeError) as e:
+            notices.append(str(e))
+    return skills, notices
+
+
+def _trust_file() -> Path:
+    from ..skin import HOME
+    return HOME / "skills-trust.json"
+
+
+def is_trusted(skill) -> bool:
+    try:
+        return json.loads(_trust_file().read_text(encoding="utf-8")).get(skill.name) == skill.sha
+    except (OSError, ValueError):
+        return False
+
+
+def trust(skill) -> None:
+    import os
+    p = _trust_file()
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        data = {}
+    data[skill.name] = skill.sha
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    os.replace(tmp, p)
+
+
+def trust_card(skill, notices=()) -> str:
+    """The full text the person reads before a guide of their own is offered (hidden characters are marked by the
+    approval broker)."""
+    head = (f"Use your guide '{skill.name}' from {skill.path}?\n"
+            "When Copilot asks for it, copuppet sends its text to Copilot as your preferences. It never changes what "
+            "copuppet allows, and nothing in the folder is run. Any change to the folder asks again.\n"
+            + "".join(f"Note: {n}\n" for n in notices)
+            + f"Description: {skill.description}\n")
+    return head + "\n".join(f"--- part {k} ---\n{v}" for k, v in skill.parts.items())

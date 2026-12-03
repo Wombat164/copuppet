@@ -134,9 +134,13 @@ def list_skills(out=print) -> None:
     if not d.manifest_ok:
         out("copuppet's guides are off: " + "; ".join(d.notices[:2]))
         return
+    from .skills import is_trusted, user_dir
     for s in d.skills:
-        out(f"  {s.name} ({'shipped with copuppet' if s.source == 'package' else 'yours'}, version {s.version}): "
-            f"{s.description} Parts: {', '.join(s.parts)}.")
+        where = "shipped with copuppet" if s.source == "package" else \
+            "yours, " + ("trusted" if is_trusted(s) else "asks you before its first use or after a change")
+        out(f"  {s.name} ({where}, version {s.version}): {s.description} Parts: {', '.join(s.parts)}.")
+    if not any(s.source == "user" for s in d.skills):
+        out(f"  Your own guides go in {user_dir()} (one folder per guide with a SKILL.md, the Agent Skills format).")
     for n in d.notices[:5]:
         out(f"  note: {n}")
 
