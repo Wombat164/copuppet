@@ -507,6 +507,7 @@ def launch(serve_args, *, out=print) -> int:
         out(f"copuppet's document filter is not in Open WebUI; run {cmd()} install to add it again. Until then, "
             "files you attach in Open WebUI are not sent at all.")
     key = ClientTokens().register("openwebui")             # a new key at every start; the old one stops working
+    serve_args.front = "openwebui"                       # serve's start text speaks of Open WebUI
     port = getattr(serve_args, "port", 18470)
     proc = start(key, serve_port=port)
     out(f"Starting Open WebUI {VERSION} on http://127.0.0.1:{PORT} (this computer only); the first start takes a "

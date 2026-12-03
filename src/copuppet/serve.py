@@ -450,17 +450,27 @@ def main(args) -> int:
             "  copuppet checks the FORM of every call (known tool, valid arguments, this turn's code), not whether\n"
             "  it is wise: a file opencode reads can steer Copilot. opencode's own permission prompts still apply.\n"
             "  The printed config must list the same tools: run --print-config with the same --allow-tool flags.")
-    out(f"copuppet serve (experimental): Copilot as a local model for opencode, "
-        f"{'with tools' if tools else 'text only'}.\n"
-        f"  listening on http://127.0.0.1:{args.port}/v1 (this computer only); token rotated in {TOKEN_FILE}\n"
-        "  one request at a time, two may wait (about 10 s per Copilot turn, more on the first start); more get\n"
-        "  429 with Retry-After\n"
-        f"  pacing {args.per_minute} turns a minute, {args.per_day} a day; Copilot chats are "
-        f"{'temporary' if temporary else 'KEPT in your history'}\n"
-        "  What leaves this PC: everything opencode sends in a conversation goes to Copilot (redacted for secrets);\n"
-        "  opencode's own instructions are shown here for your OK the first time.\n"
-        f"  opencode setup (once): {command()} serve --print-config, merge it into opencode.json,\n"
-        "  then pick the agent 'copuppet'. Type clear here after a Copilot challenge; Ctrl+C stops.")
+    if getattr(args, "front", "") == "openwebui":           # #180: started by `copuppet openwebui`
+        out(f"copuppet serve for Open WebUI: listening on http://127.0.0.1:{args.port}/v1 (this computer only).\n"
+            "  Keep this window open while you chat; Ctrl+C here ends Open WebUI too.\n"
+            "  One request at a time (about 10 s per Copilot turn); "
+            f"pacing {args.per_minute} turns a minute, {args.per_day} a day; Copilot chats are "
+            f"{'temporary' if temporary else 'KEPT in your history'}.\n"
+            "  What leaves this PC: your messages in Open WebUI go to Copilot (redacted for secrets); attached files "
+            "only after your OK on copuppet's page.\n"
+            "  Type clear here after a Copilot challenge.")
+    else:
+        out(f"copuppet serve (experimental): Copilot as a local model for opencode, "
+            f"{'with tools' if tools else 'text only'}.\n"
+            f"  listening on http://127.0.0.1:{args.port}/v1 (this computer only); token rotated in {TOKEN_FILE}\n"
+            "  one request at a time, two may wait (about 10 s per Copilot turn, more on the first start); more get\n"
+            "  429 with Retry-After\n"
+            f"  pacing {args.per_minute} turns a minute, {args.per_day} a day; Copilot chats are "
+            f"{'temporary' if temporary else 'KEPT in your history'}\n"
+            "  What leaves this PC: everything opencode sends in a conversation goes to Copilot (redacted for secrets);\n"
+            "  opencode's own instructions are shown here for your OK the first time.\n"
+            f"  opencode setup (once): {command()} serve --print-config, merge it into opencode.json,\n"
+            "  then pick the agent 'copuppet'. Type clear here after a Copilot challenge; Ctrl+C stops.")
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
