@@ -40,6 +40,7 @@ class RunConfig:
     keep_links: bool = False             # CM-68: do not neutralise links and images in Copilot's replies
     allow_web: bool = False              # CM-68: run even when the skin shows Copilot's web search switched on
     docs: tuple = ()                     # #151: document work in drives ("read", "write")
+    attach: tuple = ()                   # #151 S6: (name, path) documents the person attached to this task
 
 
 def check_resumable(path: Path, runs: Path | None = None) -> None:
@@ -211,7 +212,7 @@ class Runner:
         return Driver(s, policy, goal=goal, max_steps=self.cfg.max_steps, max_seconds=self.cfg.max_seconds,
                       confirm=confirm, ask=ask, show=show, resume=bool(resume), progress=progress,
                       cancelled=cancelled, code=self.cfg.code, system_groups=self.cfg.system_read, docs=self.cfg.docs,
-                      approvals=broker)
+                      approvals=broker, attached=self.cfg.attach)
 
     def close(self) -> None:
         if self._backend is not None:

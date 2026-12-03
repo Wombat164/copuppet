@@ -126,13 +126,15 @@ def _ledger_text(value, limit: int, what: str) -> str:
 class Driver:
     def __init__(self, session, policy, *, goal: str = "", max_steps: int = 25, max_seconds: float = 900,
                  confirm=None, ask=None, show=None, resume: bool = False, progress=None, cancelled=None,
-                 person=None, code=(), system_groups=(), approvals=None, docs=()):
+                 person=None, code=(), system_groups=(), approvals=None, docs=(), attached=()):
         from .approvals import Broker, legacy
         self.session = session
         # person (old argument): a person at a terminal ((question) -> bool); now one adapter of the broker below
         self.code = frozenset(code)   # CM-44: code action languages the person enabled for this run
         self.system_groups = frozenset(system_groups)    # CM-46: system read groups enabled for this run
         self.docs = frozenset(docs)   # #151: document work the person enabled ("read"; "write" and "office" later)
+        # S6: documents the person attached (their own act, so no switch needed): "@attached/<name>" -> path
+        self.attached = {f"@attached/{n}": Path(p) for n, p in attached}
         self.scripts: dict = {}       # CM-48: script hash -> step id
         self.code_rejects = 0
         self.proposals: list = []     # CM-40: Copilot's remember proposals, settled at the end of the run
@@ -166,7 +168,7 @@ class Driver:
                         if (v["effect"] in policy.effects or v["effect"] == "read")
                         and (personal or not v.get("personal"))
                         and (not v.get("code") or v["code"] in self.code)
-                        and (not v.get("docs") or v["docs"] in self.docs)
+                        and (not v.get("docs") or v["docs"] in self.docs or (v["docs"] == "read" and self.attached))
                         and (k not in APPROVAL_KIND or self.approvals.can(APPROVAL_KIND[k]))}
         self._init_skills()
         self.session.brief = self._brief                         # rotation hand-over comes from Python's state
@@ -175,7 +177,7 @@ class Driver:
     def _init_skills(self) -> None:
         from .provenance import Register
         from .skills import discover, offered
-        self.skills_found = discover() if (self.docs or "use_skill" in self.catalog) else None
+        self.skills_found = discover() if (self.docs or self.attached or "use_skill" in self.catalog) else None
         found = self.skills_found.skills if self.skills_found else []
         self.skills = {s.name: s for s in offered(found, self.catalog, switches=self.docs)}
         if not self.skills:
@@ -238,6 +240,9 @@ class Driver:
         """The person's folder labels first; else a file from the internet or mail (Mark-of-the-Web zone 3 or 4)
         is untrusted; every other document is private (the person's decision for document text, #151)."""
         from .trifecta import label_of
+        if rel.startswith("@attached/"):           # S6: the person's file from outside the folder
+            from .attach import label_of_file
+            return label_of_file(path)
         label = label_of(self._label_path(rel), getattr(self.policy, "labels", {}) or {})
         if label:
             return label
@@ -253,10 +258,17 @@ class Driver:
     def _read_document(self, action, step_id: str) -> dict:
         from . import docgate
         from .documents import GRAMMAR, WINDOW, SelectError, lines_of, not_read, parts, prepare, select, windows
-        rel = str(action.args["path"])
+        rel = str(action.args["path"]).replace("\\", "/")
+        attached = rel.startswith("@attached/")
+        if attached and rel not in self.attached:
+            return {"ok": False, "observation": f"no attachment called {rel}; attached: "
+                                                + (", ".join(self.attached) or "none")}
+        if not attached and "read" not in self.docs:
+            return {"ok": False, "observation": "reading documents in the folder is off for this task; the person "
+                                                "attached: " + (", ".join(self.attached) or "none")}
         try:
             fmt = docgate.fmt_of(rel)
-            path = self.policy.resolve(rel)
+            path = self.attached[rel] if attached else self.policy.resolve(rel)
         except docgate.DocError as e:
             return {"ok": False, "observation": str(e)}
         skill = next((s for s in self.skills.values() if f".{fmt}" in (s.triggers.get("extensions") or [])), None)
@@ -585,6 +597,9 @@ class Driver:
             parts.append("Documents: read_document(path) reads a .docx, .pdf, .xlsx or .pptx file for you; its lines "
                          "carry ids like [s1.p12]. When you use them, cite the id in square brackets. A long document "
                          "comes in parts: read_document(path, part=2).")
+        if self.attached:                         # #151 S6
+            parts.append("Attached by the person (read them with read_document(path)): "
+                         + ", ".join(self.attached) + ".")
         if "write_document" in self.catalog:      # #151 S4, S5
             parts.append("Files: write_document(path, content) makes a NEW .docx, .xlsx, .pptx or .pdf file in your "
                          "output folder from JSON content (copuppet sends the format with the first use; "

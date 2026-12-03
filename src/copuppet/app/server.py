@@ -32,12 +32,17 @@ STREAM_GONE_S = 90
 FIRST_OPEN_S = 60
 HEARTBEAT_S = 10
 MAX_BODY = 200_000
+MAX_ATTACH = 25 * 2 ** 20            # #151 S6: one attachment (the worker's own cap)
+MAX_ATTACHED = 5                     # attachments waiting at once
+TICKET_TTL_S = 30
 SWITCHES = {          # name -> (label, risky): risky ones need the name typed to switch on
     "allow_writes": ("Write new files into the folder's _copuppet_out", False),
     "allow_edits": ("Create and edit .md and .txt files in the folder", True),
     "code_python": ("Let Copilot run short Python calculations", False),
     "code_powershell": ("Let Copilot propose read-only PowerShell scripts", True),
     "keep_links": ("Keep links and images in Copilot's replies as they are", True),
+    "docs_read": ("Let Copilot read PDF, Word, Excel and PowerPoint files in the folder", False),
+    "docs_write": ("Let Copilot make Word, Excel, PowerPoint and PDF files", False),
 }
 SWITCH_HELP = {       # name -> (what it allows, what to keep in mind), shown under each switch
     "allow_writes": ("Copilot can create new files, only inside the folder's _copuppet_out; you OK each one.",
@@ -50,6 +55,11 @@ SWITCH_HELP = {       # name -> (what it allows, what to keep in mind), shown un
                         "Scripts read this folder (and only what you allowed of this PC)."),
     "keep_links": ("Links and images in Copilot's replies stay as they are.",
                    "An image or link can send data from this window to another site."),
+    "docs_read": ("Copilot can ask to read a document in the folder; you see the exact text and OK it before "
+                  "anything is sent.", "What you allow goes to Microsoft and cannot be taken back."),
+    "docs_write": ("Copilot supplies the content; copuppet builds the file in the folder's _copuppet_out and you "
+                   "OK each file after reading all of its text.",
+                   "Files are marked as from the internet, so Office opens them in Protected View."),
 }
 
 
@@ -65,8 +75,9 @@ class AppAdapter(Adapter):
     name = "app"
     guarantees = frozenset({"approve", "exact", "hidden", "dwell", "trusted"})
 
-    def __init__(self, app: App):
+    def __init__(self, app: App, where: str = "task"):
         self.app = app
+        self.where = where                 # the log the card appears in
 
     def decide(self, approval):
         key = "|".join([approval.kind, approval.run, approval.step, approval.capability,
@@ -76,7 +87,7 @@ class AppAdapter(Adapter):
         with self.app.lock:
             self.app.cards[cid] = card
         self.app.emit({"type": "card", "id": cid, "kind": approval.kind, "paths": list(approval.paths),
-                       "text": approval.text, "sha": approval.sha})
+                       "text": approval.text, "sha": approval.sha, "where": self.where})
         deadline = time.monotonic() + approval.ttl
         while not card.done.wait(0.5):
             if self.app.closing.is_set() or (self.app.run is not None and self.app.run.cancelled) \
@@ -113,6 +124,15 @@ class App:
         self.stream_left = time.monotonic()
         self.started = time.monotonic()
         self.switches = self._load_switches()
+        # S6: attachments live in copuppet's own folder under random names, removed when the app closes
+        from ..skin import HOME
+        self.attach_root = HOME / "attachments"
+        self.attach_dir = self.attach_root / secrets.token_hex(8)
+        self.attachments: dict = {}          # id -> {"path", "name", "fmt", "bytes", "sha", "for"}
+        self.files: dict = {}                # id -> {"path", "name", "sha"}: documents this app session produced
+        self.tickets: dict = {}              # ticket -> (file id, expiry)
+        self.sent_docs = 0
+        self._sweep()
 
     # ---------- events ----------
     def emit(self, event: dict) -> None:
@@ -159,8 +179,157 @@ class App:
     def task_config(self, folder: str):
         s = self.switches
         code = tuple(x for x, k in (("python", "code_python"), ("powershell", "code_powershell")) if s[k])
+        docs = tuple(x for x, k in (("read", "docs_read"), ("write", "docs_write")) if s.get(k))
+        attach = tuple((a["name"], str(a["path"])) for a in self.attachments.values() if a.get("for") == "task")
         return dataclasses.replace(self.runner.cfg, root=folder, allow_writes=s["allow_writes"],
-                                   allow_edits=s["allow_edits"], code=code, keep_links=s["keep_links"])
+                                   allow_edits=s["allow_edits"], code=code, keep_links=s["keep_links"], docs=docs,
+                                   attach=attach)
+
+    # ---------- attachments and produced files (#151 S6, CM-86) ----------
+    def _sweep(self) -> None:
+        """Attachments of earlier launches are removed (one app per user, so none is in use)."""
+        import shutil
+        if self.attach_root.is_dir():
+            for d in self.attach_root.iterdir():
+                if d.is_dir() and d != self.attach_dir:
+                    shutil.rmtree(d, ignore_errors=True)
+
+    def attach(self, name: str, data: bytes) -> tuple:
+        """(status, body): the bytes are stored under a random name in copuppet's folder, read in the contained
+        worker and summarised; nothing is sent. The name is only shown, never used as a path."""
+        from ..attach import AttachError, DOC_SUFFIXES, load
+        from ..policy import hidden_char
+        name = "".join(c for c in name if not hidden_char(c) and c not in '\\/:*?"<>|').strip()[:120] or "document"
+        suffix = Path(name).suffix.lower()
+        if suffix not in DOC_SUFFIXES:
+            return 415, {"error": "attach a PDF, Word, Excel or PowerPoint file (.pdf, .docx, .xlsx, .pptx)"}
+        if len(self.attachments) >= MAX_ATTACHED:
+            return 409, {"error": f"at most {MAX_ATTACHED} attachments at a time; remove one first"}
+        self.attach_dir.mkdir(parents=True, exist_ok=True)
+        aid = secrets.token_hex(16)
+        path = self.attach_dir / f"{aid}{suffix}"
+        path.write_bytes(data)
+        try:
+            att = load(str(path))
+        except AttachError as e:
+            path.unlink(missing_ok=True)
+            return 422, {"error": f"{name}: {e}"}
+        f = att.found
+        self.attachments[aid] = {"path": path, "name": name, "fmt": att.fmt, "bytes": att.size, "sha": att.sha,
+                                 "for": None}
+        if self.ledger is not None:
+            self.ledger.append("attachment", fmt=att.fmt, sha=att.sha[:16], bytes=att.size, label=att.label)
+        from ..documents import GRAMMAR
+        return 200, {"id": aid, "name": name, "format": att.fmt, "bytes": att.size, "sha": att.sha[:12],
+                     "label": att.label, "chars": sum(len(x) + 1 for x in att.lines), "lines": len(att.lines),
+                     "secrets": f.get("secrets", 0), "hidden": f.get("hidden", 0), "links": f.get("links", 0),
+                     "instruction_like": f.get("instruction_like", 0), "missing": att.missing,
+                     "notes": att.notes[:3], "select": GRAMMAR.get(att.fmt, "")}
+
+    def drop(self, aid: str) -> int:
+        a = self.attachments.pop(aid, None)
+        if a is None:
+            return 404
+        a["path"].unlink(missing_ok=True)
+        return 200
+
+    def for_task(self, aid: str) -> int:
+        a = self.attachments.get(aid)
+        if a is None:
+            return 404
+        a["for"] = "task"
+        return 200
+
+    def send_attachment(self, aid: str, select_spec: str) -> str:
+        """Chat: the document-send card for the selected text, then fed to the chat. On the one worker thread."""
+        a = self.attachments.get(aid)
+        if a is None:
+            return "that attachment is gone; attach the file again"
+        with self.lock:
+            if self.busy:
+                return f"copuppet is busy with a {self.busy}; wait for it to finish"
+            self.busy = "chat"
+
+        def go():
+            from ..approvals import Broker
+            from ..attach import AttachError, approved_text, load
+            try:
+                if self.conversation is None:
+                    self.conversation = self.model.chat()
+                self.sent_docs += 1
+                att = load(str(a["path"]), select_spec, sid=f"s{self.sent_docs}")
+                att.name = a["name"]
+                session = self.conversation._s
+                broker = Broker([AppAdapter(self, where="chat")], ledger=getattr(session, "ledger", None), run="app")
+                if not session.admit(att.label, att.name):
+                    held = next(iter(session.labels.items()), ("", ""))
+                    if not broker.request("mix", f"{att.name} is {att.label}, and this chat already holds "
+                                                 f"{held[0]} data ({held[1]}). With both in one chat, text in the "
+                                                 "untrusted one could steer Copilot to send the private one out. "
+                                                 "Allow it in this chat", paths=[att.name], capability="labels"):
+                        raise AttachError(f"{att.name} stays out of this chat; start a new chat for it")
+                    session.mark(att.label, att.name, allowed_by_person=True)
+                text = approved_text(att, broker, "this Copilot chat")
+                session.mark(att.label, att.name)
+                n = self.conversation.feed(att.name, text)
+                self.emit({"type": "attached", "id": aid, "name": att.name, "parts": n,
+                           "cite": f"s{self.sent_docs}"})
+            except AttachError as e:
+                self.emit({"type": "error", "text": str(e)[:500], "where": "chat"})
+            except Exception as e:                      # noqa: BLE001 - shown to the person, with the reason
+                self.emit({"type": "error", "text": f"{type(e).__name__}: {e}"[:500], "where": "chat"})
+            finally:
+                with self.lock:
+                    self.busy = ""
+                self.emit({"type": "idle"})
+        self.worker.submit(go)
+        return ""
+
+    def produced(self, paths) -> None:
+        """After a task: each document it wrote gets an id the page can ask a download ticket for."""
+        for p in paths or []:
+            path = Path(p)
+            try:
+                sha = hashlib.sha256(path.read_bytes()).hexdigest()
+            except OSError:
+                continue
+            fid = secrets.token_hex(16)
+            self.files[fid] = {"path": path, "name": path.name, "sha": sha}
+            self.emit({"type": "file", "id": fid, "name": path.name, "format": path.suffix.lstrip(".").lower(),
+                       "bytes": path.stat().st_size, "sha": sha[:12]})
+
+    def ticket(self, fid: str) -> str:
+        if fid not in self.files:
+            return ""
+        t = secrets.token_urlsafe(24)
+        with self.lock:
+            now = time.monotonic()
+            self.tickets = {k: v for k, v in self.tickets.items() if v[1] > now}
+            self.tickets[t] = (fid, now + TICKET_TTL_S)
+        return t
+
+    def redeem_ticket(self, t: str) -> tuple:
+        """(path, name, "") or (None, None, why): single use, 30 s, and the file must be what was approved."""
+        with self.lock:
+            fid, until = self.tickets.pop(t, (None, 0))
+        if not fid or until < time.monotonic():
+            return None, None, "this download link was used or has expired; click Download again"
+        f = self.files[fid]
+        try:
+            data = f["path"].read_bytes()
+        except OSError:
+            return None, None, "the file is gone"
+        if hashlib.sha256(data).hexdigest() != f["sha"]:
+            return None, None, "the file changed after you approved it"
+        return data, f["name"], ""
+
+    def show_in_folder(self, fid: str) -> int:
+        f = self.files.get(fid)
+        if f is None:
+            return 404
+        if sys.platform == "win32":
+            subprocess.Popen(["explorer.exe", "/select,", str(f["path"])])
+        return 200
 
     # ---------- work (on the one worker thread) ----------
     def chat(self, text: str, new: bool) -> str:
@@ -222,6 +391,9 @@ class App:
                 self.runner.cfg = cfg
                 self.run = AgentRun(self.runner, [AppAdapter(self)], ask=ask, show=show, progress=progress)
                 res = self.run.run(goal)
+                self.produced(getattr(res, "files", None))
+                for aid in [k for k, a in self.attachments.items() if a.get("for") == "task"]:
+                    self.attachments[aid]["for"] = None          # an attachment serves one task
                 self.emit({"type": "task-end", "status": res.status, "reason": res.reason, "answer": res.answer,
                            "steps": res.steps})
             except Exception as e:                      # noqa: BLE001
@@ -264,6 +436,8 @@ class App:
                 c.done.set()
             for q in self.questions.values():
                 q["done"].set()
+        import shutil
+        shutil.rmtree(self.attach_dir, ignore_errors=True)     # S6: attachments do not outlive the window
 
     def history(self) -> list:
         from ..runner import RUNS
@@ -361,8 +535,43 @@ def make_handler(app: App):
                 return None
             return data if isinstance(data, dict) else None
 
+        def _download(self, ticket: str):
+            if not self._same_origin(allow_none=True):
+                return
+            data, name, why = app.redeem_ticket(ticket)
+            if data is None:
+                return self._json(410, {"error": why})
+            import urllib.parse
+            ascii_name = "".join(c if 32 <= ord(c) < 127 and c not in '"\\' else "_" for c in name)
+            self.send_response(200)
+            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Content-Disposition", f'attachment; filename="{ascii_name}"; '
+                                                    f"filename*=UTF-8''{urllib.parse.quote(name)}")
+            self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Security-Policy", "sandbox; default-src 'none'")
+            self.send_header("Cross-Origin-Resource-Policy", "same-origin")
+            self.send_header("Referrer-Policy", "no-referrer")
+            self.end_headers()
+            self.wfile.write(data)
+
+        def _attach(self):
+            try:
+                n = int(self.headers.get("Content-Length", ""))
+            except ValueError:
+                return self._json(411, {"error": "Content-Length required"})
+            if n <= 0 or n > MAX_ATTACH:
+                return self._json(413, {"error": f"at most {MAX_ATTACH // 2 ** 20} MB per file"})
+            import urllib.parse
+            name = urllib.parse.unquote(self.headers.get("X-Copuppet-Name", ""))
+            status, body = app.attach(name, self.rfile.read(n))
+            return self._json(status, body)
+
         def do_GET(self):
             path = self.path.split("?")[0]
+            if path.startswith("/download/"):
+                return self._download(path[len("/download/"):])
             if path == "/":
                 if not self._same_origin(allow_none=True):
                     return
@@ -435,10 +644,23 @@ def make_handler(app: App):
                 return self._json(200, {"token": token})
             if not self._api():
                 return
+            if path == "/api/attach":
+                return self._attach()
             body = self._body()
             if body is None:
                 return
-            if path == "/api/chat":
+            if path == "/api/attach-send":
+                why = app.send_attachment(str(body.get("id", "")), str(body.get("select", ""))[:160])
+            elif path == "/api/attach-task":
+                return self._json(app.for_task(str(body.get("id", ""))), {})
+            elif path == "/api/attach-drop":
+                return self._json(app.drop(str(body.get("id", ""))), {})
+            elif path == "/api/file-ticket":
+                t = app.ticket(str(body.get("id", "")))
+                return self._json(200 if t else 404, {"ticket": t} if t else {"error": "unknown file"})
+            elif path == "/api/reveal":
+                return self._json(app.show_in_folder(str(body.get("id", ""))), {})
+            elif path == "/api/chat":
                 why = app.chat(str(body.get("text", ""))[:20000], bool(body.get("new")))
             elif path == "/api/task":
                 why = app.task(str(body.get("goal", ""))[:4000], str(body.get("folder", "")))
