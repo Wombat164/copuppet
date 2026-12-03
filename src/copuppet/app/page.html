@@ -226,6 +226,20 @@
                background:color-mix(in srgb, var(--bg) 85%, transparent); border:3px dashed var(--act); font-weight:600; }
   @media (max-width: 640px) { .doc, .file { margin-left:0; } }
 
+  /* #150: badges after Fluent 2's Badge and CounterBadge (tokens and anatomy only, no component framework).
+     Every badge carries its meaning in words; colour only adds to it (WCAG 1.4.1). Tint appearance: a light fill,
+     a coloured border and text; subtle: neutral. Sizes: 20px high, 12px semibold, radius 4px; counters are round. */
+  .badge { display:inline-flex; align-items:center; gap:.25rem; height:20px; padding:0 6px; border-radius:4px;
+           font:600 12px/16px var(--sans); border:1px solid transparent; white-space:nowrap; vertical-align:middle; }
+  .badge.success { color:var(--ok); background:var(--add-bg); border-color:color-mix(in srgb, var(--ok) 35%, transparent); }
+  .badge.warning { color:var(--gate); background:var(--gate-bg); border-color:var(--gate-line); }
+  .badge.danger { color:var(--no); background:var(--rm-bg); border-color:color-mix(in srgb, var(--no) 35%, transparent); }
+  .badge.info { color:var(--act); background:color-mix(in srgb, var(--act) 10%, var(--bg)); border-color:color-mix(in srgb, var(--act) 35%, transparent); }
+  .badge.brand { color:var(--copilot); background:var(--copilot-bg); border-color:color-mix(in srgb, var(--copilot) 30%, transparent); }
+  .badge.subtle { color:var(--muted); background:var(--raise); border-color:var(--line); }
+  .counter { display:inline-flex; align-items:center; justify-content:center; min-width:20px; height:20px; padding:0 6px;
+             border-radius:10px; font:600 12px/1 var(--sans); background:var(--gate); color:var(--bg); margin-left:.4rem; }
+
   .blank { position:fixed; inset:0; background:var(--bg); display:flex; align-items:center; justify-content:center; padding:2rem; text-align:center; }
 
   @media (max-width: 1000px) { .screen.with-rail { grid-template-columns:minmax(0,1fr); } .rail { display:none; } }
@@ -335,6 +349,11 @@
 let token = "";
 const $ = (id) => document.getElementById(id);
 
+function badge(kind, text, title) {                    // #150: words first, colour adds
+  const b = el("span", "badge " + kind, text);
+  if (title) b.title = title;
+  return b;
+}
 function el(tag, cls, text) {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -428,7 +447,8 @@ function provenance(cites, links) {
     cites.forEach(c => {
       const d = el("details");
       const s = el("summary");
-      s.append(el("span", "st " + c.status, CITE[c.status] || c.status), document.createTextNode(" [" + c.id + "]" +
+      const kind = {found: "info", differs: "warning", unknown: "danger"}[c.status] || "subtle";
+      s.append(badge(kind, CITE[c.status] || c.status), document.createTextNode(" [" + c.id + "]" +
                (c.source ? " in " + c.source + " (" + c.anchor + ")" + (c.label === "untrusted" ? ", untrusted" : "") : "")));
       d.appendChild(s);
       if (c.diff) d.appendChild(el("p", "", "Difference: " + c.diff));
@@ -459,14 +479,15 @@ function provenance(cites, links) {
 function say(log, who, text, web, sources, cites, links) {
   const t = el("div", "turn " + who);
   const w = el("div", "who", who === "you" ? "You" : "Copilot");
-  if (who === "copilot") w.appendChild(el("span", "unverified", "unverified"));
+  if (who === "copilot") { w.appendChild(document.createElement("br")); w.appendChild(badge("brand", "unverified", "Copilot's own words; check them")); }
   const body = el("div");
   body.appendChild(el("div", "say", text));
   if (web) {                                              // #132: sources as plain text, never links
     const d = el("details", "sources");
     const n = (sources || []).length;
-    d.appendChild(el("summary", "", n ? "From the web: " + n + (n === 1 ? " source" : " sources")
-                                      : "From the web (no sources named)"));
+    const sm = el("summary");
+    sm.append(badge("info", "web"), document.createTextNode(" " + (n ? n + (n === 1 ? " source" : " sources") : "no sources named")));
+    d.appendChild(sm);
     const ul = el("ul");
     (sources || []).forEach(s => ul.appendChild(el("li", "", s)));
     if (n) d.appendChild(ul);
@@ -520,10 +541,12 @@ async function loadAllowed() {
   const sw = r.data.switches || {};
   const box = $("allowed");
   box.replaceChildren();
-  const chip = (label, state) => { const c = el("span", "chip"); c.append(document.createTextNode(label), el("span", state, state === "off" ? "off" : state === "ask" ? "ask first" : "on")); return c; };
-  box.append(chip("Reading", "on"), document.createTextNode("  "),
-             chip("Edits", sw.allow_edits || sw.allow_writes ? "ask" : "off"), document.createTextNode("  "),
-             chip("Python", sw.code_python ? "ask" : "off"), document.createTextNode("  "),
+  const chip = (label, state) => badge(state === "on" ? "success" : state === "ask" ? "warning" : "subtle",
+    label + ": " + (state === "off" ? "off" : state === "ask" ? "asks you first" : "on"));
+  box.append(chip("Reading", "on"), document.createTextNode(" "),
+             chip("Edits", sw.allow_edits || sw.allow_writes ? "ask" : "off"), document.createTextNode(" "),
+             chip("Documents", sw.docs_read || sw.docs_write ? "ask" : "off"), document.createTextNode(" "),
+             chip("Python", sw.code_python ? "ask" : "off"), document.createTextNode(" "),
              chip("PowerShell", sw.code_powershell ? "ask" : "off"));
   box.className = "mode";
 }
@@ -576,7 +599,10 @@ function tool(ev) {
   const res = i.ok ? (i.action === "read_file" ? i.chars.toLocaleString() + " characters read"
                      : i.action === "set_plan" ? (i.plan || []).length + " steps planned" : DONE[i.action] || "done")
                    : (i.detail || "refused");
-  body.appendChild(el("div", "result", res));
+  const rl = el("div", "result");
+  if (!i.ok) rl.append(badge("danger", "refused"), document.createTextNode(" "));
+  rl.appendChild(document.createTextNode(res));
+  body.appendChild(rl);
   row.appendChild(body);
   push($("task-log"), row);
   busy("task", "Step " + ev.n + " done; Copilot is choosing the next step");
@@ -587,7 +613,7 @@ function waiting() {
   const n = [...document.querySelectorAll("#task-log .card button.plain")].filter(b => !b.disabled).length;
   const b = document.querySelector("nav button[data-screen=task]");
   b.textContent = "Work on a folder";
-  if (n) b.appendChild(el("span", "waiting", n + " waiting for your OK"));
+  if (n) { const c = el("span", "counter", String(n)); c.setAttribute("aria-label", n + " waiting for your OK"); b.appendChild(c); }
   $("f-wait").textContent = n ? n + " OK needed" : "nothing";
   if (n) busy("task", "Waiting for your OK", true);
 }
@@ -929,8 +955,7 @@ function panel(d, where) {
   const facts = el("p", "facts");
   facts.append(document.createTextNode(d.format.toUpperCase() + ", " + size(d.bytes) + ", " + d.chars.toLocaleString() +
     " characters of text, fingerprint "), el("code", "", d.sha), document.createTextNode(". "));
-  const lab = el("span", d.label === "untrusted" ? "label-untrusted" : "",
-                 d.label === "untrusted" ? "From the internet: treated as untrusted." : "Treated as private.");
+  const lab = d.label === "untrusted" ? badge("warning", "untrusted: from the internet") : badge("subtle", "private");
   facts.appendChild(lab);
   p.appendChild(facts);
   const found = [];
