@@ -830,6 +830,15 @@ scope.
   the app. The terminal is offered as the advanced choice.
 
 ## The app (2026-11-30): a minimal desktop window for people without opencode
+**Built (#149, 2026-12-03): diffs that read like a review.**
+- The card's diff is parsed into rows and drawn from data, so every character is still added as text, the
+  approval hash covers the raw text, and CM-56 is unchanged.
+- Changed words are marked inside paired changed lines, using a word LCS in the page (GitHub's diff colours). Above
+  300 tokens or 2,000 characters, the lines are shown plain (RT18-12).
+- Unified and split views show the same lines, with +/- counts per file.
+- Only unchanged diff context folds: runs over 8 lines keep 3 at each end, behind "Show N unchanged lines". Plain
+  text (a document, a script) and changed lines never fold, so scrolling to the end always passes every change.
+
 Goal: `copuppet app` opens a desktop-looking window (Edge app mode, the Edge copuppet already needs) where a person
 chats with Copilot, works on a folder with live steps and approval cards, flips capability switches and sees run
 history. No install, no new runtime (C1, C2, C5). It replaces the terminal chat improvements (#104, closed) and

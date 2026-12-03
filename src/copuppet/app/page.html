@@ -101,6 +101,21 @@
   .card pre .l.rm { background:var(--rm-bg); } .card pre .l.rm .sg, .card pre .l.rm .tx { color:var(--rm); }
   .card pre .l.hunk { color:var(--muted); background:var(--raise); }
   .card pre .l.file { color:var(--muted); }
+  /* #149: changed words inside changed lines (GitHub's diff colours), split view, folded context */
+  :root { --add-w:#aceebb; --rm-w:#ffcecb; }
+  @media (prefers-color-scheme: dark) { :root { --add-w:#2ea04366; --rm-w:#f8514966; } }
+  .card pre .l.add .w { background:var(--add-w); border-radius:2px; }
+  .card pre .l.rm .w { background:var(--rm-w); border-radius:2px; }
+  .card pre .l.file .cnt { margin-left:.6rem; font-weight:600; }
+  .card pre .l.file .cnt .p { color:var(--add); } .card pre .l.file .cnt .m { color:var(--rm); margin-left:.3rem; }
+  .card pre .fold { display:block; width:100%; text-align:left; border:0; border-block:1px dashed var(--line);
+                    background:var(--raise); color:var(--act); font:inherit; padding:.15rem .8rem; cursor:pointer; }
+  .card pre.split .row2 { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); }
+  .card pre.split .row2 > .l { grid-template-columns:3.2rem 1.2rem minmax(0,1fr); }
+  .card pre.split .row2 > .l.empty { background:var(--raise); }
+  .card .views { float:right; display:flex; gap:.3rem; }
+  .card .views button { border:1px solid var(--line); background:var(--bg); border-radius:6px; padding:.1rem .55rem; cursor:pointer; font-size:13px; }
+  .card .views button[aria-pressed=true] { border-color:var(--act); color:var(--act); }
   .card .foot { display:flex; align-items:center; gap:.6rem; flex-wrap:wrap; margin-top:.8rem; }
   .card .print { font-size:13px; color:var(--muted); flex:1; min-width:14rem; }
   .card .print code { font-family:var(--mono); color:var(--ink); }
@@ -529,38 +544,136 @@ function waiting() {
 }
 
 // a unified diff becomes coloured rows with old and new line numbers; anything else gets one number per line
+// #149: a diff is parsed into rows, then drawn unified or split; every character reaches the page as text
+const WORD_TOKENS = 300, WORD_CHARS = 2000, FOLD_AT = 8, FOLD_KEEP = 3;
+function tokens(t) { return t.match(/\s+|[\p{L}\p{N}_]+|[^\s\p{L}\p{N}_]/gu) || []; }
+function wordDiff(a, b) {
+  // LCS over word tokens; returns [aParts, bParts] of [text, changed]; null when too big (plain lines instead)
+  if (a.length > WORD_CHARS || b.length > WORD_CHARS) return null;
+  const x = tokens(a), y = tokens(b);
+  if (x.length > WORD_TOKENS || y.length > WORD_TOKENS) return null;
+  const n = x.length, m = y.length, L = Array.from({length: n + 1}, () => new Uint16Array(m + 1));
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--)
+    L[i][j] = x[i] === y[j] ? L[i + 1][j + 1] + 1 : Math.max(L[i + 1][j], L[i][j + 1]);
+  const pa = [], pb = [];
+  let i = 0, j = 0;
+  const add = (arr, t, ch) => { const last = arr[arr.length - 1]; if (last && last[1] === ch) last[0] += t; else arr.push([t, ch]); };
+  while (i < n && j < m) {
+    if (x[i] === y[j]) { add(pa, x[i], false); add(pb, y[j], false); i++; j++; }
+    else if (L[i + 1][j] >= L[i][j + 1]) { add(pa, x[i], true); i++; }
+    else { add(pb, y[j], true); j++; }
+  }
+  while (i < n) add(pa, x[i++], true);
+  while (j < m) add(pb, y[j++], true);
+  return [pa, pb];
+}
+function parseDiff(text) {
+  const lines = text.replace(/\n$/, "").split("\n");
+  const rows = [];
+  let a = 0, b = 0, file = null, isDiff = false, plus = 0, minus = 0;
+  lines.forEach((ln, i) => {
+    if (ln.startsWith("--- ") && (lines[i + 1] || "").startsWith("+++ ")) {
+      file = {kind: "file", text: ln, plus: 0, minus: 0}; rows.push(file); isDiff = true; return;
+    }
+    if (isDiff && ln.startsWith("+++ ") && rows.length && rows[rows.length - 1] === file) { rows.push({kind: "file", text: ln}); return; }
+    if (!isDiff) { rows.push({kind: "plain", n: i + 1, text: ln}); return; }
+    if (ln.startsWith("@@")) {
+      const mm = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(ln);
+      if (mm) { a = +mm[1]; b = +mm[2]; }
+      rows.push({kind: "hunk", text: ln}); return;
+    }
+    const sgn = ln[0] || " ";
+    const kind = sgn === "+" ? "add" : sgn === "-" ? "rm" : "ctx";
+    rows.push({kind, a: kind === "add" ? "" : a, b: kind === "rm" ? "" : b, text: ln.slice(1)});
+    if (kind !== "add") a++;
+    if (kind !== "rm") b++;
+    if (kind === "add") { plus++; if (file) file.plus++; }
+    if (kind === "rm") { minus++; if (file) file.minus++; }
+  });
+  // pair the n-th removed line with the n-th added line of each change block, for changed words
+  for (let k = 0; k < rows.length; k++) {
+    if (rows[k].kind !== "rm") continue;
+    let r = k; while (r < rows.length && rows[r].kind === "rm") r++;
+    let q = r; while (q < rows.length && rows[q].kind === "add") q++;
+    for (let t = 0; t < Math.min(r - k, q - r); t++) {
+      const wd = wordDiff(rows[k + t].text, rows[r + t].text);
+      if (wd) { rows[k + t].parts = wd[0]; rows[r + t].parts = wd[1]; }
+      rows[k + t].pair = rows[r + t]; rows[r + t].pair = rows[k + t];
+    }
+    k = q - 1;
+  }
+  return {rows, plus, minus, isDiff};
+}
+function txSpan(row) {
+  const tx = el("span", "tx");
+  if (row.parts) row.parts.forEach(([t, ch]) => tx.appendChild(ch ? el("span", "w", t) : document.createTextNode(t)));
+  else tx.textContent = row.text;
+  return tx;
+}
+function lineEl(row, split) {
+  const l = el("span", "l" + (row.kind === "add" ? " add" : row.kind === "rm" ? " rm" : ""));
+  if (row.kind === "plain") { l.classList.add("plain"); l.append(el("span", "ln", String(row.n)), el("span", "tx", row.text)); return l; }
+  if (row.kind === "file" || row.kind === "hunk") {
+    l.classList.add("plain", row.kind);
+    const tx = el("span", "tx", row.text);
+    if (row.kind === "file" && row.plus !== undefined) {
+      const c = el("span", "cnt"); c.append(el("span", "p", "+" + row.plus), el("span", "m", "−" + row.minus)); tx.appendChild(c);
+    }
+    l.append(el("span", "ln", ""), tx); return l;
+  }
+  const sg = row.kind === "add" ? "+" : row.kind === "rm" ? "-" : " ";
+  if (split) l.append(el("span", "ln", String(row.kind === "add" ? row.b : row.kind === "rm" ? row.a : (row.side === "b" ? row.b : row.a))), el("span", "sg", sg), txSpan(row));
+  else l.append(el("span", "ln", String(row.a)), el("span", "ln", String(row.b)), el("span", "sg", sg), txSpan(row));
+  return l;
+}
+function drawDiff(pre, d, split) {
+  pre.replaceChildren();
+  pre.classList.toggle("split", !!split && d.isDiff);
+  const out = [];                          // [row or {fold: [rows]}]: only unchanged lines are ever folded
+  let run = [];
+  const flush = () => {
+    if (run.length > FOLD_AT) { out.push(...run.slice(0, FOLD_KEEP), {fold: run.slice(FOLD_KEEP, run.length - FOLD_KEEP)}, ...run.slice(run.length - FOLD_KEEP)); }
+    else out.push(...run);
+    run = [];
+  };
+  // only unchanged diff context folds; plain text (a document, a script) is always shown whole (RT18-12)
+  d.rows.forEach(r => { if (r.kind === "ctx") run.push(r); else { flush(); out.push(r); } });
+  flush();
+  const put = (r) => {
+    if (!split || !d.isDiff || r.kind === "file" || r.kind === "hunk") return pre.appendChild(lineEl(r, false));
+    if (r.kind === "ctx") {
+      const two = el("span", "row2");
+      two.append(lineEl(Object.assign({}, r, {side: "a"}), true), lineEl(Object.assign({}, r, {side: "b"}), true));
+      return pre.appendChild(two);
+    }
+    if (r.kind === "rm") {
+      const two = el("span", "row2");
+      two.append(lineEl(r, true), r.pair ? lineEl(r.pair, true) : el("span", "l empty"));
+      return pre.appendChild(two);
+    }
+    if (r.kind === "add" && !r.pair) {
+      const two = el("span", "row2");
+      two.append(el("span", "l empty"), lineEl(r, true));
+      return pre.appendChild(two);
+    }
+  };
+  out.forEach(r => {
+    if (!r.fold) return put(r);
+    const b = el("button", "fold", "Show " + r.fold.length + " unchanged lines");
+    b.type = "button";
+    b.addEventListener("click", () => {
+      const frag = document.createDocumentFragment();
+      r.fold.forEach(x => { put(x); frag.appendChild(pre.lastChild); });   // put() appends; move it into place
+      b.replaceWith(frag);
+    });
+    pre.appendChild(b);
+  });
+}
 function changeView(text) {
   const pre = el("pre");
-  const lines = text.replace(/\n$/, "").split("\n");
-  const start = lines.findIndex((x, i) => x.startsWith("--- ") && (lines[i + 1] || "").startsWith("+++ "));
-  const isDiff = start >= 0;
-  let a = 0, b = 0, plus = 0, minus = 0;
-  lines.forEach((ln, i) => {
-    const row = el("span", "l");
-    if (!isDiff) {
-      row.classList.add("plain");
-      row.append(el("span", "ln", String(i + 1)), el("span", "tx", ln));
-    } else if (i < start + 2) {
-      row.classList.add("plain", "file");
-      row.append(el("span", "ln", ""), el("span", "tx", ln));
-    } else if (ln.startsWith("@@")) {
-      const m = /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(ln);
-      if (m) { a = +m[1]; b = +m[2]; }
-      row.classList.add("plain", "hunk");
-      row.append(el("span", "ln", ""), el("span", "tx", ln));
-    } else {
-      const s = ln[0] || " ";
-      const kind = s === "+" ? "add" : s === "-" ? "rm" : "";
-      if (kind) row.classList.add(kind);
-      if (kind === "add") plus++; if (kind === "rm") minus++;
-      row.append(el("span", "ln", kind === "add" ? "" : String(a)), el("span", "ln", kind === "rm" ? "" : String(b)),
-                 el("span", "sg", kind ? s : " "), el("span", "tx", ln.slice(1)));
-      if (kind !== "add") a++;
-      if (kind !== "rm") b++;
-    }
-    pre.appendChild(row);
-  });
-  return {pre, plus, minus, isDiff};
+  const d = parseDiff(text);
+  drawDiff(pre, d, false);
+  return {pre, plus: d.plus, minus: d.minus, isDiff: d.isDiff, redraw: (split) => drawDiff(pre, d, split)};
 }
 
 const ASKS = {"edit": "Edit", "write-output": "Write", "script": "Run this script", "memory-keep": "Keep in your memory",
@@ -587,6 +700,16 @@ function card(ev) {
     const cnt = el("span", "count");
     cnt.append(el("span", "plus", "+" + v.plus), el("span", "minus", "−" + v.minus));
     h.appendChild(cnt);
+  }
+  if (v.isDiff) {                                         // #149: unified or split; the content is the same
+    const views = el("span", "views");
+    const uni = el("button", "", "Unified"), spl = el("button", "", "Split");
+    uni.type = spl.type = "button";
+    uni.setAttribute("aria-pressed", "true"); spl.setAttribute("aria-pressed", "false");
+    const pick = (split) => { v.redraw(split); uni.setAttribute("aria-pressed", String(!split)); spl.setAttribute("aria-pressed", String(split)); };
+    uni.addEventListener("click", () => pick(false)); spl.addEventListener("click", () => pick(true));
+    views.append(uni, spl);
+    h.appendChild(views);
   }
   c.appendChild(h);
   c.appendChild(el("p", "why", WHY[ev.kind] || "Read it to the end; Allow opens after that."));
