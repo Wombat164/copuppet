@@ -308,7 +308,8 @@ function decide(allow) {
   $("allow").disabled = $("deny").disabled = true;
   api("/decide", {allow, sha}).then(r => { $("state").textContent = r.state === "allowed" ?
     "Allowed. Go back to Open WebUI; the text goes to Copilot with your message." :
-    "Not sent (" + r.state + "). You can close this tab."; })
+    "Not sent (" + r.state + "). You can close this tab.";
+    setTimeout(() => { window.close(); }, 1500); })         // copuppet opened this tab; most browsers let it close
     .catch(() => { $("state").textContent = "copuppet did not accept the answer; nothing was sent."; });
 }
 $("allow").addEventListener("click", (e) => { if (e.isTrusted) decide(true); });
