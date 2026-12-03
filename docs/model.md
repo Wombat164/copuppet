@@ -880,6 +880,15 @@ scope.
   the app. The terminal is offered as the advanced choice.
 
 ## The app (2026-11-30): a minimal desktop window for people without opencode
+**Built (#150, 2026-12-03): badges.** Fluent 2's Badge and CounterBadge anatomy on copuppet's tokens, light and
+dark, with no framework (its web components inject styles, which the page's CSP refuses).
+- Every badge says its meaning in words, and colour only adds (WCAG 1.4.1).
+- Allowed capabilities: on, asks you first, off (Documents included).
+- Copilot's words are marked "unverified". Web answers get a "web" badge.
+- Refused steps get a "refused" badge, and the folder tab counts the approvals waiting for you.
+- Citation statuses: a found quote is informational, never green (RT18-1).
+- Attachment labels: private, or untrusted from the internet.
+
 **Built (#149, 2026-12-03): diffs that read like a review.**
 - The card's diff is parsed into rows and drawn from data, so every character is still added as text, the
   approval hash covers the raw text, and CM-56 is unchanged.

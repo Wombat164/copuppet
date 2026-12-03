@@ -29,7 +29,7 @@ def test_attach_shows_the_panel_then_the_card_then_sends(browser, tmp_path):  # 
         page.set_input_files("#chat-file", str(doc))
         page.wait_for_selector("#chat-log .doc h4", timeout=15000)
         assert page.inner_text("#chat-log .doc h4") == "plan.docx"
-        assert "Treated as private." in page.inner_text("#chat-log .doc")
+        assert page.inner_text("#chat-log .doc .badge") == "private"
         assert app.runner.backend.sent == []                         # the panel sent nothing
         page.click("#chat-log .doc button.primary")
         page.wait_for_selector("#chat-log .card pre", timeout=15000)

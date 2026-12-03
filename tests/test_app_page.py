@@ -125,7 +125,7 @@ def test_a_card_on_a_hidden_screen_does_not_count_as_seen(app_page):
     page.evaluate("() => { const p = document.querySelector('.card pre'); p.scrollTop = p.scrollHeight; }")
     page.wait_for_timeout(1500)
     assert allow_disabled(page), "Allow while the card was never on screen"
-    assert "1 waiting for your OK" in page.text_content("nav button[data-screen=task]")
+    assert page.get_attribute("nav button[data-screen=task] .counter", "aria-label") == "1 waiting for your OK"
     page.click("nav button[data-screen=task]")
     page.wait_for_timeout(200)
     assert allow_disabled(page), "Allow at once when the hidden card appears"
