@@ -84,12 +84,15 @@ The work goes in this order. Each step's rules land with it (docs/model.md, Skil
    - #138 the live installer check.
 7. **Office automation** (S10, CM-85).
 
-**Golden path** (operator, 2026-12-03): onboarding ends in a GUI, and Open WebUI is that GUI.
-- #180: the wizard installs and configures Open WebUI safely (CM-96), with the app as the fallback.
+**Golden path** (operator, 2026-12-03): onboarding ends in a GUI. The wizard recommends copuppet's app, offers
+Open WebUI second and the terminal as the advanced choice.
+- #178: the deployment state and a start-up check, so a bare `python -m copuppet` opens the chosen GUI.
+- S6: documents in the app.
+- #180: the wizard installs and locks down Open WebUI when it is chosen (CM-96).
 - #182: documents in Open WebUI go through a copuppet tool. copuppet's worker and card do the checking, and Open
   WebUI's own extraction is off (CM-97).
-- #178: the deployment state and a start-up check, so a bare `python -m copuppet` opens the chosen GUI.
-- Both belong to the default experience, so neither is deferrable.
+- #178 and S6 carry the default experience and are not deferrable. #180 and #182 may move to 0.1.9 if 0.1.8 runs
+  long.
 
 Deferral line if 0.1.8 runs long, last first: S10 Office, then #154, then #150, then S9 user skills, then PDF writing
 (PDF stays read-only), then PowerPoint writing; each moves to 0.1.9. Not deferrable: steps 1, 2 (Excel), 3 and 4,

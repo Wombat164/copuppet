@@ -728,14 +728,15 @@ its recipe (#105, #125). It is not copuppet's front end: a seam is kept honest b
 person who wants no large install still needs copuppet's own **minimal setup**, the app (#113), unchanged in
 scope.
 
-**Superseded (operator, 2026-12-03): Open WebUI is the golden path (#180).**
-- The golden onboarding path ends in a GUI, and that GUI is Open WebUI. The terminal and the CLI are for advanced
-  users who choose them.
-- This replaces "it is not copuppet's front end" above and decision 2 of the installer section below. Open WebUI
-  stays a reference client of the provider seam as well.
-- The app remains the light fallback when Open WebUI cannot be installed or started.
-- Red team 17's exposure finding sets the defaults: 127.0.0.1 only, sign-in on, and no code execution, tools,
-  functions or web search.
+**Amended (operator, 2026-12-03): the golden path is a GUI, copuppet's app first (#180).**
+- The golden onboarding path ends in a GUI. The wizard recommends copuppet's own app: it needs nothing beyond Edge,
+  works on managed PCs, and copuppet draws its approval cards itself.
+- Open WebUI is the second GUI choice, for people who want a richer chat application. The wizard installs and
+  locks it down. This replaces "it is not copuppet's front end" above and decision 2 of the installer section
+  below. Open WebUI also stays a reference client of the provider seam.
+- The terminal and the CLI are the advanced choice.
+- For Open WebUI, red team 17's exposure finding sets the defaults: 127.0.0.1 only, sign-in on, and no code
+  execution, tools, functions or web search.
 - The cost finding above sets one turn per message: `copilot-local` for its tasks, with tags, follow-ups and
   autocomplete off.
 - Documents (operator, 2026-12-03; #182). Open WebUI's own extraction and retrieval are off. A copuppet tool inside
@@ -747,12 +748,12 @@ scope.
   127.0.0.1. Open WebUI's extraction and retrieval are off. A decline or a timeout sends nothing, and the tool is
   installed by the wizard, never fetched.
 
-- **CM-96** (planned): The setup wizard recommends a GUI and installs and configures Open WebUI by default. It is
-  pinned, in user scope and its size is stated. It listens on 127.0.0.1 only with sign-in on, and has no code
-  execution, tools, functions or web search. It uses copilot-local for its tasks with tags, follow-ups and
-  autocomplete off, and has its own serve key. One Start-menu entry starts serve and Open WebUI and opens the
-  browser. When it cannot be installed or started, the wizard says why and offers the app. The terminal is offered
-  as the advanced choice.
+- **CM-96** (planned): The setup wizard recommends a GUI: copuppet's app first, and Open WebUI second. Open WebUI is
+  installed and configured by the wizard: pinned, in user scope and its size stated. It listens on 127.0.0.1 only
+  with sign-in on, and has no code execution, tools, functions or web search. It uses copilot-local for its tasks
+  with tags, follow-ups and autocomplete off, and has its own serve key. One Start-menu entry starts the chosen GUI
+  (for Open WebUI, serve with it). When Open WebUI cannot be installed or started, the wizard says why and offers
+  the app. The terminal is offered as the advanced choice.
 
 ## The app (2026-11-30): a minimal desktop window for people without opencode
 Goal: `copuppet app` opens a desktop-looking window (Edge app mode, the Edge copuppet already needs) where a person
@@ -905,7 +906,7 @@ a headless probe proves less than a real run; the skin step is the real cliff (C
 success; uninstall must not follow links or edited paths; silent downgrades.
 
 **Decisions (decide loop, 2026-12-01).** 1. GUI apps get a stable per-app key, revocable (CM-72). 2. The wizard
-offers none, the app and Chatbox; Open WebUI and opencode stay recipes (superseded 2026-12-03: Open WebUI is the golden path, CM-96). 3. An unsigned, ASCII-only `install.ps1`
+offers none, the app and Chatbox; Open WebUI and opencode stay recipes (amended 2026-12-03: the wizard recommends the app, offers Open WebUI second and the terminal as the advanced choice, CM-96). 3. An unsigned, ASCII-only `install.ps1`
 plus the pure-Python path (`py -m pip install --user`, `py -m copuppet install`) documented as equal. 4. Calibration
 only when serve is needed.
 
