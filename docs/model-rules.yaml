@@ -571,7 +571,7 @@ rules:
     status: partial
     seam: agent
     statement: 'The setup wizard recommends a GUI: copuppet''s app first, Open WebUI second. Open WebUI is installed and configured by the wizard: pinned, in user scope, its size stated; listening on 127.0.0.1 only with sign-in on; no code execution, tools, functions or web search; copilot-local for its tasks with tags, follow-ups and autocomplete off; its own serve key. One Start-menu entry starts the chosen GUI (with serve for Open WebUI); when Open WebUI cannot be installed or started the wizard says why and offers the app; the terminal is offered as the advanced choice.'
-    gap: 'The hashed lock file is shipped (245 packages, 2026-12-03); a live install, first start and chat on a Windows PC are not yet recorded.'
+    gap: 'Live 2026-12-03 on Windows 11 (isolated): the hashed install (92 s), first start (141 s), the one account, the filter added active and global, sign-up refused (403), not reachable on the LAN address; automations, calendar and memories were on and are now off. Not yet recorded: a chat through serve and an attached file approved live.'
     issue: 180
   - id: CM-97
     kind: rule

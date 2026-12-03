@@ -25,7 +25,8 @@ def test_the_configuration_is_locked_down_at_every_start():
     s = owui.settings(key="cpc-k", secret="s" * 40)
     assert s["ENABLE_PERSISTENT_CONFIG"] == "False"           # nothing set in its admin pages loosens this
     assert s["WEBUI_AUTH"] == "True" and s["ENABLE_SIGNUP"] == "False" and s["ENABLE_API_KEYS"] == "False"
-    for k in ("ENABLE_CODE_EXECUTION", "ENABLE_CODE_INTERPRETER", "ENABLE_WEB_SEARCH", "ENABLE_COMMUNITY_SHARING",
+    for k in ("ENABLE_AUTOMATIONS", "ENABLE_CALENDAR", "ENABLE_MEMORIES",
+              "ENABLE_CODE_EXECUTION", "ENABLE_CODE_INTERPRETER", "ENABLE_WEB_SEARCH", "ENABLE_COMMUNITY_SHARING",
               "ENABLE_IMAGE_GENERATION", "ENABLE_TOOL_SERVERS", "ENABLE_OLLAMA_API", "ENABLE_TAGS_GENERATION",
               "ENABLE_FOLLOW_UP_GENERATION", "ENABLE_AUTOCOMPLETE_GENERATION", "ENABLE_VERSION_UPDATE_CHECK",
               "USER_PERMISSIONS_WORKSPACE_TOOLS_ACCESS", "USER_PERMISSIONS_FEATURES_CODE_INTERPRETER"):

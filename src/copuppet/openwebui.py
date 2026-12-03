@@ -56,6 +56,8 @@ def settings(*, key: str, secret: str, serve_port: int = 18470, data_dir: Path |
         "ENABLE_SEARCH_QUERY_GENERATION": off, "ENABLE_RETRIEVAL_QUERY_GENERATION": off,
         "ENABLE_CODE_EXECUTION": off, "ENABLE_CODE_INTERPRETER": off, "ENABLE_WEB_SEARCH": off,
         "ENABLE_COMMUNITY_SHARING": off, "ENABLE_IMAGE_GENERATION": off, "ENABLE_TOOL_SERVERS": off,
+        "ENABLE_AUTOMATIONS": off, "ENABLE_CALENDAR": off,   # live run: scheduled chats spend Copilot turns unattended
+        "ENABLE_MEMORIES": off,                          # saved text would be added to every message to Copilot
         "USER_PERMISSIONS_FEATURES_WEB_SEARCH": off, "USER_PERMISSIONS_FEATURES_IMAGE_GENERATION": off,
         "USER_PERMISSIONS_FEATURES_CODE_INTERPRETER": off, "USER_PERMISSIONS_FEATURES_API_KEYS": off,
         "USER_PERMISSIONS_WORKSPACE_TOOLS_ACCESS": off, "USER_PERMISSIONS_WORKSPACE_MODELS_ACCESS": off,
