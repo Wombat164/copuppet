@@ -60,7 +60,7 @@ def test_shipped_skills_parse_and_only_narrow_a_run():
     names = [s.name for s in found.skills]
     assert found.manifest_ok and not found.notices and names == ["docx", "pdf", "pptx", "xlsx"]
     s = found.skills[0]
-    assert set(s.parts) == {"read"} and s.index_line().startswith("- docx: ")
+    assert set(s.parts) == {"read", "write"} and s.index_line().startswith("- docx: ")
     assert skills.offered(found.skills, catalog={"read_file": {}}) == []              # requires read_document
     assert skills.offered(found.skills, catalog={"read_document": {}}) == found.skills
     for sk in found.skills:                                                            # nothing that could widen

@@ -39,7 +39,7 @@ class RunConfig:
     personal: bool = True                # #47: send ~/.copuppet/AGENTS.md and Always memory in every chat
     keep_links: bool = False             # CM-68: do not neutralise links and images in Copilot's replies
     allow_web: bool = False              # CM-68: run even when the skin shows Copilot's web search switched on
-    docs: tuple = ()                     # #151: document work in drives ("read")
+    docs: tuple = ()                     # #151: document work in drives ("read", "write")
 
 
 def check_resumable(path: Path, runs: Path | None = None) -> None:
@@ -168,7 +168,9 @@ class Runner:
     def policy(self) -> Policy:
         if not self.cfg.root:
             raise PermissionError("driver mode needs a work folder; start copuppet with --root DIR")
-        effects = ("read",) + (("write-local",) if self.cfg.allow_writes else ()) +             (("edit-text",) if self.cfg.allow_edits else ())
+        effects = ("read",) + (("write-local",) if self.cfg.allow_writes else ()) + \
+            (("edit-text",) if self.cfg.allow_edits else ()) + \
+            (("write-document",) if "write" in (self.cfg.docs or ()) else ())          # #151 S4
         from .skin import read_config
         labels = read_config().get("labels") or {}                     # CM-69: the person's folder labels
         return Policy(Path(self.cfg.root), effects=effects,

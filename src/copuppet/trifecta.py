@@ -124,14 +124,15 @@ def neutralise(text: str) -> tuple[str, list[str]]:
 def label_of(rel: str, labels: dict) -> str | None:
     """CM-69: the label of a work-folder path from the person's profile ({private: [...], untrusted: [...]}, each a
     folder or a glob relative to the work folder). Untrusted wins when both match."""
-    rel = rel.replace("\\", "/").lstrip("./")
+    import posixpath
+    rel = posixpath.normpath(rel.replace("\\", "/")).lstrip("./").casefold()   # RT19-3: one spelling per file
     found = None
     for kind in (PRIVATE, UNTRUSTED):
         for pat in labels.get(kind) or ():
-            pat = str(pat).replace("\\", "/").strip("/")
-            if not pat:
+            pat = posixpath.normpath(str(pat).replace("\\", "/")).strip("/").casefold()
+            if not pat or pat == ".":
                 continue
-            if rel == pat or rel.startswith(pat + "/") or fnmatch.fnmatch(rel, pat):
+            if rel == pat or rel.startswith(pat + "/") or fnmatch.fnmatchcase(rel, pat):
                 found = kind
     return found
 

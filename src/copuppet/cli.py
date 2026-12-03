@@ -106,9 +106,10 @@ def main(argv=None) -> int:
         d.add_argument("--code", action="append", choices=("python", "powershell"), default=[],
                        help="python: short scripts that only compute over files Copilot names (run without asking); "
                             "powershell: short read-only scripts you approve one by one")
-        d.add_argument("--docs", action="append", choices=("read",), default=[],
-                       help="read: Copilot may read .docx files in the folder; you see each document's exact text "
-                            "before it is sent (more formats and writing follow)")
+        d.add_argument("--docs", action="append", choices=("read", "write"), default=[],
+                       help="read: Copilot may read .docx, .pdf, .xlsx and .pptx files in the folder; you see each "
+                            "document's exact text before it is sent. write: Copilot may make new Word files in the "
+                            "output folder; you see the whole file's text before it is written")
         d.add_argument("--system-read", action="append", default=[],
                        choices=("services", "processes", "eventlog", "hotfixes", "network"),
                        help="let PowerShell code actions read this part of the system (local only); what they read "

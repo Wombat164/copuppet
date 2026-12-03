@@ -1,13 +1,14 @@
 ---
 name: docx
-description: Word documents (.docx) - read them with read_document; anchors are the nearest heading and paragraph number.
+description: Word documents (.docx).
 version: "1.0"
 triggers:
   extensions: [".docx"]
   attach: true
-  actions: [read_document]
+  actions: [read_document, write_document]
 requires:
-  actions: [read_document]
+  actions: [read_document, write_document]
+  parts: {read: [read_document], write: [write_document]}
   extras: [docx, lxml]
 license: MIT
 origin: copuppet
@@ -25,3 +26,14 @@ Word files are read for you by copuppet; you see their text as numbered lines li
 - Long documents come in parts: ask for the next with read_document(path, part=N), or a section with
   select="heading: <words from the heading>".
 - When you use the document's content in your answer, cite the line id in square brackets, for example [s1.p12].
+
+## write
+copuppet builds the Word file from your JSON content; you never write XML or Office code.
+- Call write_document(path, content) with a new file name such as report-2027.docx; it goes to the output folder and
+  never replaces a file.
+- content follows the format below exactly; an unknown key or a wrong type is refused with its JSON path.
+- Write values as plain text: no formulas, images, fields or styles beyond the block types.
+- Links are written with their host shown; only https, http and mailto links stay links.
+- A long document: part=1, 2, ... with final=false, and final=true (or no final) on the last part.
+- To revise a document you read in this task, write a new file with based_on=<its path>; the person sees the changes.
+- The person approves the whole file before it is written. If they decline, do not send the same file again.

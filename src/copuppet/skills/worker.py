@@ -175,9 +175,10 @@ def main() -> int:
     install_guards([*lib_dirs, sys.base_prefix, sys.base_exec_prefix, sys.prefix], os.getcwd())
     try:
         fmt, op = h["fmt"], h["op"]
-        if not re.fullmatch(r"[a-z]{2,8}", fmt) or op not in ("read",):
+        if not re.fullmatch(r"[a-z]{2,8}", fmt) or op not in ("read", "write"):
             raise Refused("unknown document operation")
-        pre = precheck_zip(data, fmt) if fmt in MAIN_PART else {}
+        # write: the input is copuppet's checked JSON spec, not a document
+        pre = precheck_zip(data, fmt) if fmt in MAIN_PART and op == "read" else {}
         here = os.path.dirname(os.path.abspath(__file__))
         mod_path = os.path.join(here, fmt, f"{op}.py")
         with open(mod_path, "rb") as f:
@@ -191,6 +192,10 @@ def main() -> int:
         counts = result.setdefault("counts", {})
         for k, v in pre.items():                        # the reader's own counts win (docx counts its images)
             counts.setdefault(k, v)
+        if op == "read" and (h.get("options") or {}).get("inventory") and fmt in MAIN_PART:
+            # S4: the read-back of a file copuppet built lists its parts, so the parent can check them
+            result["inventory"] = {"parts": sorted(zipfile.ZipFile(io.BytesIO(data)).namelist()),
+                                   "external": pre.get("external") or {}}
         sys.stdout.write(json.dumps(result))
         return 0
     except Guard as e:

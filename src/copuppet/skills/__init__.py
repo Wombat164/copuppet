@@ -28,7 +28,7 @@ MAX_SKILL = 4000
 MAX_DESCRIPTION = 120
 KEYS = {"name", "description", "version", "triggers", "requires", "license", "origin"}
 TRIGGER_KEYS = {"extensions", "attach", "actions", "switches"}
-REQUIRE_KEYS = {"actions", "switches", "extras", "office"}
+REQUIRE_KEYS = {"actions", "switches", "extras", "office", "parts"}
 _MARKERS = re.compile(r"<<<|>>>|CANARY-|ACK-|GOT-")
 _ACTION_JSON = re.compile(r'"(action|nonce)"\s*:')
 _HIDDEN = re.compile("[​-‏‪-‮⁠-⁤⁦-⁩﻿]")
@@ -52,8 +52,14 @@ class Skill:
     license: str = ""
     path: str = ""
 
-    def index_line(self) -> str:
-        return f"- {self.name}: {self.description}"
+    def index_line(self, parts=None) -> str:
+        shown = list(parts if parts is not None else self.parts)
+        return f"- {self.name}: {self.description}" + (f" (parts: {', '.join(shown)})" if shown else "")
+
+    def part_offered(self, part: str, catalog) -> bool:
+        """SK-2: a part that names actions (requires.parts) is offered only when one of them is in the run."""
+        need = (self.requires.get("parts") or {}).get(part)
+        return part in self.parts and (not need or any(a in catalog for a in need))
 
 
 @dataclass
@@ -111,6 +117,10 @@ def parse(text: str, folder: str, *, source: str) -> Skill:
         raise SkillError(f"{folder}/SKILL.md: triggers may only have {sorted(TRIGGER_KEYS)}")
     if not isinstance(requires, dict) or set(requires) - REQUIRE_KEYS:
         raise SkillError(f"{folder}/SKILL.md: requires may only have {sorted(REQUIRE_KEYS)}")
+    need = requires.get("parts") or {}
+    if not isinstance(need, dict) or any(not isinstance(v, list) or not set(v) <= set(requires.get("actions") or [])
+                                         for v in need.values()):
+        raise SkillError(f"{folder}/SKILL.md: requires.parts maps a part to actions listed in requires.actions")
     if source == "user" and (set(triggers) - {"switches"} or set(requires) & {"extras", "office"}):
         raise SkillError(f"{folder}/SKILL.md: a skill of your own may only use triggers.switches and "
                          "requires.actions/switches")
@@ -201,11 +211,12 @@ def extras_available(modules) -> bool:
 
 
 def offered(skills, catalog, switches=frozenset(), office=frozenset()) -> list:
-    """Skills whose requirements hold for this run; `requires` only narrows."""
+    """Skills whose requirements hold for this run; `requires` only narrows: at least one of `actions` is offered
+    (a format's skill serves reading and writing), every switch is on, every extra installed."""
     out = []
     for s in skills:
         r = s.requires
-        if not all(a in catalog for a in r.get("actions") or []):
+        if r.get("actions") and not any(a in catalog for a in r["actions"]):
             continue
         if not all(w in switches for w in r.get("switches") or []):
             continue

@@ -37,6 +37,9 @@ CATALOG = {
     "use_skill": {"args": {"name": "str", "part": "str"}, "required": ["name"], "effect": "read", "skill": True},
     "read_document": {"args": {"path": "str", "part": "int", "select": "str"}, "required": ["path"],
                       "effect": "read", "docs": "read"},
+    "write_document": {"args": {"path": "str", "content": "dict", "part": "int", "final": "bool",
+                                "based_on": "str"}, "required": ["path", "content"],
+                       "effect": "write-document", "docs": "write"},
 }
 TEXT_EXTS = {".txt", ".md", ".csv", ".json", ".yaml", ".yml", ".log", ".ini", ".toml", ".xml", ".html", ".py", ".ps1",
              ".js", ".ts", ".sql", ".cfg", ".tsv"}
@@ -137,7 +140,8 @@ def run(action, policy, *, plan: list, confirm, ask, admit=None) -> dict:
                  f"folder ({len(text)} characters, sha256 {digest}):\n" + render_diff(name, "", text),
                  paths=[name], capability="write-local")
         if not ok:
-            return {"ok": False, "observation": "the person declined this write"}
+            return {"ok": False, "observation": "the person declined this write; do not send it again: ask_user "
+                                                "what to change, or continue with the next step"}
         target.parent.mkdir(parents=True, exist_ok=True)
         with target.open("x", encoding="utf-8", newline="") as fh:   # never overwrite; the approved bytes
             fh.write(text)
@@ -152,4 +156,5 @@ def run(action, policy, *, plan: list, confirm, ask, admit=None) -> dict:
         return {"ok": True, "observation": "the person answered:\n" + ask(a["question"])}
     if action.name == "finish":
         return {"ok": True, "observation": "finished", "done": True, "answer": a["answer"]}
-    return {"ok": False, "observation": f"unknown action {action.name}"}
+    return {"ok": False, "observation": f"unknown action {action.name}; use only the actions listed in the "
+                                        "contract"}

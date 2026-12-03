@@ -24,12 +24,14 @@ DEFAULT_DENY = (".env", ".env.*", "*.pem", "*.key", "*.pfx", "*.p12", "id_rsa*",
                 ".obsidian", ".trash", ".smart-env", ".logseq", ".foam", ".silverbullet", ".zettlr", ".dendron",
                 ".vscode", ".idea")
 WRITE_SUFFIXES = (".md", ".txt", ".csv", ".json", ".yaml", ".yml", ".log", ".tsv")
+DOCUMENT_SUFFIXES = (".docx", ".xlsx", ".pptx", ".pdf")          # write_document (#151); one format per suffix
 EDIT_SUFFIXES = (".md", ".txt")                 # files Copilot may create or change in the work folder (#43)
 # files other agents read as instructions: an edit is allowed but the approval carries a warning
 INSTRUCTION_FILES = ("claude.md", "claude.local.md", "agents.md", "agent.md", "agents.override.md", "gemini.md",
                      "copilot-instructions.md", ".cursorrules", ".windsurfrules", "conventions.md")   # RD-9
 DOS_DEVICES = {"con", "prn", "aux", "nul", "conin$", "conout$", "clock$",
-               *(f"com{i}" for i in range(10)), *(f"lpt{i}" for i in range(10))}
+               *(f"com{i}" for i in (*range(10), "\u00b9", "\u00b2", "\u00b3")),
+               *(f"lpt{i}" for i in (*range(10), "\u00b9", "\u00b2", "\u00b3"))}   # RT19-9: COM\u00b9 too
 _KEY = r"(?:password|passwd|pwd|pass|secret|api[_-]?key|apikey|token|client[_-]?secret|access[_-]?key|auth)"
 SECRET_PATTERNS = [
     ("private-key", re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)",
@@ -70,7 +72,7 @@ def hidden_char(ch: str) -> bool:
     import unicodedata
     if ch in "\n\t":
         return False
-    return unicodedata.category(ch) in ("Cc", "Cf", "Co", "Cn", "Zl", "Zp") or ord(ch) in _IGNORABLE
+    return unicodedata.category(ch) in ("Cc", "Cf", "Co", "Cn", "Cs", "Zl", "Zp") or ord(ch) in _IGNORABLE
 
 
 def redact_text(text: str) -> str:
@@ -135,7 +137,7 @@ class Policy:
                                             "change its own future rules")
         return resolved
 
-    def resolve(self, rel: str, *, for_write: bool = False) -> Path:
+    def resolve(self, rel: str, *, for_write: bool = False, suffixes: tuple = WRITE_SUFFIXES) -> Path:
         if not isinstance(rel, str) or not rel.strip():
             raise PolicyError("path", "a path is required")
         raw = rel.strip().replace("/", "\\")
@@ -171,9 +173,28 @@ class Policy:
         hit = self._denied(relposix or resolved.name)
         if hit:
             raise PolicyError("path-denied", f"{relposix or resolved.name} matches the deny rule {hit!r}")
-        if for_write and resolved.suffix.lower() not in WRITE_SUFFIXES:
-            raise PolicyError("write-suffix", f"only {', '.join(WRITE_SUFFIXES)} files can be written")
+        if for_write and resolved.suffix.lower() not in suffixes:
+            raise PolicyError("write-suffix", f"only {', '.join(suffixes)} files can be written")
         return resolved
+
+    def resolve_document(self, rel: str) -> Path:
+        """A new document in the output folder (#151 S4): every rule of resolve(for_write=True) but with document
+        suffixes, plus a plain file name: at most 80 characters of letters, digits, space, - _ ( ) and ., exactly
+        one suffix (the stem may not end in another file type such as .exe), no hidden characters."""
+        if any(hidden_char(c) for c in str(rel)):                                       # AP-7
+            raise PolicyError("doc-invisible", "the path contains characters a person cannot see")
+        name = PureWindowsPath(str(rel).strip().replace("/", "\\")).name
+        suffix = Path(name).suffix.lower()
+        if suffix not in DOCUMENT_SUFFIXES:
+            raise PolicyError("doc-suffix", f"a document must end in {', '.join(DOCUMENT_SUFFIXES)}")
+        if len(name) > 80 or not re.fullmatch(r"[\w \-().]+", name) or name.startswith((".", " ")):
+            raise PolicyError("doc-name", "use a file name of at most 80 characters: letters, digits, spaces, "
+                                          "- _ ( ) and one dot before the extension, for example report-2027.docx")
+        inner = Path(name[: -len(suffix)]).suffix.lower()
+        if inner and inner[1:].isalnum() and len(inner) <= 5:
+            raise PolicyError("doc-name", f"the name looks like two file types ({inner}{suffix}); use one, "
+                                          "for example report.docx")
+        return self.resolve(rel, for_write=True, suffixes=DOCUMENT_SUFFIXES)
 
     def allow_effect(self, effect: str) -> None:
         if effect not in self.effects:
