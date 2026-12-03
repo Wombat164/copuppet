@@ -161,6 +161,12 @@ def main(argv=None) -> int:
                                      "skips files changed since")
     un.add_argument("ledger", help="the task's ledger (its record in ~/.copuppet/runs; the app shows it in History)")
     un.add_argument("--step", help="only this step (for example s4)")
+    up = sub.add_parser("update", help="update copuppet to the newest release: shows the file and its hash, asks, "
+                                       "keeps your settings, tests itself and goes back if the test fails")
+    up.add_argument("--to", metavar="VERSION", help="a specific release instead of the newest")
+    up.add_argument("--yes", action="store_true", help="do not ask")
+    up.add_argument("--allow-downgrade", action="store_true", help="allow an older release (never below the "
+                                                                   "oldest safe one)")
     ins = sub.add_parser("install", help="set copuppet up on this PC, or repair it: checks, asks, fixes (run it again "
                                          "any time)")
     ins.add_argument("--dry-run", action="store_true", help="only show what would be done")
@@ -205,6 +211,11 @@ def main(argv=None) -> int:
         rc = gate(interactive=interactive, err=lambda s: print(s, file=sys.stderr))
         if rc is not None:
             return rc
+        if interactive:                               # #153: tells, never installs; once a day at most
+            from .update import check, notice
+            newest = check()
+            if newest:
+                print(f"copuppet: {notice(newest)}", file=sys.stderr)
     if a.cmd is None:                                 # `python -m copuppet` alone: the front end the person chose
         if not interactive:
             ap.print_help()
@@ -246,6 +257,9 @@ def main(argv=None) -> int:
     if a.cmd == "install":
         from .install import install
         return install(a)
+    if a.cmd == "update":
+        from .update import update
+        return update(to=a.to, yes=a.yes, allow_downgrade=a.allow_downgrade)
     if a.cmd == "doctor":
         from .install import doctor
         return doctor(a)

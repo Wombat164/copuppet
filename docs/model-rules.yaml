@@ -599,6 +599,13 @@ rules:
     status: enforced
     seam: folder
     statement: 'Every change a task makes is journalled in its ledger (file, edited or created, the backup, the sha256 it left); undo restores edited files from their backups and moves created files to copuppet''s backups, after one approval showing everything that changes back; a file changed since, gone or reached through a link is skipped with the reason; each file is re-checked right before it is touched and restored by atomic replace; the ledger records each undone change.'
+  - id: CM-100
+    kind: rule
+    status: enforced
+    seam: core
+    statement: 'Updates: a release check at most once a day, with a generic agent, a short timeout and silent failure, switchable off, that only tells; copuppet update shows from, to, the wheel and its sha256, asks, snapshots the settings, installs exactly that hash-checked wheel, self-tests in a fresh process and, when the test fails, installs the previous version again and restores the settings; nothing goes below MIN_SAFE and a downgrade needs an explicit flag.'
+    binds:
+      - copuppet.update:MIN_SAFE = 0.1.7.2
   - id: H-10
     kind: hypothesis
     status: open

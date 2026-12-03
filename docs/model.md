@@ -193,6 +193,28 @@ Now:
 - **CM-101** (enforced): Every change is journalled in the ledger. Undo shows everything that changes back, asks
   once, re-checks each file right before it is touched, restores by atomic replace, moves created files away
   instead of deleting them, and skips files changed since.
+## Updates (2026-12-03, #153, CM-100)
+Red team 18 (RT18-5 to RT18-7) shaped this.
+- **The check only tells.** It runs at most once a day, at an interactive start (and in doctor), with a generic
+  agent, a 4-second timeout and silent failure. `update_check: false` in config.yaml turns it off. It never
+  installs anything.
+- **`copuppet update`:**
+  1. Shows from, to, the wheel's file name, size and sha256 (PyPI's digest), and asks.
+  2. Copies config, limits, the setup record and the serve keys to `~/.copuppet/backups`.
+  3. Installs exactly that wheel with pip `--require-hashes --no-deps`, then the dependencies of the new version.
+     install.ps1 installs go through uv, pinned to the version.
+  4. Tests itself in a fresh process: the version must be the new one, and doctor must not be worse than before.
+  5. On a failure, installs the previous version again (pinned) and restores the settings.
+- **Limits:**
+  - Nothing goes below MIN_SAFE, so a rollback cannot become a downgrade attack.
+  - A downgrade needs `--allow-downgrade`.
+  - A source checkout is not updated.
+- **Not yet:** checking the release's attestation (PEP 740) on top of PyPI's digest.
+
+- **CM-100** (enforced): A release check at most once a day only tells, can be switched off and fails silently.
+  copuppet update shows the hash-checked wheel, asks, snapshots the settings, self-tests in a fresh process and
+  goes back with the settings restored when the test fails. Nothing goes below MIN_SAFE, and a downgrade needs
+  an explicit flag.
 
 ## Backend contract
 ```
