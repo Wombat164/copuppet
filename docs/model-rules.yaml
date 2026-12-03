@@ -408,13 +408,15 @@ rules:
     statement: Remote images (Markdown, reference-style, HTML, CSS) are removed and link queries stripped from every reply a renderer sees, unless the person opted out for the run; a skin's web-search toggle that is on stops the run before sending; a reply carrying web citations counts as untrusted content (CM-69) and says so where it is read - the cited sources (names and titles, no links, no hidden characters, at most ten) on the reply, as a badge in the app, as one plain line in the text over serve, MCP and the terminal (before the transcript hash, so the echo keeps the chat), as a copuppet field on serve's completion and last stream chunk, and in the ledger; the chips' own text is kept out of the answer.
   - id: CM-69
     kind: rule
-    status: enforced
-    seam: core
+    status: partial
+    seam: folder
     statement: Sources are labelled private (the person's rules and memory, folders they name) or untrusted (folders they name, web-backed replies); once one kind is in a session, the other needs a trusted person's OK per source (a fresh chat does not clear labels, the hand-over brief carries notes); a web-backed reply in a session holding private data stops the run; the ledger records every label.
+    gap: 'Red team 19: a label is matched against Copilot''s spelling of the path, case-sensitively; it must be matched against the resolved path, casefolded (#170).'
+    issue: 170
   - id: CM-70
     kind: rule
     status: planned
-    seam: core
+    seam: ledger
     statement: The ledger record schema is versioned with one validator used by runs verify and replay.
     issue: 122
   - id: CM-71
@@ -432,81 +434,82 @@ rules:
   - id: CM-73
     kind: rule
     status: partial
-    seam: core
+    seam: skills
     statement: Skill text is read only from the package (and, later, from ~/.copuppet/skills); nothing in a document, an observation, a reply, memory or project rules is ever loaded as a skill; Copilot can name only offered skills.
     gap: Shipped skills only so far; user skills in ~/.copuppet/skills come with slice S9.
     issue: 151
   - id: CM-74
     kind: rule
     status: partial
-    seam: core
+    seam: skills
     statement: Shipped skills carry a manifest of hashes (line endings normalised) checked in CI and at run time; a mismatch turns skills and document actions off with the reason; shipped names cannot be shadowed.
     gap: Shadowing is tested once user skills exist (S9).
     issue: 151
   - id: CM-75
     kind: rule
     status: planned
-    seam: core
+    seam: skills
     statement: A user skill is trusted by the hash of its folder path and contents after the person saw its full text (hidden characters shown); any change asks again; with nobody to ask it is not offered; its text goes in as fenced preferences; nothing in its folder is run.
     issue: 151
   - id: CM-76
     kind: rule
     status: enforced
-    seam: core
+    seam: skills
     statement: 'A skill never widens a run: requires only narrows, the catalog is filtered before skills are read, and no skill field adds an action, effect, path, host or switch.'
   - id: CM-77
     kind: rule
     status: planned
-    seam: core
+    seam: skills
     statement: The brief carries one index line per offered skill and never a part; a part is sent whole with one step, charged to the prompt and bytes-out budgets; with default limits and every switch on the brief stays within I5 and the largest step prompt within max_prompt_chars; after a rotation the brief names the skills in use.
     issue: 151
   - id: CM-78
     kind: rule
     status: partial
-    seam: core
-    statement: 'Documents are parsed only in the contained worker: job object (memory, CPU time, one process, kill on close), environment of SYSTEMROOT only, a temporary cwd, bytes on stdin, no bytecode written, audit-hook guards against network, processes and writes outside its folder; uncontained means not run.'
-    gap: Guards and the contained read are tested; memory and timeout kills and a test that the parent never imports a parser follow.
-    issue: 151
+    seam: worker
+    statement: 'Documents are parsed only in the contained worker: job object (memory, CPU time, one process, UI limits, kill on close), environment of SYSTEMROOT only, a temporary cwd, bytes on stdin, no bytecode written, audit-hook guards against network, processes and writes outside its folder, and an operating-system boundary (a restricted low-integrity token or an AppContainer without capabilities) so native parser code cannot reach the network or the person''s files either; uncontained means not run, a weaker boundary is shown on the card and in doctor.'
+    gap: 'Python-level guards, the job object and the contained read are tested; the OS boundary and UI limits (#172, red team 19), memory and timeout kills and a test that the parent never imports a parser (#151) follow.'
+    issue: 172
   - id: CM-79
     kind: rule
     status: enforced
-    seam: core
+    seam: worker
     statement: Before any library parses a file the worker checks size, type and, for zip formats, entry count, sizes, ratios, names, encryption and macros; external relationships are counted and never resolved; DTDs and entities refuse the file; nested archives are never opened. Each format has hard limits (pages, sheets, rows, cells, slides, shapes, text) and pypdf's decompression limits are set explicitly; the worker can import only the standard library and the format's own libraries.
     issue: 151
   - id: CM-80
     kind: rule
     status: enforced
-    seam: core
+    seam: person
     statement: Document text reaches Copilot only after a trusted person's approval that shows the exact characters, the file's hash and where it goes; every part sent is a slice of an approved window; a decline is final for the task; without a front end that can give the approval the action is not offered.
   - id: CM-81
     kind: rule
-    status: enforced
-    seam: core
+    status: partial
+    seam: planner
     statement: 'Document text is neutralised before it is shown or sent: hidden characters marked, copuppet''s markers, passage ids and action shapes defused, links through CM-68, secrets redacted; every line carries its passage id; a document labels the session (private by default, untrusted when the person''s labels or the file''s internet zone say so) and CM-69 applies. A document is cut into parts only after the whole text is redacted, every part lies inside text the person approved on a card, and select reads a named section (pages, slides, a sheet or cell rows, the section under a heading).'
-    issue: 151
+    issue: 170
+    gap: 'Red team 19: text taken from a document''s structure (heading anchors, sheet names) reaches Copilot without neutralising; it must pass the same neutraliser and counts as the body (#170).'
   - id: CM-82
     kind: rule
     status: enforced
-    seam: core
+    seam: planner
     statement: Each source handed to Copilot is registered with per-run numbered passages and hashes, and recorded in the ledger without its text; a citation is recorded as Copilot's claim only.
   - id: CM-83
     kind: rule
     status: partial
-    seam: core
+    seam: files
     statement: Copilot supplies document content as JSON that passes the format's schema; copuppet's shipped code builds the file; unknown keys, images, macros, raw XML and fields are refused; strings are stored as text; formulas are listed on the card and those that reach outside the file are flagged; links pass the link policy with the host visible.
-    gap: Word files are enforced and tested (schema with JSON paths, text stays text, link policy, only copuppet's parts); xlsx with formulas, pptx and pdf come in S5.
+    gap: 'Word files are enforced and tested (schema with JSON paths, text stays text, link policy, only copuppet''s parts); red team 19: malformed content must be a content error, never a crash, and the card lists every link target in full with the host in IDNA form (#170); xlsx with formulas, pptx and pdf come in S5 (#151).'
     issue: 151
   - id: CM-84
     kind: rule
     status: partial
-    seam: core
-    statement: A produced or edited file is written only after approval of a card bound to the sha256 of the file's bytes, with a preview read back from those bytes and shown whole; exactly those bytes are written (an edit keeps a backup), then marked as from the internet.
-    gap: New Word files are enforced and tested (card bound to the file's sha256, whole read-back preview, exact bytes, new files only, Mark-of-the-Web or the card says the folder cannot carry it); editing a person's file with a backup comes later.
+    seam: files
+    statement: 'A produced or edited file is written only after approval of a card bound to the sha256 of the file''s bytes, with a preview read back from those bytes, complete and equal to the approved content block by block, and shown whole; exactly those bytes are written (an edit keeps a backup), then marked as from the internet, the mark written before the data.'
+    gap: 'New Word files are enforced and tested (card bound to the file''s sha256, whole read-back preview, exact bytes, new files only, Mark-of-the-Web or the card says the folder cannot carry it); red team 19: the read-back is not yet checked for completeness or compared with the content, and the mark is written after the data (#170); editing a person''s file with a backup comes later (#151).'
     issue: 151
   - id: CM-85
     kind: rule
     status: planned
-    seam: core
+    seam: files
     statement: 'Office is automated only when installed, switched on and approved by a trusted person, through copuppet''s fixed script: macros force-disabled, alerts off, read-only opens, a wall clock that ends the script and the Office process it started, objects released; on the person''s own files the card warns that Protected View is skipped.'
     issue: 151
   - id: CM-86
@@ -521,6 +524,37 @@ rules:
     seam: core
     statement: Doctor reports, read only and with stable ids, whether each format works in the contained worker, the reviewed versions, the mark-of-the-web support and Office; a missing extra is a supported state with a next step.
     issue: 151
+  - id: CM-88
+    kind: rule
+    status: planned
+    seam: planner
+    statement: 'Copuppet''s own text (brief, guides, corrections, refusal hints) reaches Copilot only in a copuppet block outside the RESULT data frame; a data frame carries observations only, never copuppet guidance; copuppet''s block headers and guide headers are defused wherever they appear in third-party text.'
+    issue: 170
+  - id: CM-89
+    kind: rule
+    status: planned
+    seam: planner, agent
+    statement: 'Each action''s arguments have one JSON Schema (description, types, enums, bounds, item types) checked by the one validator copuppet ships; the contract''s signature line is rendered from it; each action has a description and MCP-style hints (read-only, destructive, idempotent, open-world) derived from its effect, which copuppet''s MCP server publishes; every refusal names a next step.'
+    issue: 171
+  - id: CM-90
+    kind: rule
+    status: planned
+    seam: skills
+    statement: 'A skill folder follows the Agent Skills format (name, description, optional license, compatibility, metadata); copuppet''s own keys (triggers, requires, origin) live under metadata; a standard SKILL.md loads unchanged as one use part and references become further parts; requires is declared per part, so the index line and each part describe only offered actions; scripts and allowed-tools are ignored with a notice and never run.'
+    issue: 151
+  - id: CM-91
+    kind: rule
+    status: planned
+    seam: ledger
+    statement: 'The ledger''s chain head is anchored outside copuppet''s own folder (a signed git tag or a transparency log) at the end of each run and verified by runs verify; record fields use the OpenTelemetry GenAI names where they exist.'
+    issue: 88
+  - id: CM-92
+    kind: rule
+    status: open
+    seam: person
+    statement: 'Which actions, if any, are approved by policy without a card, so cards appear only where they matter (approval fatigue).'
+    options: '1) none, as today; 2) reads the person already allowed for a folder or file in this task; 3) a per-run policy in config.yaml naming action kinds and folders, sending text always carded.'
+    issue: 173
   - id: H-10
     kind: hypothesis
     status: open

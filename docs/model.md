@@ -1,8 +1,11 @@
-# copuppet model: chat lifecycle, calibration, and driver mode (v4)
+# copuppet model (v5, 2026-12-03)
 
-v3 (2026-11-29) folds in a second red team, after the first live multi-turn sessions. v2 fixed the first red team.
-Every finding is either a rule below or listed under "Build next". Scope: how much a Copilot chat can hold, when to
-rotate, and how to reverse roles so Copilot plans while Python executes.
+v5 (2026-12-03) adds the seam map and contracts, after red team 19 and a second prior-art pass. The map covers
+every seam and its single source of truth, and wins over older sections where they disagree. v4 (2026-11-29)
+covered constraints and red team 5, v3 the first live multi-turn sessions, and v2 the first red team. The dated
+sections after the map are the decision record. Every finding is a rule in docs/model-rules.yaml, and the work
+that closes it is in docs/roadmap.md. Scope: what copuppet guarantees at each seam between Copilot, the person,
+the folder and the processes it starts.
 
 ## Principles
 - **P1 Python owns all state**, including the plan and step ids. A chat is a disposable worker.
@@ -13,6 +16,95 @@ rotate, and how to reverse roles so Copilot plans while Python executes.
 - **P5 Fail closed, with a reason.** When a precondition cannot be proven, stop instead of continuing weaker.
 - **P6 An incomplete or unbound reply is never usable.** Not for actions, not for canary checks, not returned as an
   answer.
+
+## Seam map and contracts (v5, 2026-12-03)
+This section is the current map. It supersedes the four-line diagram in "Seams (2026-11-30)", which named only the
+role and knowledge seams. The dated sections below stay as the record of how each part was decided. Where an older
+section and this map disagree, this map wins.
+
+A seam is a place where the code on one side cannot trust the code on the other. Each seam has:
+- a contract with one source of truth;
+- rules in the register, tagged `seam:`;
+- a conformance test.
+
+Red team 19 found the planner channel, the worker and the skill folder working as seams without being named as
+seams. That is why their gaps were missed.
+
+    person ──[H approvals]──┐                          ┌──[W worker]── contained process (parsers, builders)
+    front ends ─[M model, A agent: /v1, MCP, terminal, app, ACP]──> CORE <──[K skills]── skill folders
+    Copilot web UI ─[B backend + skin]──> CORE ──[P planner channel + action contract]──> Copilot as planner
+    work folder ──[F folder: Policy]──> CORE ──[D produced files]──> disk ──> Office (Mark-of-the-Web)
+    knowledge stores ─[N knowledge]──> CORE ──[L ledger]──> runs/ (hash chain, anchor)
+
+| Seam | Sides | What crosses, and its single source of truth | Rules | Conformance | Open gaps |
+|---|---|---|---|---|---|
+| B backend + skin | Copilot's page / Backend | probe, new_chat, send, Reply (Backend contract above); skin markers | I7 to I12, CM-59 | backend suite (fake, relay, real Edge on a fixture) | #32 own CDP backend |
+| P planner channel | core / Copilot as planner | the brief, the contract text, one copuppet block, one RESULT data frame; one JSON action block back (nonce, step_id) | I1, I2, CM-7, CM-16, CM-88 | protocol and driver tests | CM-88: guides and corrections sit inside the data frame (#170) |
+| P action contract | catalog / dispatcher | `actions.CATALOG`: arguments, effect, switch; refusals | CM-76, CM-89 | catalog and refusal tests | CM-89: bare types, two typing systems, refusals without next steps (#171) |
+| H approvals | core / the person through a front end | approval: id, kind, capability, paths, rendered text, sha256, expiry; front-end guarantees; `approvals.KINDS` | CM-61, CM-80, CM-92 | broker tests, browser card test | CM-92 open: approval fatigue (#173) |
+| F folder | core / the work folder | `Policy.resolve`, `resolve_document`, output folder, labels from `config.yaml` | I6, CM-69 | path and label tests | CM-69: labels from Copilot's spelling (#170) |
+| W worker | core / contained process | one job JSON on stdin (op, fmt, base64 bytes, options), one result JSON on stdout; manifest-checked modules | CM-78, CM-79 | worker and guard tests | CM-78: no OS boundary for native code (#172) |
+| K skills | core / skill folders | SKILL.md (frontmatter, parts), `MANIFEST.json`, offered set | CM-73 to CM-77, CM-90 | loader, lint, manifest tests | CM-90: not portable to the Agent Skills format; requires is per skill, not per part (#151) |
+| D produced files | core / disk and Office | content JSON (format schema), built bytes, read-back inventory and text, card sha256, Zone.Identifier | CM-83, CM-84, CM-85 | write tests | CM-84: read-back not compared with the content (#170); S5 formats (#151) |
+| M model, A agent | core ports / wire adapters | ModelService, AgentRun (`ports.py`); /v1 field table; MCP tools | CM-60, CM-62 to CM-65, CM-67 | port import test, client fixtures, openai-python in CI | #125, #127, #120 |
+| N knowledge | core / knowledge stores | read port over the folder adapter; other stores as MCP tools | CM-53, CM-66 | (planned) | #119 |
+| L ledger | core / runs folder | hash-chained JSONL records | CM-70, CM-91 | ledger tests, `runs verify` | CM-70 schema (#122), CM-91 anchor (#88) |
+
+**Contract principles** (from red team 19 and prior art 2):
+1. **One source of truth per contract.** Render the prompt text from the same data the check uses:
+   - the action signatures from the action schema (CM-89);
+   - the document format from the format schema (done in S4);
+   - the skill index from what is actually offered (CM-90).
+2. **Each side validates what it receives.** Validation failures are refusals with a reason and a next step. They
+   never end the run. A failure inside copuppet's own seam (worker output, read-back) is a copuppet bug: nothing is
+   written, and the ledger records it.
+3. **Copuppet's voice and third-party text never share a frame.**
+   - Data frames carry only observations.
+   - Guidance has its own block.
+   - Every header copuppet uses is defused in third-party text (CM-88, CM-81).
+4. **What the person approves is checked against what is executed, not against what a reader managed to show.** A
+   read-back that stops early or differs from the content is a build error (CM-84).
+5. **Use the external standard where one exists, and put our extensions in their own namespace:**
+   - JSON Schema for arguments and content;
+   - the Agent Skills format;
+   - MCP tool annotations;
+   - OpenAI `/v1` and ACP;
+   - OpenTelemetry GenAI field names.
+6. **A seam's safety tests are never skipped** (decision 5, 2026-11-30). A capability an adapter lacks means the
+   action is not offered.
+
+**Red team 19 and prior art 2 (2026-12-03; the full record is private).**
+- **Red team 19** covered the document work S0 to S4, the skills, and the action protocol. Summary:
+  - a card's preview could miss content a reader did not reach;
+  - text from a document's structure skipped the neutraliser;
+  - labels depended on the spelling of a path;
+  - the write card showed link hosts but not full targets;
+  - malformed content could end a run;
+  - guides sat inside the data frame;
+  - the worker's guards stop Python-level code only.
+
+  These are recorded as gaps on CM-69, CM-78, CM-81, CM-83, CM-84 and the new CM-88, and fixed in #170 before S4
+  merges, except the OS boundary (#172).
+- **Prior art 2** asked whether copuppet reinvents the wheel. The answer is no for the core: no other tool drives a
+  consumer chat UI behind cards bound to exact bytes, and the pieces match the literature. Borrowed:
+  - the Agent Skills format (CM-90);
+  - MCP's `inputSchema` and tool annotations (CM-89);
+  - Dangerzone's posture that the parser is compromised (CM-78);
+  - Codex's split of sandbox and approval policy (CM-92);
+  - an external anchor for the ledger (CM-91);
+  - the pattern names of Beurer-Kellner et al. 2025 (plan-then-execute, action-selector, context minimisation),
+    which describe copuppet's driver as it is;
+  - CaMeL/FIDES per-value labels and Meta's Rule of Two as the research path beyond per-session taint (#174).
+
+  Kept as ours: the block format for documents and its small validator, which gets tested against the official
+  JSON-Schema-Test-Suite (#171). Pandoc's AST is the vocabulary to follow but too heavy and too loose as a
+  dependency.
+
+- **CM-88** (planned): Copuppet's own text (brief, guides, corrections, refusal hints) reaches Copilot only in a copuppet block outside the RESULT data frame; a data frame carries observations only; copuppet's block and guide headers are defused in third-party text.
+- **CM-89** (planned): Each action's arguments have one JSON Schema checked by the one validator copuppet ships; the signature line is rendered from it; each action has a description and MCP-style hints derived from its effect, published by copuppet's MCP server; every refusal names a next step.
+- **CM-90** (planned): A skill folder follows the Agent Skills format; copuppet's keys live under metadata; a standard SKILL.md loads unchanged; requires is declared per part; scripts and allowed-tools are ignored with a notice and never run.
+- **CM-91** (planned): The ledger's chain head is anchored outside copuppet's folder at the end of each run and verified by runs verify; record fields use the OpenTelemetry GenAI names where they exist.
+- **CM-92** (open): Which actions, if any, are approved by policy without a card. Options: none; reads already allowed in this task; a per-run policy in config.yaml, sending text always carded.
 
 ## Backend contract
 ```
@@ -372,6 +464,9 @@ run. CM-45 and CM-46 enforced.
 CM-46, #97).
 
 ## Seams (2026-11-30): roles, ports, contracts and what crosses them
+Superseded in part: the seam map in v5 (top of this file) replaces the diagram below and adds the planner, worker,
+skills, folder, files, approvals and ledger seams. The decisions and rules here still hold.
+
 Position: copuppet is a model adapter (Copilot through its UI) plus guardrails for managed PCs. Everything outside
 the core crosses a seam, and each seam has rules in the register (tagged `seam:`), claimed by tests like every
 other rule. Obsidian is one instance of the knowledge seam and, through its plugins, one client of the model role;
@@ -669,23 +764,35 @@ Copilot gets instructions and supplies content, never the code that reads or bui
 run. All four formats in and out; PDF through Typst; edits in place after approval with a backup; any formula,
 listed on the card; Office automation when installed and approved, also on the person's own files with a warning.
 
-**Built so far (slices S0 and S1).** The shared containment module; the skill loader with a hashed manifest; the
-contained document worker (job object, guards, zip precheck); the Word reader; `read_document` with the
-document-send card, neutralising, passage ids and the per-run source register; `use_skill`; the guide index in the
-brief. The rest follows slice by slice (the design spec is in the private repository).
+**Built (slices S0 to S4; S4 in #169).**
+- S0 and S1: the shared containment module; the skill loader with a hashed manifest; the contained document
+  worker (job object, guards, zip precheck); the Word reader; `read_document` with the document-send card;
+  `use_skill`; the guide index in the brief.
+- S2: neutralising, passage ids, the per-run source register, parts and `select`.
+- S3: the PDF, Excel and PowerPoint readers.
+- S4: `write_document` for new Word files.
+  - Content JSON is checked against the format schema by copuppet's validator, and the format is shown to
+    Copilot from the same schema.
+  - The file is built in the worker and read back with a package inventory.
+  - One `write-document` card is bound to the file's sha256 and shows the whole read-back text.
+  - The file is written new only, then marked with Mark-of-the-Web; parts and `based_on` are supported.
+
+Red team 19 (2026-12-03) found gaps in S0 to S4. They are listed on the rules below and in the seam map, and fixed
+in #170 before S4 merges. Next: S5 (Excel, PowerPoint and PDF writers), then S6 to S11; the order and the
+deferral line are in docs/roadmap.md. The design spec is in the private repository.
 
 - **CM-73** (partial): Skill text is read only from the package (and, later, from ~/.copuppet/skills); nothing in a document, an observation, a reply, memory or project rules is ever loaded as a skill; Copilot can name only offered skills.
 - **CM-74** (partial): Shipped skills carry a manifest of hashes (line endings normalised) checked in CI and at run time; a mismatch turns skills and document actions off with the reason; shipped names cannot be shadowed.
 - **CM-75** (planned): A user skill is trusted by the hash of its folder path and contents after the person saw its full text (hidden characters shown); any change asks again; with nobody to ask it is not offered; its text goes in as fenced preferences; nothing in its folder is run.
 - **CM-76** (enforced): A skill never widens a run: requires only narrows, the catalog is filtered before skills are read, and no skill field adds an action, effect, path, host or switch.
 - **CM-77** (planned): The brief carries one index line per offered skill and never a part; a part is sent whole with one step, charged to the prompt and bytes-out budgets; with default limits and every switch on the brief stays within I5 and the largest step prompt within max_prompt_chars; after a rotation the brief names the skills in use.
-- **CM-78** (partial): Documents are parsed only in the contained worker: job object (memory, CPU time, one process, kill on close), environment of SYSTEMROOT only, a temporary cwd, bytes on stdin, no bytecode written, audit-hook guards against network, processes and writes outside its folder; uncontained means not run.
+- **CM-78** (partial): Documents are parsed only in the contained worker: job object (memory, CPU time, one process, kill on close), environment of SYSTEMROOT only, a temporary cwd, bytes on stdin, no bytecode written, audit-hook guards against network, processes and writes outside its folder, and an operating-system boundary (restricted low-integrity token or AppContainer, UI limits) so native parser code is held too (#172); uncontained means not run, a weaker boundary is shown.
 - **CM-79** (enforced): Before any library parses a file the worker checks size, type and, for zip formats, entry count, sizes, ratios, names, encryption and macros; external relationships are counted and never resolved; DTDs and entities refuse the file; nested archives are never opened. Each format has hard limits (pages, sheets, rows, cells, slides, shapes, text) and pypdf's decompression limits are set explicitly; the worker can import only the standard library and the format's own libraries.
 - **CM-80** (enforced): Document text reaches Copilot only after a trusted person's approval that shows the exact characters, the file's hash and where it goes; every part sent is a slice of an approved window; a decline is final for the task; without a front end that can give the approval the action is not offered.
-- **CM-81** (enforced): Document text is neutralised before it is shown or sent: hidden characters marked, copuppet's markers, passage ids and action shapes defused, links through CM-68, secrets redacted; every line carries its passage id; a document labels the session (private by default, untrusted when the person's labels or the file's internet zone say so) and CM-69 applies. A document is cut into parts only after the whole text is redacted, every part lies inside text the person approved on a card, and select reads a named section (pages, slides, a sheet or cell rows, the section under a heading).
+- **CM-81** (partial; red team 19: structure text such as heading anchors and sheet names, #170): Document text is neutralised before it is shown or sent: hidden characters marked, copuppet's markers, passage ids and action shapes defused, links through CM-68, secrets redacted; every line carries its passage id; a document labels the session (private by default, untrusted when the person's labels or the file's internet zone say so) and CM-69 applies. A document is cut into parts only after the whole text is redacted, every part lies inside text the person approved on a card, and select reads a named section (pages, slides, a sheet or cell rows, the section under a heading).
 - **CM-82** (enforced): Each source handed to Copilot is registered with per-run numbered passages and hashes, and recorded in the ledger without its text; a citation is recorded as Copilot's claim only.
 - **CM-83** (partial): Copilot supplies document content as JSON that passes the format's schema; copuppet's shipped code builds the file; unknown keys, images, macros, raw XML and fields are refused; strings are stored as text; formulas are listed on the card and those that reach outside the file are flagged; links pass the link policy with the host visible.
-- **CM-84** (partial): A produced or edited file is written only after approval of a card bound to the sha256 of the file's bytes, with a preview read back from those bytes and shown whole; exactly those bytes are written (an edit keeps a backup), then marked as from the internet.
+- **CM-84** (partial): A produced or edited file is written only after approval of a card bound to the sha256 of the file's bytes, with a preview read back from those bytes, complete and equal to the approved content block by block, and shown whole; exactly those bytes are written (an edit keeps a backup), then marked as from the internet, the mark written before the data.
 - **CM-85** (planned): Office is automated only when installed, switched on and approved by a trusted person, through copuppet's fixed script: macros force-disabled, alerts off, read-only opens, a wall clock that ends the script and the Office process it started, objects released; on the person's own files the card warns that Protected View is skipped.
 - **CM-86** (planned): App documents: attachments are uploaded with a size cap into copuppet's own folder under a random name; a dropped file never navigates the window; the card shows what will be sent; downloads are single-use tickets for files this session produced, served as attachments with nosniff after a hash re-check.
 - **CM-87** (planned): Doctor reports, read only and with stable ids, whether each format works in the contained worker, the reviewed versions, the mark-of-the-web support and Office; a missing extra is a supported state with a next step.
@@ -1209,7 +1316,7 @@ placeholder is swapped (identity marks needed); earlier replies are re-rendered 
 user messages are `data-testid=chatQuestion` nodes; headless with SSO works; a plain turn ~4.6 s, a turn with a merged
 recall check ~9 s (two-prompt checks were ~15 s); "Reply OK." triggered an email draft (briefs now ask for a token).
 
-## Build next (red team 2, in order; items 1-5 built 2026-11-29)
+## Build next (red team 2, 2026-11-29; all built; superseded by docs/roadmap.md)
 1. Reply binding I10, I11: mark user messages too; precondition "not busy"; scoped `done`; busy seen then gone;
    marked-node check at the end; read-back line count.
 2. Session: incomplete or unbound means rotate and retry once, else stop; suspect taint after a failed recall;
@@ -1225,5 +1332,5 @@ recall check ~9 s (two-prompt checks were ~15 s); "Reply OK." triggered an email
    The first-token median (0.03 s) only shows that the busy marker appears at once; it is not a latency measure.
 
 ## Open (not verified)
-Whether reply images auto-load; consumer memory across temporary chats; current per-message and turn limits; long
+Whether reply images auto-load (seen as text in one live run, not proven by network capture; #121); consumer memory across temporary chats; current per-message and turn limits; long
 code blocks virtualised; the user-message node selector (to discover).

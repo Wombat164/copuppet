@@ -48,21 +48,85 @@ Calibration finishes again on Microsoft 365 Copilot (#157), and setup asks which
 ## 0.1.7.2 (released 2026-12-02)
 Calibration runs until done, stops at a daily chat limit and never counts a run measured under one (#167).
 
-## 0.1.8: documents, provenance, updates
-What a fresh user expects of a modern assistant, borrowed from prior art (opencode, Claude Code, GitHub, Fluent 2,
-Microsoft's markitdown) after a red team of that prior art.
-- #151 Office and PDF documents: read, attach, produce and download docx, xlsx, pptx and PDF, with no Office needed.
-- #152 Data provenance: where each part of an answer came from, checked against the source; link warnings.
-- #153 Updates: a daily release check (notify only) and `copuppet update` with migrate, test and roll back.
-- #149 Diffs with word-level changes, split view and folded context. #150 Chips and badges on Fluent 2.
-- #154 A usage meter (chat fill, turns and characters left). #155 Undo a task's changes.
-- #138 The live end-to-end installer check, now with `copuppet update`.
+## 0.1.8: documents, provenance, updates (in progress)
+What a fresh user expects of a modern assistant. The ideas come from prior art (opencode, Claude Code, GitHub, Fluent
+2, Microsoft's markitdown), red-teamed twice: red team 18 on 2026-12-01, red team 19 and prior art 2 on 2026-12-03.
+The work goes in this order. Each step's rules land with it (docs/model.md, Skills and documents; seam map v5).
+1. **Word files** (#151 S4, PR #169; built). It merges only together with **#170, the red team 19 hardening**:
+   - a complete read-back compared with the content (CM-84);
+   - structure text neutralised (CM-81);
+   - labels from the resolved path (CM-69);
+   - full link targets on the card;
+   - content errors that never end a run;
+   - copuppet's guidance outside the data frame (CM-88).
+2. **Excel, PowerPoint and PDF writers** (#151 S5; CM-83 for all four formats):
+   - Excel:
+     - every formula is listed on the card;
+     - formulas that reach outside the file are flagged (external links, connections, WEBSERVICE, HYPERLINK, RTD,
+       DDE, other workbooks);
+     - strings are never turned into formulas.
+   - PDF through Typst:
+     - a pinned version;
+     - content passed as one JSON string through `sys_inputs` and decoded in a fixed template;
+     - no package downloads;
+     - job object limits.
+3. **Terminal and CLI** (S7), **extras, doctor and installer** (S8, CM-87), and the docs (S11).
+4. **The app** (S6, CM-86): attach, the cards, single-use downloads, and Mark-of-the-Web on the saved copy.
+5. **User skills** (S9) in the Agent Skills format: copuppet's keys go under `metadata`, `requires` is per part, and
+   scripts never run (CM-75, CM-90).
+6. **The rest of 0.1.8:**
+   - #149 diffs;
+   - #150 chips;
+   - #152 provenance;
+   - #153 update notifications and `copuppet update`;
+   - #154 a usage meter;
+   - #155 undo;
+   - #138 the live installer check.
+7. **Office automation** (S10, CM-85).
 
-## 0.1.9: hardening and seams
-The evidence gaps and seam work carried from 0.1.6 and 0.1.7: #128 evidence gaps, #122 one ledger schema, #88 the
-ledger chain's key, #79 hidden memory checks, #127 the ports remainder, #125 the reference-client contract, #105
-tested front-end setups, #120 an ACP adapter, #119 the knowledge port, #106 CLI profiles, #107/#108 notes, #109 an
-MCP client, #110 neurokeeper engines, #73 hand-over brief v2, #6 replay fixtures, #8/#9 calibration.
+Deferral line if 0.1.8 runs long, last first: S10 Office, then #154, then #150, then S9 user skills, then PDF writing
+(PDF stays read-only), then PowerPoint writing; each moves to 0.1.9. Not deferrable: steps 1, 2 (Excel), 3 and 4,
+because they carry the containment, the approvals and the default experience.
+
+Done when:
+- the conformance gate is green;
+- CM-83 and CM-84 are enforced for every format that ships;
+- H-11 (Copilot's content JSON passes the schema) is measured in live runs;
+- one live drive per format is recorded as evidence.
+
+## 0.1.9: contracts and seams
+The seam map in docs/model.md (v5) lists each seam's contract and open gaps. 0.1.9 closes the gaps that are not
+document-specific, contracts first. If 0.1.9 runs long, everything after the first two groups moves to a 0.1.12.
+- **Contracts:**
+  - #171 a JSON Schema per action, MCP tool hints and refusals with a next step (CM-89);
+  - #172 the contained worker behind an operating-system boundary (CM-78);
+  - #173 deciding which actions policy may approve (CM-92);
+  - #122 one ledger schema (CM-70);
+  - #88 keying the ledger chain and anchoring its head outside copuppet's folder (CM-91).
+- **Evidence gaps:**
+  - #128 evidence gaps (skip-proof gate, AMSI stop, real queue, CM-42 and CM-48 clauses);
+  - #164 the relay flake;
+  - #79 hidden memory checks in provider mode;
+  - #6 replay fixtures from real runs;
+  - #8 and #9 calibration.
+- **Ports and front ends:**
+  - #127 the ports remainder (CM-60);
+  - #125 the reference-client contract (CM-65);
+  - #120 an ACP adapter (CM-67);
+  - #105 tested front-end setups;
+  - #106 CLI profiles;
+  - #73 hand-over brief v2.
+- **Knowledge:**
+  - #119 the knowledge read port (CM-66);
+  - #107 and #108 notes;
+  - #109 an MCP client;
+  - #110 neurokeeper engines.
+
+## 0.1.10: mail, read and triage
+- #158 Outlook mail: read and triage. Classic Outlook first, Graph as the fallback; never sends.
+
+## 0.1.11: mail drafts
+- #160 Reply drafts to the sender, plain text, never sent.
 
 ## 0.2.0: Python end to end
 - #32 An own Edge backend over a CDP pipe, standard library only, replacing Playwright and its bundled Node.js;
@@ -81,6 +145,8 @@ Decisions and the trust boundary: docs/model.md, Coding profile.
 - #34 A browser daemon shared by several clients (deferred until needed).
 - #11 winapp backend: parked until a PC blocks Edge automation.
 - #12 Edge on macOS and Linux.
+- #174 Per-value provenance labels (CaMeL and FIDES style) and Meta's Rule of Two, instead of taint per
+  session. Research first.
 
 ## Release rule
 Every release passes the full test suite (Windows and Linux, Python 3.10 and 3.13), including the replay
