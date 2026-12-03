@@ -63,6 +63,15 @@
   .turn.copilot .say { border-left:3px solid var(--copilot); padding:.1rem 0 .1rem .8rem; }
   .unverified { display:block; font-weight:400; font-size:12px; color:var(--muted); }
   details.sources { margin-top:.45rem; font-size:13px; color:var(--muted); padding-left:.8rem; }
+  .prov { margin-top:.45rem; font-size:13px; color:var(--muted); }
+  .prov details { margin:.2rem 0; }
+  .prov .st { font-weight:600; }
+  .prov .st.differs, .prov .st.unknown { color:var(--gate); }
+  .prov blockquote { margin:.3rem 0 .3rem .8rem; padding-left:.6rem; border-left:3px solid var(--line); color:var(--ink);
+                     white-space:pre-wrap; overflow-wrap:anywhere; }
+  .prov .lk { display:flex; gap:.5rem; flex-wrap:wrap; align-items:baseline; }
+  .prov .lk .warn { color:var(--gate); }
+  .prov .lk.intranet .warn, .prov .lk.blocked .warn { font-weight:600; }
   details.sources summary { cursor:pointer; color:var(--gate); }
   details.sources li { margin:.15rem 0; overflow-wrap:anywhere; }
 
@@ -394,7 +403,45 @@ setInterval(() => {
 
 // ---------- chat ----------
 let newChat = true;
-function say(log, who, text, web, sources) {
+// #152: what Copilot cited, checked against what copuppet gave it; links open only after their warning
+const CITE = {found: "quote found", differs: "quote differs", cited: "cited, no quote", short: "quote too short to check",
+              unknown: "unknown source"};
+function provenance(cites, links) {
+  const box = el("div", "prov");
+  if (cites && cites.length) {
+    box.appendChild(el("div", "", "Sources Copilot cited. A found quote shows the words are there, not that the claim is right."));
+    cites.forEach(c => {
+      const d = el("details");
+      const s = el("summary");
+      s.append(el("span", "st " + c.status, CITE[c.status] || c.status), document.createTextNode(" [" + c.id + "]" +
+               (c.source ? " in " + c.source + " (" + c.anchor + ")" + (c.label === "untrusted" ? ", untrusted" : "") : "")));
+      d.appendChild(s);
+      if (c.diff) d.appendChild(el("p", "", "Difference: " + c.diff));
+      if (c.passage) d.appendChild(el("blockquote", "", c.passage));
+      box.appendChild(d);
+    });
+  }
+  (links || []).forEach(l => {
+    const row = el("div", "lk " + l.kind);
+    row.appendChild(el("span", "", l.host || l.url));
+    const warn = el("span", "warn", l.warning);
+    warn.hidden = true;
+    const btn = el("button", "link", l.kind === "blocked" ? "Why not a link?" : "Open link...");
+    btn.type = "button";
+    let armed = false;
+    btn.addEventListener("click", (e) => {
+      if (!e.isTrusted) return;
+      warn.hidden = false;
+      if (l.kind === "blocked") return;
+      if (!armed) { armed = true; btn.textContent = "Open " + l.url; return; }
+      window.open(l.url, "_blank", "noopener,noreferrer");
+    });
+    row.append(btn, warn);
+    box.appendChild(row);
+  });
+  return box.childNodes.length ? box : null;
+}
+function say(log, who, text, web, sources, cites, links) {
   const t = el("div", "turn " + who);
   const w = el("div", "who", who === "you" ? "You" : "Copilot");
   if (who === "copilot") w.appendChild(el("span", "unverified", "unverified"));
@@ -410,6 +457,8 @@ function say(log, who, text, web, sources) {
     if (n) d.appendChild(ul);
     body.appendChild(d);
   }
+  const prov = who === "copilot" ? provenance(cites, links) : null;
+  if (prov) body.appendChild(prov);
   t.append(w, body);
   return push(log, t);
 }
@@ -704,7 +753,7 @@ function ended(ev) {
     d.append(document.createTextNode(" "), u);
   }
   push($("task-log"), d);
-  if (ev.answer) say($("task-log"), "copilot", ev.answer, false);
+  if (ev.answer) say($("task-log"), "copilot", ev.answer, false, [], ev.cites, ev.links);
   busy("task", "");
 }
 
@@ -920,7 +969,7 @@ async function stream() {
 }
 function handle(ev) {
   const t = $("task-log"), c = $("chat-log");
-  if (ev.type === "reply") { busy("chat", ""); say(c, "copilot", ev.text, ev.web, ev.sources); }
+  if (ev.type === "reply") { busy("chat", ""); say(c, "copilot", ev.text, ev.web, ev.sources, ev.cites, ev.links); }
   else if (ev.type === "error") { busy("chat", ""); busy("task", ""); push(ev.where === "chat" ? c : screen === "task" ? t : c, el("div", "error", ev.text)); }
   else if (ev.type === "attached") { attached(ev); }
   else if (ev.type === "file") { fileRow(ev); }

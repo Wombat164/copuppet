@@ -49,8 +49,12 @@ def label_of_file(path: Path) -> str:
     return "private"
 
 
-def load(path: str, select_spec: str = "", *, sid: str = "s1", keep_links: bool = False) -> Attachment:
-    """Read, neutralise and redact a document; mark each line [sid.pN | anchor]. Nothing leaves the PC here."""
+def load(path: str, select_spec: str = "", *, sid: str = "s1", keep_links: bool = False,
+         register=None) -> Attachment:
+    """Read, neutralise and redact a document; mark each line [sN.pM | anchor]. With a register (#152) the source is
+    registered there, so citations in Copilot's replies can be checked; without one it gets the id `sid`. Nothing
+    leaves the PC here."""
+    from .provenance import Register
     from .policy import Policy
     p = Path(str(path).strip().strip('"')).expanduser()
     try:
@@ -67,14 +71,18 @@ def load(path: str, select_spec: str = "", *, sid: str = "s1", keep_links: bool 
         raise AttachError(str(e)) from None
     raw = [(x.get("anchor", ""), x.get("text", "")) for x in res.get("passages") or []]
     passages, found = prepare(raw, Policy(p.parent), keep_links=keep_links)
-    idx = list(range(len(passages)))
+    sha = docgate.sha256(data)
+    label = label_of_file(p)
+    src = (register or Register()).add("document", p.name, sha, label, passages,
+                                       sid=None if register is not None else sid)
+    idx = list(range(len(src.passages)))
     if select_spec:
         try:
-            idx = select(select_spec, fmt, [a for a, _ in passages])
+            idx = select(select_spec, fmt, [x.anchor for x in src.passages])
         except SelectError as e:
             raise AttachError(f"select did not match: {e}") from None
-    lines = [f"[{sid}.p{i + 1} | {passages[i][0]}] {passages[i][1]}" for i in idx]
-    return Attachment(name=p.name, fmt=fmt, size=len(data), sha=docgate.sha256(data), label=label_of_file(p),
+    lines = [f"[{src.passages[i].id} | {src.passages[i].anchor}] {src.passages[i].text}" for i in idx]
+    return Attachment(name=p.name, fmt=fmt, size=len(data), sha=sha, label=label,
                       lines=lines, found=found, missing=not_read(fmt, res.get("counts") or {}),
                       notes=list(res.get("notes") or []))
 

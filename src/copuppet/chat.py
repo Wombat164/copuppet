@@ -46,6 +46,19 @@ def _is_doc(rest: str) -> bool:
     return is_document(_split_path(rest)[0])
 
 
+def provenance_notes(text: str, register) -> list:
+    """#152: what Copilot cited, checked against what it was given, and the links it wrote with their warning."""
+    from .provenance import check, footer, links
+    out = []
+    f = footer(check(text, register))
+    if f:
+        out.append(f)
+    risky = [x for x in links(text) if x["kind"] != "web"]
+    if risky:
+        out.append("Links to check before opening:\n" + "\n".join(f"  {x['url']}: {x['warning']}" for x in risky))
+    return out
+
+
 def safe_text(text: str) -> str:
     """Untrusted reply text made safe to print on a terminal."""
     return _CTRL.sub("", _ANSI.sub("", text or ""))
@@ -127,7 +140,8 @@ def list_skills(out=print) -> None:
         out(f"  note: {n}")
 
 
-def attach_document(runner, session, line: str, *, brief: str, out, read, interactive: bool, count: int):
+def attach_document(runner, session, line: str, *, brief: str, out, read, interactive: bool, count: int,
+                    register=None):
     """/attach or /file with a document: card per window, then fed to the chat. Returns the session."""
     from .approvals import Broker, terminal
     from .attach import AttachError, approved_text, load, usage
@@ -141,7 +155,7 @@ def attach_document(runner, session, line: str, *, brief: str, out, read, intera
         out(text)
         return read("Send this to Copilot? [y/N] ").strip().lower() in ("y", "yes", "j", "ja")
     try:
-        att = load(path, sel if cmd == "/attach" else "", sid=f"s{count}")
+        att = load(path, sel if cmd == "/attach" else "", sid=f"s{count}", register=register)
         if session is None:
             out("(starting Copilot; the first message takes a few seconds longer)")
             session = runner.session(reset=True, brief=brief)
@@ -159,8 +173,9 @@ def attach_document(runner, session, line: str, *, brief: str, out, read, intera
         text = approved_text(att, broker)
         session.mark(att.label, att.name)
         n = session.feed(att.name, text)
-        out(f"(sent {att.name} to Copilot in {n} part(s); ask your question about it, citing lines like "
-            f"[s{count}.p3])")
+        first = att.lines[0].split(" ", 1)[0].strip("[").split(".")[0]
+        out(f"(sent {att.name} to Copilot in {n} part(s); ask your question about it; Copilot cites lines like "
+            f"[{first}.p3])")
     except (AttachError, ValueError, BackendError) as e:
         out(f"copuppet: {safe_text(str(e))}")
     return session
@@ -177,6 +192,8 @@ def run(runner, *, brief: str = "", out=print, read=input, interactive: bool | N
     rotations = 0
     attached = 0
     interactive = sys.stdin.isatty() if interactive is None else interactive
+    from .provenance import Register
+    register = Register()                              # #152: the sources this chat was given
     while True:
         try:
             line = read("you> ").strip()
@@ -195,6 +212,7 @@ def run(runner, *, brief: str = "", out=print, read=input, interactive: bool | N
             continue
         if line == "/new":
             session, rotations = None, 0
+            register = Register()
             out("(a fresh session starts with your next message)")
             continue
         if line == "/skills":
@@ -203,7 +221,7 @@ def run(runner, *, brief: str = "", out=print, read=input, interactive: bool | N
         if line.startswith("/attach") or (line.startswith("/file ") and _is_doc(line[6:])):
             attached += 1
             session = attach_document(runner, session, line, brief=brief, out=out, read=read,
-                                      interactive=interactive, count=attached)
+                                      interactive=interactive, count=attached, register=register)
             rotations = session.rotations if session is not None else 0
             continue
         if line.startswith("/file"):
@@ -250,6 +268,8 @@ def run(runner, *, brief: str = "", out=print, read=input, interactive: bool | N
                 out(f"(the new chat no longer has {', '.join(lost)}; /file it again if you need it)")
             rotations = session.rotations
         out("copilot> " + safe_text(reply.text))
+        for note in provenance_notes(reply.text, register):       # #152
+            out(safe_text(note))
         if "web_citation" in (getattr(reply, "markers", None) or []):      # #132
             from .trifecta import sources_line
             out(safe_text(sources_line(list(getattr(reply, "sources", None) or []))))
