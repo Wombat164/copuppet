@@ -175,7 +175,7 @@ class Runner:
             raise PermissionError("driver mode needs a work folder; start copuppet with --root DIR")
         effects = ("read",) + (("write-local",) if self.cfg.allow_writes else ()) + \
             (("edit-text",) if self.cfg.allow_edits else ()) + \
-            (("write-document",) if "write" in (self.cfg.docs or ()) else ())          # #151 S4
+            (("write-document",) if {"write", "office"} & set(self.cfg.docs or ()) else ())   # #151 S4, S10
         from .skin import read_config
         labels = read_config().get("labels") or {}                     # CM-69: the person's folder labels
         return Policy(Path(self.cfg.root), effects=effects,

@@ -43,6 +43,7 @@ SWITCHES = {          # name -> (label, risky): risky ones need the name typed t
     "keep_links": ("Keep links and images in Copilot's replies as they are", True),
     "docs_read": ("Let Copilot read PDF, Word, Excel and PowerPoint files in the folder", False),
     "docs_write": ("Let Copilot make Word, Excel, PowerPoint and PDF files", False),
+    "office_automation": ("Let copuppet use Word, Excel or PowerPoint on this PC for PDFs and recalculation", True),
 }
 SWITCH_HELP = {       # name -> (what it allows, what to keep in mind), shown under each switch
     "allow_writes": ("Copilot can create new files, only inside the folder's _copuppet_out; you OK each one.",
@@ -60,6 +61,10 @@ SWITCH_HELP = {       # name -> (what it allows, what to keep in mind), shown un
     "docs_write": ("Copilot supplies the content; copuppet builds the file in the folder's _copuppet_out and you "
                    "OK each file after reading all of its text.",
                    "Files are marked as from the internet, so Office opens them in Protected View."),
+    "office_automation": ("After your OK, copuppet starts Word, Excel or PowerPoint invisibly, with macros "
+                          "disabled, to make a PDF or recalculate a workbook; you see the result before it is "
+                          "written.", "Works only when Office is installed. On your own files Protected View is "
+                          "skipped; an invisible Office runs for up to two minutes."),
 }
 
 
@@ -182,7 +187,8 @@ class App:
     def task_config(self, folder: str):
         s = self.switches
         code = tuple(x for x, k in (("python", "code_python"), ("powershell", "code_powershell")) if s[k])
-        docs = tuple(x for x, k in (("read", "docs_read"), ("write", "docs_write")) if s.get(k))
+        docs = tuple(x for x, k in (("read", "docs_read"), ("write", "docs_write"),
+                                    ("office", "office_automation")) if s.get(k))
         attach = tuple((a["name"], str(a["path"])) for a in self.attachments.values() if a.get("for") == "task")
         return dataclasses.replace(self.runner.cfg, root=folder, allow_writes=s["allow_writes"],
                                    allow_edits=s["allow_edits"], code=code, keep_links=s["keep_links"], docs=docs,

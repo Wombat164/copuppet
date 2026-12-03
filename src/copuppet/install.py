@@ -290,6 +290,23 @@ def probe_documents() -> dict:
 _PROBE: dict = {}
 
 
+def office_checks(rep: Report) -> None:
+    """CM-87 (S10): read only; nothing starts Office."""
+    from . import office
+    apps = office.installed()
+    rep.add(Check("office", "Microsoft Office", "With Office, copuppet can make PDFs with Office's own layout and "
+                  "recalculate workbooks (switch office automation on).", OK,
+                  ", ".join(office.NAMES[a] for a in ("word", "excel", "powerpoint") if a in apps) if apps else
+                  "not installed: Office automation is off (a supported state; the built-in writers still work)"))
+    if apps:
+        mode = office.language_mode()
+        rep.add(Check("office-ps", "PowerShell for Office", "Office is started through PowerShell; a PC that limits "
+                      "PowerShell blocks it.", OK if mode == "FullLanguage" else WARN,
+                      f"PowerShell runs in {mode or 'an unknown'} mode",
+                      "" if mode == "FullLanguage" else
+                      "this PC limits PowerShell, so Office automation is not available; the built-in writers work"))
+
+
 def document_checks(rep: Report) -> None:
     import importlib.metadata as md
     import os
@@ -346,6 +363,7 @@ def document_checks(rep: Report) -> None:
                   WARN if no else OK, ("cannot be marked in: " + ", ".join(no)) if no else
                   "files can be marked here",
                   "files written there open without Protected View; the approval says so each time" if no else ""))
+    office_checks(rep)
     d = discover()
     rep.add(Check("skills", "Guides", "Instructions copuppet gives Copilot for each kind of file.",
                   OK if d.manifest_ok else FAIL,

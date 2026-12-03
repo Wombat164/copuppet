@@ -40,6 +40,7 @@ KINDS = {
     "write-document": frozenset({"approve", "exact", "hidden"}),   # #151 S4: a produced file, its whole preview
     "undo": frozenset({"approve", "exact", "hidden"}),             # #155: files go back to their backups
     "skill-trust": frozenset({"approve", "exact", "hidden", "trusted"}),   # #151 S9: a guide of the person's own
+    "office": frozenset({"approve", "exact", "hidden", "trusted"}),        # #151 S10: start Office on this PC
 }
 TTL_S = 600            # an approval not answered in ten minutes is refused
 SLEEP_GAP_S = 60       # wall clock and monotonic clock disagreeing by this much means the PC slept meanwhile

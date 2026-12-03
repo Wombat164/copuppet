@@ -85,7 +85,9 @@ class DriverResult:
 UNTRUSTED_WORD = "untrusted"
 APPROVAL_KIND = {"write_file": "write-output", "create_file": "edit", "replace_in_file": "edit",
                  "edit_with_python": "edit", "run_powershell": "script", "remember": "memory-keep",
-                 "recall": "memory-read", "read_document": "document-send", "write_document": "write-document"}
+                 "recall": "memory-read", "read_document": "document-send", "write_document": "write-document",
+                 "convert_with_office": "office"}
+ALSO_NEEDS = {"convert_with_office": ("write-document",)}     # its result is a produced file with its own card
 
 
 def _sha(text: str) -> str:
@@ -174,7 +176,13 @@ class Driver:
                         and (personal or not v.get("personal"))
                         and (not v.get("code") or v["code"] in self.code)
                         and (not v.get("docs") or v["docs"] in self.docs or (v["docs"] == "read" and self.attached))
-                        and (k not in APPROVAL_KIND or self.approvals.can(APPROVAL_KIND[k]))}
+                        and (k not in APPROVAL_KIND or self.approvals.can(APPROVAL_KIND[k]))
+                        and all(self.approvals.can(x) for x in ALSO_NEEDS.get(k, ()))}
+        if "convert_with_office" in self.catalog:                # CM-85: only when Office can run here
+            from .office import unavailable
+            self.office_missing = unavailable()
+            if self.office_missing:
+                self.catalog.pop("convert_with_office")
         self._init_skills()
         self.session.brief = self._brief                         # rotation hand-over comes from Python's state
 
@@ -199,6 +207,7 @@ class Driver:
         self.doc_read: dict = {}               # path -> file sha of documents read in this run (based_on, S4)
         self.drafts: dict = {}                 # output path -> {"content", "next"}: write_document parts (S4)
         self.produced: list = []               # full paths of documents written in this task (S7)
+        self.written: dict = {}                # S10: full path -> sha256 of each document this run wrote
         self.changed = 0                       # #155: change-made entries journalled in this task
 
     def _chat_id(self):
@@ -537,6 +546,14 @@ class Driver:
             card += "Links in the file (the whole target each one opens):\n" + "\n".join(
                 f"  {n}. {visible(t)}" for n, t in enumerate(counts["targets"], 1)) + "\n"
         card += f"--- the file's text, read back from the built file ({len(shown):,} characters) ---\n" + shown
+        return self._deliver(target, name, fmt, data, sha, motw, card, step_id,
+                             record={"based_on": based[1].id if based else None, "links": counts.get("links", 0)})
+
+    def _deliver(self, target, name: str, fmt: str, data: bytes, sha: str, motw: bool, card: str, step_id: str,
+                 record: dict) -> dict:
+        """A produced file (S4, S10): the card bound to its bytes, then exactly those bytes, new file only, marked
+        as from the internet before the data lands, read back and compared, journalled for undo."""
+        from . import docgate, docwrite
         if not self.approvals.request("write-document", card, paths=[name], capability="write-document"):
             return {"ok": False, "observation": "the person declined writing this document; do not send it again: "
                                                 "ask_user what to change, or continue with the next step"}
@@ -570,11 +587,91 @@ class Driver:
         self.produced.append(str(target))
         from .undo import journal
         journal(self.policy, "created", target)
+        self.written[str(target)] = sha
         self.session.ledger.append("document-written", step_id=step_id, name=name, fmt=fmt, bytes=len(data),
-                                   sha=sha, motw=marked_ok, based_on=based[1].id if based else None,
-                                   links=counts.get("links", 0))
+                                   sha=sha, motw=marked_ok, **record)
         return {"ok": True, "observation": f"wrote {name} ({len(data):,} bytes)"
                                            + ("" if marked_ok else "; it is not marked as from the internet")}
+
+    def _convert_with_office(self, action, step_id: str) -> dict:
+        """#151 S10 (CM-85): card 1 (kind office, a trusted person) starts Word, Excel or PowerPoint invisibly on a
+        copy, through copuppet's fixed script; the result is a produced file with card 2 (write-document)."""
+        from . import docgate, docwrite, office
+        from .edits import visible
+        from .policy import PolicyError
+        a = action.args
+        rel, to = str(a["path"]), str(a["to"]).strip().lower()
+        try:
+            src = self.policy.resolve(rel)
+        except (PolicyError, PermissionError) as e:
+            return {"ok": False, "observation": f"not converted: {e}"}
+        fmt = src.suffix.lower().lstrip(".")
+        problem = office.unavailable(fmt, to)
+        if problem:
+            return {"ok": False, "observation": f"not converted: {problem}"}
+        if not src.is_file():
+            return {"ok": False, "observation": f"not converted: {rel} is not a file"}
+        if src.stat().st_size > docgate.MAX_DOC_BYTES:
+            return {"ok": False, "observation": "not converted: the file is too large"}
+        data = src.read_bytes()
+        sha = docgate.sha256(data)
+        ours = self.written.get(str(src)) == sha
+        app, image, _ = office.APPS[fmt]
+        if app == "powerpoint" and office.running(image):
+            return {"ok": False, "observation": "not converted: PowerPoint is open on this PC and copuppet never "
+                                                "touches open presentations; ask_user to close it, or write the "
+                                                "PDF with write_document instead"}
+        what = "to PDF" if to == "pdf" else "recalculated, as a new workbook"
+        stem = Path(rel).stem
+        card = (f"Start Microsoft {office.NAMES[app]}, invisibly, to convert {visible(rel)} {what} "
+                f"(sha256 {sha}). Macros are disabled, the file is opened read-only from a copy, links are not "
+                f"updated, and {office.NAMES[app]} is closed after at most {office.TIMEOUT_S} seconds. Your open "
+                f"{office.NAMES[app]} windows are not touched. The result is shown to you before it is written.\n")
+        if not ours:
+            card += ("WARNING: this is your own file, not one copuppet made in this task. Opening it this way skips "
+                     "Protected View; macros stay disabled.\n")
+        if not self.approvals.request("office", card, paths=[rel], capability="office"):
+            return {"ok": False, "observation": "the person declined starting Office; do not ask again for this "
+                                                "file"}
+        res = office.convert(data, fmt, to)
+        self.session.ledger.append("office", step_id=step_id, app=app, version=res["version"], to=to, sha=sha[:16],
+                                   own=not ours, seconds=res["seconds"], ok=res["ok"],
+                                   pid_known=res["pid"] is not None, ended=res["ended"] or None)
+        if not res["ok"]:
+            if res["ended"] and res["ended"] != "killed":
+                self.show("note", res["reason"])
+            return {"ok": False, "observation": f"not converted: {res['reason']}"}
+        out = res["data"]
+        ofmt = "pdf" if to == "pdf" else "xlsx"
+        try:
+            target = self.policy.resolve_document(office.out_name(stem, to))
+        except (docgate.DocError, PolicyError) as e:
+            return {"ok": False, "observation": f"not converted: {e}"}
+        n = 2
+        while target.exists() and n < 100:
+            target = self.policy.resolve_document(office.out_name(f"{stem}-{n}", to))
+            n += 1
+        name = target.relative_to(self.policy.output).as_posix()
+        try:
+            back = docgate.run("read", ofmt, out, {"inventory": True, "formulas": True}, name=name)
+        except docgate.DocError as e:
+            self.session.ledger.append("document-build-error", step_id=step_id, fmt=ofmt, problem=str(e)[:200])
+            return {"ok": False, "observation": "copuppet could not read back what Office made; nothing was written"}
+        shown = docwrite.preview(back.get("passages") or [], ofmt)
+        if len(shown) > docwrite.MAX_PREVIEW:
+            return {"ok": False, "observation": f"not written: the result is too large to show for approval "
+                                                f"({len(shown):,} characters of text, at most "
+                                                f"{docwrite.MAX_PREVIEW:,})"}
+        osha = docgate.sha256(out)
+        motw = docwrite.can_mark(self.policy.output if self.policy.output.exists() else self.policy.root)
+        card2 = (f"{office.NAMES[app]} made a NEW file {visible(name)} in the output folder from {visible(rel)} "
+                 f"({docgate.NAMES[ofmt]}, {len(out):,} bytes, sha256 {osha}).\n"
+                 + ("It is marked as from the internet, so Office opens it in Protected View.\n" if motw else
+                    "This folder cannot carry the 'from the internet' mark, so Office will open the file without "
+                    "Protected View.\n")
+                 + f"--- the file's text, read back from the new file ({len(shown):,} characters) ---\n" + shown)
+        return self._deliver(target, name, ofmt, out, osha, motw, card2, step_id,
+                             record={"office": app, "from_sha": sha[:16]})
 
     # ---------- prompts ----------
     def _brief(self) -> str:
@@ -637,6 +734,11 @@ class Driver:
                          "use_skill('<docx|xlsx|pptx|pdf>', 'write') shows it). A long file goes in parts: part=1, "
                          "2, ... with final=false until the last. The person approves the whole file before it is "
                          "written.")
+        if "convert_with_office" in self.catalog:  # #151 S10
+            parts.append("Office: convert_with_office(path, to) has Word, Excel or PowerPoint on this PC make a PDF "
+                         "(to=\"pdf\") of a .docx, .xlsx or .pptx, or recalculate an .xlsx (to=\"recalculated\") as "
+                         "a new workbook. Use it only when Office's own layout or calculated values matter; the "
+                         "person approves starting Office and then the new file.")
         if "write_file" in self.catalog:          # live relay run: the stand-in had to guess "output/missing.md"
             parts.append("Writing: write_file creates a NEW file in your own output folder; give only a file name "
                          "such as notes.md (a subfolder is allowed, no other location). Existing files are never "
@@ -888,6 +990,8 @@ class Driver:
                     result = self._read_document(action, step_id)
                 elif action.name == "write_document":
                     result = self._write_document(action, step_id)
+                elif action.name == "convert_with_office":
+                    result = self._convert_with_office(action, step_id)
                 else:
                     result = A.run(action, self.policy, plan=self.plan, confirm=self.confirm, ask=self.ask,
                                    admit=self._admit)

@@ -14,6 +14,10 @@ Documents, a window first, and calibration that spares Copilot's daily allowance
   window you chose; a first start or an update offers only the setup steps that are missing or new.
 - Calibration (#184): one run a day by default, about 6 to 10 prompts, used provisionally from the first run, so
   `serve` starts the same day and your daily Copilot allowance stays free.
+- Office on this PC (#151 S10): with the new switch (`drive --docs office`, or in the app's Settings) Copilot can
+  have Word, Excel or PowerPoint make a PDF with Office's own layout, or recalculate a workbook. You OK starting
+  Office, then the new file. Macros stay disabled, files open read-only, and Office is closed after at most two
+  minutes. `doctor` reports whether Office and PowerShell allow it.
 - Open WebUI as a second window (#180, #182): setup can install Open WebUI 0.13.4 in copuppet's folder, checked
   against shipped hashes, and lock it down (this PC only, sign-in on, no code execution, tools or web search, one
   Copilot turn per message). Start it with 'copuppet (Open WebUI)' or `copuppet openwebui`. A file you attach there

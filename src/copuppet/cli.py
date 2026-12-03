@@ -106,7 +106,7 @@ def main(argv=None) -> int:
         d.add_argument("--code", action="append", choices=("python", "powershell"), default=[],
                        help="python: short scripts that only compute over files Copilot names (run without asking); "
                             "powershell: short read-only scripts you approve one by one")
-        d.add_argument("--docs", action="append", choices=("read", "write"), default=[],
+        d.add_argument("--docs", action="append", choices=("read", "write", "office"), default=[],
                        help="read: Copilot may read .docx, .pdf, .xlsx and .pptx files in the folder; you see each "
                             "document's exact text before it is sent. write: Copilot may make new Word files in the "
                             "output folder; you see the whole file's text before it is written")
