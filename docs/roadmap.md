@@ -84,6 +84,11 @@ The work goes in this order. Each step's rules land with it (docs/model.md, Skil
    - #138 the live installer check.
 7. **Office automation** (S10, CM-85).
 
+**Golden path** (operator, 2026-12-03): onboarding ends in a GUI, and Open WebUI is that GUI.
+- #180: the wizard installs and configures Open WebUI safely (CM-96), with the app as the fallback.
+- #178: the deployment state and a start-up check, so a bare `python -m copuppet` opens the chosen GUI.
+- Both belong to the default experience, so neither is deferrable.
+
 Deferral line if 0.1.8 runs long, last first: S10 Office, then #154, then #150, then S9 user skills, then PDF writing
 (PDF stays read-only), then PowerPoint writing; each moves to 0.1.9. Not deferrable: steps 1, 2 (Excel), 3 and 4,
 because they carry the containment, the approvals and the default experience.

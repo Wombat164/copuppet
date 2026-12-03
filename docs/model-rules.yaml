@@ -568,6 +568,12 @@ rules:
     seam: registers, person
     statement: 'Decide loop: copuppet extracts the open decisions, computes which blocks which and asks the one that unblocks most first; a recorded precedent yields a proposed answer, not a question; each item is typed (design choice; fact to establish, never multiple choice; external dependency; blocked); each question carries context cited from the source of truth, what it unblocks, 2 to 4 options differing in one dimension and a recommended path with the strongest argument against it; the answer is a decision approval only a trusted person can give, and Copilot never records a decision; after each answer the graph is recomputed and neighbours are flagged for a recheck; a MADR-style record is rendered at the end.'
     issue: 175
+  - id: CM-96
+    kind: rule
+    status: planned
+    seam: agent
+    statement: 'The setup wizard recommends a GUI and installs and configures Open WebUI by default: pinned, in user scope, its size stated; listening on 127.0.0.1 only with sign-in on; no code execution, tools, functions or web search; copilot-local for its tasks with tags, follow-ups and autocomplete off; its own serve key; one Start-menu entry that starts serve and Open WebUI and opens the browser. When it cannot be installed or started the wizard says why and offers the app; the terminal is offered as the advanced choice.'
+    issue: 180
   - id: H-10
     kind: hypothesis
     status: open
