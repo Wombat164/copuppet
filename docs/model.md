@@ -748,6 +748,23 @@ scope.
   127.0.0.1. Open WebUI's extraction and retrieval are off. A decline or a timeout sends nothing, and the tool is
   installed by the wizard, never fetched.
 
+**Built (#178): the setup record and the start-up check.**
+- The wizard writes `~/.copuppet/deployment.json` when it finishes: the version, the front end, and each step
+  (skin, frontend, shortcut, documents) with its step version.
+- A new copuppet raises a step's version when the step changed. 0.1.8 raises the front-end step, because the golden
+  path became a window.
+- Before chat, app, serve, drive, mcp, ask and calibrate, a check offers the missing or new steps with their reasons
+  and runs the wizard only after a yes at a terminal. "Later" is remembered for that version.
+- Without a person nothing is asked. A pending step is one stderr line.
+- A bare `python -m copuppet` opens the chosen front end: the app, serve for Chatbox, or the terminal chat.
+- The wizard lists the app first (recommended) and the terminal last (for advanced users). Doctor reports the
+  record.
+
+- **CM-98** (enforced): A finished setup wizard records the version, the chosen front end and each step's version.
+  Before chat, app, serve, drive, mcp, ask and calibrate, a start-up check offers the missing or new steps with
+  their reasons and runs the wizard only after a yes at a terminal. "Later" is remembered for that version, and
+  without a person nothing is asked or run. A bare `python -m copuppet` opens the chosen front end.
+
 - **CM-96** (planned): The setup wizard recommends a GUI: copuppet's app first, and Open WebUI second. Open WebUI is
   installed and configured by the wizard: pinned, in user scope and its size stated. It listens on 127.0.0.1 only
   with sign-in on, and has no code execution, tools, functions or web search. It uses copilot-local for its tasks

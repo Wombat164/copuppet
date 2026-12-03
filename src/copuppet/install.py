@@ -32,10 +32,11 @@ STATE = INSTALL_ROOT / "install-state.json"
 START_MENU = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "Microsoft" / "Windows" / \
     "Start Menu" / "Programs" / "copuppet"
 MARKER = ".copuppet-created"
-FRONT_ENDS = {
-    "none": "No window: you use copuppet in the terminal or from an MCP client.",
-    "app": "The copuppet app: a small window (Edge, nothing to install) to chat and let Copilot work on a folder.",
+FRONT_ENDS = {          # the golden path first (operator, 2026-12-03): a window, copuppet's own app
+    "app": "The copuppet app (recommended): a small window (Edge, nothing to install) to chat and let Copilot work "
+           "on a folder, with your OK for every change.",
     "chatbox": "Chatbox: a chat app you install yourself from chatboxai.app; copuppet connects it to Copilot.",
+    "none": "Terminal only (for advanced users): copuppet chat, ask and drive in the terminal, or an MCP client.",
 }
 CHATBOX_SITE = "https://chatboxai.app/"
 EDGE_POLICY_KEYS = ("RemoteDebuggingAllowed", "BrowserSignin", "URLBlocklist", "DeveloperToolsAvailability")
@@ -236,6 +237,14 @@ def diagnose(*, online: bool = True) -> Report:
         rep.add(Check("clients", "App keys for serve", "Each app that talks to serve has its own key.",
                       detail=", ".join(f"{k} ({v})" for k, v in clients.items())))
     document_checks(rep)
+    from .deployment import status as deployment_status
+    kind, state, todo = deployment_status()
+    rep.add(Check("deployment", "Setup record", "What copuppet install has set up, so a new version can offer only "
+                  "its new steps.", OK if kind == "ok" else WARN,
+                  {"ok": f"set up with copuppet {(state or {}).get('version', '?')}; nothing pending",
+                   "missing": "copuppet install has not finished on this PC yet",
+                   "pending": "new setup steps: " + ", ".join(s for s, _ in todo)}[kind],
+                  "" if kind == "ok" else f"run {command()} install"))
     return rep
 
 
@@ -480,12 +489,13 @@ def install(args, *, ask=input, out=print) -> int:
                 f"web_citation: \"{WEB_CITATION_HINT}\"")
     cfg = read_config()
     current = cfg.get("frontend")
-    if not current or getattr(args, "change", False):
-        out("How do you want to use copuppet?")
+    if not current or getattr(args, "change", False) or "frontend" in (getattr(args, "pending", None) or []):
+        out("How do you want to use copuppet?" + (f" (now: {current}; Enter keeps it)" if current else ""))
         keys = list(FRONT_ENDS)
         for i, k in enumerate(keys, 1):
             out(f"  {i}. {FRONT_ENDS[k]}")
-        pick = ask(f"Choose 1-{len(keys)} [2]: ").strip() or "2"
+        default = str(keys.index(current) + 1) if current in keys else "1"
+        pick = ask(f"Choose 1-{len(keys)} [{default}]: ").strip() or default
         choice = keys[int(pick) - 1] if pick.isdigit() and 1 <= int(pick) <= len(keys) else "app"
         if not dry:
             cfg["frontend"] = choice
@@ -500,6 +510,9 @@ def install(args, *, ask=input, out=print) -> int:
         rc = _setup_chatbox(dry=dry, yes=yes, ask=ask, out=out)
         if rc:
             return rc
+    if not dry:                                       # #178: what setup has done, at which step versions
+        from .deployment import write as write_deployment
+        write_deployment(current)
     out("")
     out(_next_steps(current))
     return 0

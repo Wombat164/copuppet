@@ -194,12 +194,22 @@ def main(argv=None) -> int:
     ini = sub.add_parser("init-skin", help="copy the packaged example skin to DIR as the start of your own")
     ini.add_argument("dir")
     a = ap.parse_args(argv)
-    if a.cmd is None:                                 # `python -m copuppet` alone: chat when a person is there
-        if sys.stdin.isatty() and sys.stdout.isatty():
-            a = ap.parse_args(["chat"])
-        else:
+    interactive = sys.stdin.isatty() and sys.stdout.isatty()
+    if a.cmd in (None, "chat", "app", "serve", "drive", "mcp", "ask", "calibrate"):
+        from .deployment import gate                  # #178: setup missing or new steps after an update
+        rc = gate(interactive=interactive, err=lambda s: print(s, file=sys.stderr))
+        if rc is not None:
+            return rc
+    if a.cmd is None:                                 # `python -m copuppet` alone: the front end the person chose
+        if not interactive:
             ap.print_help()
             return 2
+        from .skin import read_config
+        front = read_config().get("frontend") or "none"
+        a = ap.parse_args({"app": ["app"], "chatbox": ["serve"]}.get(front, ["chat"]))
+        if front == "chatbox":
+            print("copuppet: serving Copilot for Chatbox; open Chatbox and pick the model 'Copilot'. Ctrl+C stops.",
+                  file=sys.stderr)
     if a.cmd == "config":
         return config_cmd(a)
     if a.cmd == "chat":
