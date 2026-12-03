@@ -875,7 +875,7 @@ scope.
   Open WebUI's database while Open WebUI is stopped, so updating copuppet updates the filter.
 - Uninstall removes copuppet's Open WebUI folder, including its chats, after listing it.
 
-- **CM-97** (partial): In Open WebUI, a document reaches Copilot only through copuppet's own shipped tool. The tool
+- **CM-97** (enforced): In Open WebUI, a document reaches Copilot only through copuppet's own shipped tool. The tool
   hands the file unchanged to the contained worker, and the document-send card is shown and decided by copuppet on
   127.0.0.1. Open WebUI's extraction and retrieval are off. A decline or a timeout sends nothing, and the tool is
   installed by the wizard, never fetched.
