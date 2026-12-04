@@ -184,8 +184,11 @@ def test_serve_offers_to_calibrate_and_starts_when_the_person_says_yes(tmp_path,
     with pytest.raises(P.StartError, match="Next: .*calibrate, then start serve again"):
         P.prepare(args, ask=lambda q: asked.append(q) or False)
     assert "recall 0 of 3" in asked[0] and closed                 # declined: nothing sent, the browser closed
+    stopped = []
+    fake.backend.close = lambda: stopped.append(1)
     runner, limits, _ = P.prepare(args, ask=lambda q: True)
     assert runner is fake and limits.calibrated
+    assert stopped                    # live: the browser is reopened by serve's own worker thread, not reused across threads
     _store(tmp_path / "empty", monkeypatch)
     with pytest.raises(P.StartError):                         # nobody to ask (no console): refuse, as before
         P.prepare(args, ask=None)

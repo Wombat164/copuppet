@@ -3,7 +3,8 @@
 Decided 2026-12-01 (installer red team 17, decide loop):
 - Re-running repairs: every check looks before it acts; a fix runs only after the person's yes; `doctor` never
   changes anything (`--json` for IT, stable check ids, exit code 0 fine / 1 warnings / 2 problems).
-- Front ends offered: none (terminal and MCP), the copuppet app, Chatbox. Open WebUI and opencode stay recipes.
+- Front ends offered: the copuppet app (recommended), Open WebUI (installed and locked down by the wizard, #180,
+  CM-96), Chatbox, none (terminal and MCP). opencode stays a recipe.
 - A GUI app gets its own stable token (ClientTokens), listed and revocable; serve's own token still rotates.
 - Calibration only when serve is needed (Chatbox).
 - User scope only: no admin, no services, no autostart, no policy changes. What the wizard creates is listed in a
@@ -35,6 +36,8 @@ MARKER = ".copuppet-created"
 FRONT_ENDS = {          # the golden path first (operator, 2026-12-03): a window, copuppet's own app
     "app": "The copuppet app (recommended): a small window (Edge, nothing to install) to chat and let Copilot work "
            "on a folder, with your OK for every change.",
+    "openwebui": "Open WebUI: a full chat website on this PC only; copuppet installs it (about 2.7 GB) and locks "
+                 "it down. Files you attach there still need your OK in copuppet.",
     "chatbox": "Chatbox: a chat app you install yourself from chatboxai.app; copuppet connects it to Copilot.",
     "none": "Terminal only (for advanced users): copuppet chat, ask and drive in the terminal, or an MCP client.",
 }
@@ -529,11 +532,98 @@ def install(args, *, ask=input, out=print) -> int:
         rc = _setup_chatbox(dry=dry, yes=yes, ask=ask, out=out)
         if rc:
             return rc
+    if current == "openwebui":
+        rc = _setup_openwebui(dry=dry, yes=yes, ask=ask, out=out)
+        if rc == 3:                                   # it could not be installed: the app instead (CM-96)
+            if not dry and yes("Use the copuppet app instead?"):
+                current = "app"
+                cfg["frontend"] = "app"
+                write_config(cfg)
+            else:
+                return 1
+        elif rc:
+            return rc
     if not dry:                                       # #178: what setup has done, at which step versions
         from .deployment import write as write_deployment
         write_deployment(current)
     out("")
     out(_next_steps(current))
+    return 0
+
+
+def _calibrated_or_ask(*, dry, yes, out, who: str) -> bool:
+    from .provider import known_limits
+    from .skin import resolve
+    try:
+        if known_limits(resolve(None)[0].name) is not None:
+            return True
+    except Exception:  # noqa: BLE001
+        pass
+    out(f"{who} talks to copuppet serve, which needs Copilot's limits: one short calibration run (about 6 to 10 "
+        "paced prompts); the limits are used from the first run.")
+    if dry or not yes("Calibrate now?"):
+        out(f"Later: {command()} calibrate")
+        return False
+    subprocess.run([sys.executable, "-m", "copuppet", "calibrate"], check=False)
+    return True
+
+
+def _setup_openwebui(*, dry, yes, ask, out, getpass=None) -> int:
+    """#180 (CM-96): install Open WebUI pinned and hash-checked, lock it down, create the one account, add
+    copuppet's document filter, add a Start-menu entry. 3 means it could not be installed (offer the app)."""
+    from . import openwebui as owui
+    if not owui.installed():
+        problem = owui.install_problem()
+        if problem:
+            out(f"Open WebUI cannot be installed here: {problem}.")
+            return 3
+        out(f"Open WebUI {owui.VERSION} is not installed. copuppet installs it into its own folder "
+            f"({owui.DIR}), {owui.SIZE_NOTE} from pypi.org through your proxy, every package checked against the "
+            "hash copuppet ships. Nothing is installed for other users and nothing runs at startup.")
+        if dry or not yes(f"Download and install Open WebUI now ({owui.SIZE_NOTE})?", default=False):
+            out(f"Later: {command()} install --change")
+            return 1
+        _remember("folder", str(owui.DIR))
+        if owui.install(out=out) != 0 or not owui.installed():
+            out("Open WebUI could not be installed (the lines above say why; a blocked program or a proxy are the "
+                "usual causes).")
+            return 3
+    if not _calibrated_or_ask(dry=dry, yes=yes, out=out, who="Open WebUI"):
+        return 1
+    if dry:
+        return 0
+    if not (owui.DIR / "data" / "webui.db").is_file():
+        import getpass as _gp
+        gp = getpass or _gp.getpass
+        out("Open WebUI asks you to sign in, even on this PC: others on your network cannot use it, and nobody "
+            "else gets an account (sign-up is off). Choose your sign-in now; copuppet does not keep the password.")
+        email = ask("Your sign-in (an e-mail address; it stays on this PC): ").strip()
+        pw = gp("Password: ")
+        if not email or len(pw) < 8 or gp("Password again: ") != pw:
+            out(f"Not set up: the passwords differ or are shorter than 8 characters. Run {command()} install again.")
+            return 1
+        from .provider import ClientTokens
+        _remember("client", "openwebui")
+        out("Starting Open WebUI for the first time (a few minutes)...")
+        proc = owui.start(ClientTokens().register("openwebui"), admin=(email, pw, "You"))
+        try:
+            if not owui.wait_up(proc):
+                out(f"Open WebUI did not start; its log is {owui.DIR / 'openwebui.log'}.")
+                return 3
+            owui.install_filter(email, pw)
+            out("Added copuppet's document filter: files you attach in Open WebUI are shown to you in copuppet "
+                "first.")
+        except (OSError, KeyError, ValueError) as e:
+            out(f"copuppet's document filter could not be added ({type(e).__name__}); attached files will not be "
+                f"sent. Run {command()} install again to retry.")
+        finally:
+            del pw
+            owui.stop(proc)
+    lnk = START_MENU / "copuppet (Open WebUI).lnk"
+    if not lnk.exists() and yes("Add 'copuppet (Open WebUI)' to your Start menu? It starts Open WebUI with "
+                                "copuppet and opens your browser."):
+        shortcut("copuppet (Open WebUI)", sys.executable, "-m copuppet openwebui",
+                 "Copilot in Open WebUI, through copuppet: keep this window open while you chat")
     return 0
 
 
@@ -589,6 +679,9 @@ def _next_steps(front: str) -> str:
     if front == "app":
         return (f"Ready. Start 'copuppet' from the Start menu (or: {pm} app). You can chat with Copilot, "
                 "or pick a folder and let it work there; every change asks your OK first. " + common)
+    if front == "openwebui":
+        return ("Ready. Start 'copuppet (Open WebUI)' from the Start menu (or: " + pm + " openwebui), keep its "
+                "window open, and sign in in the browser. Titles are made on your PC, not by Copilot. " + common)
     if front == "chatbox":
         return ("Ready. Start 'copuppet serve (for Chatbox)' from the Start menu, keep its window open, then pick the "
                 "model 'Copilot' in Chatbox. Chatbox's titles are made on your PC, not by Copilot. " + common)
@@ -616,6 +709,15 @@ def uninstall(*, ask=input, out=print) -> int:
                 out(f"  left alone (outside copuppet's folder or changed): {p}")
         elif it["kind"] == "client":
             ClientTokens().revoke(it["value"])
+        elif it["kind"] == "folder":                   # #180: Open WebUI, its Python packages and its chats
+            import shutil
+
+            from .openwebui import DIR as OWUI
+            p = Path(it["value"])
+            if p == OWUI and p.is_dir() and not p.is_symlink():
+                shutil.rmtree(p, ignore_errors=True)
+            else:
+                out(f"  left alone (not copuppet's Open WebUI folder): {p}")
     if START_MENU.exists() and [x.name for x in START_MENU.iterdir()] == [MARKER]:
         (START_MENU / MARKER).unlink()
         START_MENU.rmdir()

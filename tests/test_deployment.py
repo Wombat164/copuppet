@@ -36,7 +36,7 @@ def test_the_wizard_offers_the_app_first_and_records_what_it_set_up(monkeypatch)
     assert I.install(args(), ask=ask, out=said.append) == 0
     text = "\n".join(said)
     assert "  1. The copuppet app (recommended)" in text and "Terminal only (for advanced users)" in text
-    assert any(q.startswith("Choose 1-3 [1]") for q in asked)
+    assert any(q.startswith("Choose 1-4 [1]") for q in asked)
     rec = json.loads(D.path().read_text(encoding="utf-8"))
     assert rec["version"] == __version__ and rec["frontend"] == "app" and rec["steps"] == D.STEPS
     assert D.status()[0] == "ok"
@@ -48,7 +48,7 @@ def test_a_new_front_end_step_asks_again_and_enter_keeps_the_choice(monkeypatch)
     copuppet.skin.write_config({"frontend": "none"})
     asked = []
     assert I.install(args(pending=["frontend"]), ask=lambda q: asked.append(q) or "", out=lambda s: None) == 0
-    assert any(q.startswith("Choose 1-3 [3]") for q in asked)          # "none" is 3rd: Enter keeps it
+    assert any(q.startswith("Choose 1-4 [4]") for q in asked)          # "none" is last: Enter keeps it
     assert copuppet.skin.read_config()["frontend"] == "none"
 
 

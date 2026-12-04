@@ -18,6 +18,10 @@ Documents, a window first, and calibration that spares Copilot's daily allowance
   have Word, Excel or PowerPoint make a PDF with Office's own layout, or recalculate a workbook. You OK starting
   Office, then the new file. Macros stay disabled, files open read-only, and Office is closed after at most two
   minutes. `doctor` reports whether Office and PowerShell allow it.
+- Open WebUI as a second window (#180, #182): setup can install Open WebUI 0.13.4 in copuppet's folder, checked
+  against shipped hashes, and lock it down (this PC only, sign-in on, no code execution, tools or web search, one
+  Copilot turn per message). Start it with 'copuppet (Open WebUI)' or `copuppet openwebui`. A file you attach there
+  goes to copuppet, which shows you its exact text on a page of its own before any of it goes to Copilot.
 - Hardening from red team 19 (#170): a produced file's read-back must be complete and equal to its content;
   copuppet's guidance travels outside the data Copilot reads; folder labels follow the real path.
 

@@ -568,13 +568,14 @@ rules:
     issue: 175
   - id: CM-96
     kind: rule
-    status: planned
+    status: partial
     seam: agent
     statement: 'The setup wizard recommends a GUI: copuppet''s app first, Open WebUI second. Open WebUI is installed and configured by the wizard: pinned, in user scope, its size stated; listening on 127.0.0.1 only with sign-in on; no code execution, tools, functions or web search; copilot-local for its tasks with tags, follow-ups and autocomplete off; its own serve key. One Start-menu entry starts the chosen GUI (with serve for Open WebUI); when Open WebUI cannot be installed or started the wizard says why and offers the app; the terminal is offered as the advanced choice.'
+    gap: 'Live 2026-12-03 on Windows 11 (isolated): the hashed install (92 s), first start (141 s), the one account, the filter added active and global, sign-up refused (403), not reachable on the LAN address; automations, calendar and memories were on and are now off. A chat through serve and an attached file approved on copuppet''s page worked live (Copilot answered from the allowed text). Open: Open WebUI also lists copilot-local, which only makes titles, and the Start-menu window closes on an error before it can be read.'
     issue: 180
   - id: CM-97
     kind: rule
-    status: planned
+    status: enforced
     seam: agent
     statement: 'In Open WebUI a document reaches Copilot only through copuppet''s own shipped tool: the file goes unchanged to the contained worker, the document-send card is shown and decided by copuppet on 127.0.0.1 (an external front end does not attest exact rendering), Open WebUI''s extraction and retrieval are off, a decline or timeout sends nothing, and the tool is installed by the wizard, never fetched.'
     issue: 182

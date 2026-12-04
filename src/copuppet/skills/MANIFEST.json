@@ -7,6 +7,8 @@
   "docx/schema.json": "25fb5c0b502a38e6b4d98adeec1a205487a4c0a4ef16fe7ff32c9af90304b77d",
   "docx/write.py": "a5e8324eb77459efafb5d37427fbae0296db5723cd1803f5d27e0b105eaa7698",
   "office/convert.ps1": "f8cc7c02a11d44e325d9d89493a3f795776545cc0ed2e1de0abce80eebb9efae",
+  "openwebui/copuppet_filter.py": "312022ca8bc6b8b3307c2374eed2127fc5a81f1599297c2895307b84597cb95e",
+  "openwebui/requirements.lock": "2126c385a33841eb38c4133f93f1d0c557d4569ae4520526b09c4a25c547c76f",
   "pdf/SKILL.md": "4bdc133857707366743e9f6a45bd650ac7a55d3c5015df23d3338826f4ee7150",
   "pdf/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   "pdf/read.py": "428886af971281eb6a60fcae254cb3a7e3c4501d255c4c98120c6152e15ac820",

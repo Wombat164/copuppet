@@ -850,7 +850,32 @@ scope.
   Open WebUI hands files to copuppet's worker, and the card is shown and decided by copuppet on 127.0.0.1, because
   an external front end does not attest exact rendering (as with ACP, CM-67).
 
-- **CM-97** (planned): In Open WebUI, a document reaches Copilot only through copuppet's own shipped tool. The tool
+**Built (#180, #182; not yet run live).**
+- Version: Open WebUI 0.13.4. 0.13.5 does not start on Windows: `tempfile.mkdtemp(dir='/tmp')` runs at import in
+  `utils/machines/managed.py`, a file new in 0.13.5. Python 3.11 or 3.12; the wizard makes a 3.12 environment with
+  copuppet's uv in `~/.copuppet/openwebui` and installs exactly `skills/openwebui/requirements.lock` with
+  `--require-hashes --no-deps --only-binary :all:`. The lock is written by `tools/openwebui_lock.py` (network).
+- Configuration: environment variables at every start with `ENABLE_PERSISTENT_CONFIG=False`, so nothing set in the
+  admin pages loosens it; `--host 127.0.0.1` (Open WebUI's default is 0.0.0.0). The one account is created at the
+  first start through `WEBUI_ADMIN_EMAIL` and `WEBUI_ADMIN_PASSWORD` (sign-up then closes); the password is used to
+  add the filter and is not kept. A secret key is made once in copuppet's folder.
+- Serve key: serve keeps only hashes of app keys, so `copuppet openwebui` registers a fresh key at every start and
+  passes it in Open WebUI's environment. That window is serve; Open WebUI runs in the background; the browser opens
+  when `/health` answers.
+- Documents: Open WebUI's extraction calls copuppet's loader (`PUT /copuppet/v1/loader/process`, serve's key),
+  which returns a fixed sentence and no text. copuppet's filter (`file_handler`, so Open WebUI's retrieval is
+  skipped) reads the stored file and posts its bytes to `/copuppet/v1/documents`. Serve parses it in the contained
+  worker and opens `/copuppet/approve/<id>#<token>` in the person's browser. The token is only in the address
+  copuppet opened; the page's requests need it, the same origin and an Origin on the decision, and the decision
+  echoes the card's hash. On allow the filter gets a marker; serve replaces markers with the approved text, only
+  for the key that offered the file. Markers are re-added to the first user message on every turn of that chat, so
+  the transcript stays stable; a restart of serve or Open WebUI forgets them (the document is attached again).
+- The filter is installed with the account at setup (create, then toggle active and global after reading the
+  state, because the toggles flip). At each start copuppet writes the shipped filter code into its own row of
+  Open WebUI's database while Open WebUI is stopped, so updating copuppet updates the filter.
+- Uninstall removes copuppet's Open WebUI folder, including its chats, after listing it.
+
+- **CM-97** (enforced): In Open WebUI, a document reaches Copilot only through copuppet's own shipped tool. The tool
   hands the file unchanged to the contained worker, and the document-send card is shown and decided by copuppet on
   127.0.0.1. Open WebUI's extraction and retrieval are off. A decline or a timeout sends nothing, and the tool is
   installed by the wizard, never fetched.
@@ -872,7 +897,7 @@ scope.
   their reasons and runs the wizard only after a yes at a terminal. "Later" is remembered for that version, and
   without a person nothing is asked or run. A bare `python -m copuppet` opens the chosen front end.
 
-- **CM-96** (planned): The setup wizard recommends a GUI: copuppet's app first, and Open WebUI second. Open WebUI is
+- **CM-96** (partial): The setup wizard recommends a GUI: copuppet's app first, and Open WebUI second. Open WebUI is
   installed and configured by the wizard: pinned, in user scope and its size stated. It listens on 127.0.0.1 only
   with sign-in on, and has no code execution, tools, functions or web search. It uses copilot-local for its tasks
   with tags, follow-ups and autocomplete off, and has its own serve key. One Start-menu entry starts the chosen GUI
