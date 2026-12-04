@@ -24,6 +24,8 @@ Documents, a window first, and calibration that spares Copilot's daily allowance
   goes to copuppet, which shows you its exact text on a page of its own before any of it goes to Copilot.
 - A brand (docs/brand): a terminal prompt on a marionette's strings, in the README, as the app's icon and as
   the GitHub social preview.
+- The Start-menu 'copuppet' shortcut opens the app again (#138, live): started without a console it crashed
+  before showing anything; now its output goes to ~.copuppetogswindow.log and an error shows a message box.
 - Setup waits while you sign in to Copilot (#138, live): Copilot shows a prompt box before you are signed in,
   so setup stopped before you could finish; it now waits up to ten minutes for the model choice to appear.
 - A Start-menu window stays open after an error until you press Enter, so the error can be read; a terminal you
