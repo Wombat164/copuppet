@@ -175,16 +175,24 @@ def pick_by_click(page, out, what: str, seconds: float = 90) -> str:
     except Exception:
         return ""
     out(f"Click {what} in the Edge window now (the click is caught; nothing opens).")
+    try:
+        page.bring_to_front()
+    except Exception:  # noqa: BLE001
+        pass
+    banner(page, f"copuppet setup: click {what} in this window (the click is caught; nothing opens).")
     end = time.time() + seconds
-    while time.time() < end:
-        try:
-            got = page.evaluate("() => window.__copuppetPick || ''")
-        except Exception:
-            got = ""
-        if got:
-            return "" if got == "(none)" else got
-        time.sleep(0.3)
-    return ""
+    try:
+        while time.time() < end:
+            try:
+                got = page.evaluate("() => window.__copuppetPick || ''")
+            except Exception:
+                got = ""
+            if got:
+                return "" if got == "(none)" else got
+            time.sleep(0.3)
+        return ""
+    finally:
+        clear_banner(page)
 
 
 def choose(page, key: str, question: str, what: str, confirm, out, role: str = "button") -> str:
@@ -236,6 +244,75 @@ def skin_yaml(name: str, url: str, selectors: dict, *, temporary: str, account_k
     return head + yaml.safe_dump({"format": 1, "name": name, "backends": {"edge": edge}}, sort_keys=False)
 
 
+# Live #138, 2026-12-04: Edge stays in front while setup asks at its own window, so a new user saw the highlight,
+# took Edge for the finished app and typed into Copilot. Edge now says where the question is, and the setup window
+# comes to the front (or flashes in the taskbar when Windows refuses).
+BANNER_JS = """(text) => {
+  let b = document.getElementById('copuppet-setup-banner');
+  if (!b) {
+    b = document.createElement('div');
+    b.id = 'copuppet-setup-banner';
+    b.setAttribute('role', 'alert');
+    b.style.cssText = 'position:fixed;left:0;right:0;top:0;z-index:2147483647;padding:14px 20px;' +
+      'background:#2A2233;color:#fff;font:600 16px/1.45 system-ui,sans-serif;white-space:pre-line;' +
+      'box-shadow:0 2px 12px rgba(0,0,0,.45);pointer-events:none';
+    document.documentElement.appendChild(b);
+  }
+  b.textContent = text;
+}"""
+CLEAR_BANNER_JS = "() => { const b = document.getElementById('copuppet-setup-banner'); if (b) b.remove(); }"
+
+
+def banner(page, text: str) -> None:
+    """A bar across the top of the Edge window, as text (never HTML); it does not catch clicks."""
+    try:
+        page.evaluate(BANNER_JS, text)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def clear_banner(page) -> None:
+    try:
+        page.evaluate(CLEAR_BANNER_JS)
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def raise_console() -> None:
+    """Bring the setup's own window to the front; when Windows refuses, flash it in the taskbar. Best effort."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        user32 = ctypes.windll.user32
+        hwnd = ctypes.windll.kernel32.GetConsoleWindow()
+        if not hwnd:
+            return
+        user32.ShowWindow(hwnd, 9)                                   # SW_RESTORE
+        if not user32.SetForegroundWindow(hwnd):
+            class FLASHWINFO(ctypes.Structure):
+                _fields_ = [("cbSize", ctypes.c_uint), ("hwnd", ctypes.c_void_p), ("dwFlags", ctypes.c_uint),
+                            ("uCount", ctypes.c_uint), ("dwTimeout", ctypes.c_uint)]
+            info = FLASHWINFO(ctypes.sizeof(FLASHWINFO), hwnd, 3 | 12, 5, 0)   # FLASHW_ALL | FLASHW_TIMERNOFG
+            user32.FlashWindowEx(ctypes.byref(info))
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def attended(page, confirm, *, show=banner, clear=clear_banner, front=raise_console):
+    """`confirm`, but Edge says that the question waits in the setup window, and that window comes forward."""
+    def ask(question: str) -> bool:
+        show(page, f"copuppet setup has a question for you in its own window:\n{question}\n"
+                   "Switch to the copuppet setup window and answer there. Do not type in Copilot yet: "
+                   "setup is not finished.")
+        front()
+        try:
+            return confirm(question)
+        finally:
+            clear(page)
+    return ask
+
+
 def wait_for_model(page, until: float, out, pressed: str = "", *, sleep=time.sleep, now=time.time) -> str:
     """The model selector, waiting while the person signs in. Copilot without an account also shows a prompt box,
     but no model selector (live #138, 2026-12-04: setup stopped while the person was still signing in). The site's
@@ -252,13 +329,18 @@ def wait_for_model(page, until: float, out, pressed: str = "", *, sleep=time.sle
                 pass
     out(f"Copilot is open without your account, so it shows no model choice yet. Sign in in the Edge window; "
         f"copuppet waits up to {max(1, round((until - now()) / 60))} minutes (it never types your password).")
-    while now() < until:
-        sleep(2)
-        model = find(page, "model")
-        if model:
-            out("Signed in: found the model choice.")
-            return model
-    return ""
+    banner(page, "Sign in to Copilot in this window. copuppet setup continues by itself once you are signed in, "
+                 "then asks a few questions in its own window.")
+    try:
+        while now() < until:
+            sleep(2)
+            model = find(page, "model")
+            if model:
+                out("Signed in: found the model choice.")
+                return model
+        return ""
+    finally:
+        clear_banner(page)
 
 
 def run(url: str, name: str, *, confirm, out=print, minutes: float = 10, profile: Path | None = None,
@@ -277,6 +359,7 @@ def run(url: str, name: str, *, confirm, out=print, minutes: float = 10, profile
                                                        viewport=None, args=BROWSER_ARGS)
             try:
                 page = ctx.pages[0] if ctx.pages else ctx.new_page()
+                confirm = attended(page, confirm)    # every question: Edge points at the setup window
                 page.goto(url, wait_until="domcontentloaded")
                 out("An Edge window shows Copilot. Sign in there if it asks (copuppet never types your password).")
                 sel = {}
