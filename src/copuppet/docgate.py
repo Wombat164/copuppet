@@ -17,7 +17,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from .contained import close, contain, posix_limits
+from .contained import close, contain, interpreter, posix_limits
 
 FORMATS = {".docx": "docx", ".pdf": "pdf", ".xlsx": "xlsx", ".pptx": "pptx"}
 LEGACY = {".doc", ".docm", ".dot", ".dotm", ".xls", ".xlsm", ".xlsb", ".ppt", ".pptm", ".potm"}
@@ -106,7 +106,7 @@ def run(op: str, fmt: str, payload: bytes, options: dict | None = None, *, name:
             env["RAYON_NUM_THREADS"] = "2"
         flags = 0x00000004 | 0x08000000 if os.name == "nt" else 0          # CREATE_SUSPENDED | CREATE_NO_WINDOW
         try:
-            proc = subprocess.Popen([sys.executable, "-I", "-S", "-B", "-X", "utf8", str(WORKER)], cwd=tmp, env=env,
+            proc = subprocess.Popen([interpreter(), "-I", "-S", "-B", "-X", "utf8", str(WORKER)], cwd=tmp, env=env,
                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                     creationflags=flags,
                                     preexec_fn=None if os.name == "nt" else posix_limits(CPU_S, MEMORY_MB, threads=pool))

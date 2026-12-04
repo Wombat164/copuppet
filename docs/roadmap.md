@@ -104,13 +104,13 @@ because they carry the containment, the approvals and the default experience.
 Done when:
 - the conformance gate is green;
 - CM-83 and CM-84 are enforced for every format that ships;
-- H-11 (Copilot's content JSON passes the schema) is measured in live runs;
-- one live drive per format is recorded as evidence.
+- H-11 (Copilot's content JSON passes the schema) is measured in live runs (measured 2026-12-04, docs/evidence/h11-2026-12-04.md; open as #204);
+- one live drive per format is recorded as evidence (docx, xlsx, pptx and pdf on 2026-12-04, same file).
 
 ## 0.1.9: contracts and seams
 The seam map in docs/model.md (v5) lists each seam's contract and open gaps. 0.1.9 closes the gaps that are not
-document-specific, contracts first. The decide loop follows them as their first real user. If 0.1.9 runs long, the
-groups after evidence gaps move to a 0.1.12, except #119, which triage in 0.1.10 needs.
+document-specific, contracts first. The decide loop follows them as their first real user. Ports, front ends and
+knowledge moved to 0.1.12 on 2026-12-04 (operator), except #119, which triage in 0.1.10 needs.
 - **Contracts:**
   - #171 a JSON Schema per action, MCP tool hints and refusals with a next step (CM-89);
   - #172 the contained worker behind an operating-system boundary (CM-78);
@@ -126,18 +126,9 @@ groups after evidence gaps move to a 0.1.12, except #119, which triage in 0.1.10
   - #79 hidden memory checks in provider mode;
   - #6 replay fixtures from real runs;
   - #8 and #9 calibration.
-- **Ports and front ends:**
-  - #127 the ports remainder (CM-60);
-  - #125 the reference-client contract (CM-65);
-  - #120 an ACP adapter (CM-67);
-  - #105 tested front-end setups;
-  - #106 CLI profiles;
-  - #73 hand-over brief v2.
 - **Knowledge:**
-  - #119 the knowledge read port (CM-66), pinned to 0.1.9 because triage in 0.1.10 needs it;
-  - #107 and #108 notes;
-  - #109 an MCP client;
-  - #110 neurokeeper engines.
+  - #119 the knowledge read port (CM-66), because triage in 0.1.10 needs it.
+- **Open WebUI:** #201 hide copilot-local from the model list, keeping titles local.
 
 ## 0.1.10: mail, read and triage
 - #158 Outlook mail: read and triage. Classic Outlook first, Graph as the fallback; never sends.
@@ -147,6 +138,20 @@ groups after evidence gaps move to a 0.1.12, except #119, which triage in 0.1.10
 
 ## 0.1.11: mail drafts
 - #160 Reply drafts to the sender, plain text, never sent.
+
+## 0.1.12: ports, front ends and knowledge
+Moved from 0.1.9 on 2026-12-04 so that 0.1.9 holds the contracts and the evidence.
+- **Ports and front ends:**
+  - #127 the ports remainder (CM-60);
+  - #125 the reference-client contract (CM-65);
+  - #120 an ACP adapter (CM-67);
+  - #105 tested front-end setups;
+  - #106 CLI profiles;
+  - #73 hand-over brief v2.
+- **Knowledge:**
+  - #107 and #108 notes;
+  - #109 an MCP client;
+  - #110 neurokeeper engines.
 
 ## 0.2.0: Python end to end
 - #32 An own Edge backend over a CDP pipe, standard library only, replacing Playwright and its bundled Node.js;

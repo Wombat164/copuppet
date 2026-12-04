@@ -1,9 +1,16 @@
-<h1>
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Wombat164/copuppet/main/docs/brand/lockup-dark.svg">
-  <img alt="copuppet" src="https://raw.githubusercontent.com/Wombat164/copuppet/main/docs/brand/lockup-light.svg" width="360">
-</picture>
-</h1>
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Wombat164/copuppet/main/docs/brand/lockup-dark.svg">
+    <img src="https://raw.githubusercontent.com/Wombat164/copuppet/main/docs/brand/lockup-light.svg" alt="copuppet" width="360">
+  </picture>
+</p>
+<p align="center"><em>You hold the strings; Copilot moves.</em></p>
+<p align="center">
+  <a href="https://github.com/Wombat164/copuppet/actions/workflows/test.yml"><img src="https://github.com/Wombat164/copuppet/actions/workflows/test.yml/badge.svg" alt="Tests"></a>
+  <a href="https://pypi.org/project/copuppet/"><img src="https://img.shields.io/pypi/v/copuppet" alt="PyPI version"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/Wombat164/copuppet"><img src="https://api.scorecard.dev/projects/github.com/Wombat164/copuppet/badge" alt="OpenSSF Scorecard"></a>
+  <a href="https://github.com/Wombat164/copuppet/blob/main/LICENSE"><img src="https://img.shields.io/badge/licence-MIT-blue" alt="Licence: MIT"></a>
+</p>
 
 Drive Microsoft Copilot from a deterministic Python harness, the way a normal user does: through its own
 window, in the user's own signed-in session. No API, no Microsoft Graph, no admin rights, no licence setup.

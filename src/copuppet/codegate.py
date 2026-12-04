@@ -16,7 +16,7 @@ import subprocess
 import sys
 import tempfile
 
-from .contained import close, contain, posix_limits
+from .contained import close, contain, interpreter, posix_limits
 
 # module -> names a script may use from it (as module.name or from module import name); nothing else
 MODULES = {
@@ -139,7 +139,7 @@ def run_python(code: str, inputs: dict, *, timeout: float = TIMEOUT_S, collect_f
         env = {"SYSTEMROOT": os.environ.get("SYSTEMROOT", "")} if os.name == "nt" else {}
         flags = 0x00000004 if os.name == "nt" else 0                       # CREATE_SUSPENDED until in the job
         try:
-            proc = subprocess.Popen([sys.executable, "-I", "-S", "-X", "utf8", script], cwd=tmp, env=env,
+            proc = subprocess.Popen([interpreter(), "-I", "-S", "-X", "utf8", script], cwd=tmp, env=env,
                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                                     creationflags=flags, preexec_fn=None if os.name == "nt" else _posix_limits)
         except OSError as e:
