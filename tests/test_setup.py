@@ -65,3 +65,61 @@ def test_branding_is_never_offered_as_the_account(monkeypatch):
     monkeypatch.setitem(st.ROLE_NAMES, "signed_in", "x^")          # no role matches in this test
     page = type("P", (), {"get_by_role": lambda self, role, name: type("L", (), {"count": lambda s: 0})()})()
     assert st.candidates(page, "signed_in") == ["button[aria-label='Account manager']"]
+
+
+def _signin_page(monkeypatch, appears_after: int, signin="button[aria-label='Sign in']"):
+    """A Copilot page that shows the model choice only after `appears_after` checks (the person signing in)."""
+    from copuppet import setup as st
+    calls, clicked = {"n": 0}, []
+
+    def fake_find(page, key, role="button"):
+        assert key == "model"
+        calls["n"] += 1
+        return "button[aria-label='Model']" if calls["n"] > appears_after else ""
+
+    class Loc:
+        first = property(lambda self: self)
+
+        def click(self):
+            clicked.append(1)
+
+    class Page:
+        def locator(self, s):
+            return Loc()
+
+    monkeypatch.setattr(st, "find", fake_find)
+    monkeypatch.setattr(st, "by_role", lambda page, role, pattern: signin if role == "button" else "")
+    return st, Page(), clicked
+
+
+def test_setup_waits_while_the_person_signs_in(monkeypatch):
+    st, page, clicked = _signin_page(monkeypatch, appears_after=5)
+    t, said = [0.0], []
+    model = st.wait_for_model(page, 600, said.append, sleep=lambda s: t.__setitem__(0, t[0] + s), now=lambda: t[0])
+    assert model == "button[aria-label='Model']"
+    assert clicked == [1]                                        # the site's own Sign in, pressed once
+    assert "Sign in in the Edge window" in said[0] and "10 minutes" in said[0]
+    assert said[-1].startswith("Signed in")
+
+
+def test_setup_does_not_press_sign_in_twice(monkeypatch):
+    st, page, clicked = _signin_page(monkeypatch, appears_after=1)
+    t = [0.0]
+    st.wait_for_model(page, 600, lambda s: None, pressed="already", sleep=lambda s: t.__setitem__(0, t[0] + s),
+                      now=lambda: t[0])
+    assert clicked == []
+
+
+def test_a_signed_in_copilot_does_not_wait(monkeypatch):
+    st, page, clicked = _signin_page(monkeypatch, appears_after=0)
+    said = []
+    assert st.wait_for_model(page, 600, said.append, sleep=lambda s: 1 / 0, now=lambda: 0.0)
+    assert said == [] and clicked == []
+
+
+def test_setup_gives_up_at_the_deadline(monkeypatch):
+    st, page, _ = _signin_page(monkeypatch, appears_after=10 ** 6)
+    t = [0.0]
+    assert st.wait_for_model(page, 60, lambda s: None, sleep=lambda s: t.__setitem__(0, t[0] + s),
+                             now=lambda: t[0]) == ""
+    assert t[0] >= 60

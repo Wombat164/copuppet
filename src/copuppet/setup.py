@@ -236,6 +236,31 @@ def skin_yaml(name: str, url: str, selectors: dict, *, temporary: str, account_k
     return head + yaml.safe_dump({"format": 1, "name": name, "backends": {"edge": edge}}, sort_keys=False)
 
 
+def wait_for_model(page, until: float, out, pressed: str = "", *, sleep=time.sleep, now=time.time) -> str:
+    """The model selector, waiting while the person signs in. Copilot without an account also shows a prompt box,
+    but no model selector (live #138, 2026-12-04: setup stopped while the person was still signing in). The site's
+    own Sign in button is pressed at most once; the person completes any form themselves."""
+    model = find(page, "model")
+    if model:
+        return model
+    if not pressed:
+        pressed = by_role(page, "button", ROLE_NAMES["signin"]) or by_role(page, "link", ROLE_NAMES["signin"])
+        if pressed:
+            try:
+                page.locator(pressed).first.click()
+            except Exception:  # noqa: BLE001
+                pass
+    out(f"Copilot is open without your account, so it shows no model choice yet. Sign in in the Edge window; "
+        f"copuppet waits up to {max(1, round((until - now()) / 60))} minutes (it never types your password).")
+    while now() < until:
+        sleep(2)
+        model = find(page, "model")
+        if model:
+            out("Signed in: found the model choice.")
+            return model
+    return ""
+
+
 def run(url: str, name: str, *, confirm, out=print, minutes: float = 10, profile: Path | None = None,
         skins: Path | None = None, headless: bool = False) -> Path:
     from playwright.sync_api import sync_playwright
@@ -275,10 +300,14 @@ def run(url: str, name: str, *, confirm, out=print, minutes: float = 10, profile
                     raise SetupStop("no prompt box appeared; sign in in the Edge window and run setup again")
                 out("Found the prompt box.")
                 time.sleep(2)
-                sel["send"] = find(page, "send")
-                sel["model"] = find(page, "model")
+                sel["model"] = wait_for_model(page, time.time() + minutes * 60, out, signin_button)
                 if not sel["model"]:
-                    raise SetupStop("no model selector was found; copuppet needs it to prove which model answers (I9)")
+                    raise SetupStop("no model selector was found; Copilot shows it only when you are signed in, and "
+                                    "copuppet needs it to prove which model answers (I9). Sign in in the Edge window "
+                                    "and run copuppet install again")
+                # signing in can reload the page: find the prompt box and send button on the page as it is now
+                sel["input"] = find(page, "input", role="textbox") or by_role(page, "textbox", r".") or sel["input"]
+                sel["send"] = find(page, "send")
                 temporary = "required"
                 sel["temporary_chat"] = choose(page, "temporary_chat",
                                                "Is the highlighted button the switch for a temporary chat "
