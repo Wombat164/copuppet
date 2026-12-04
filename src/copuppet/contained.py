@@ -4,6 +4,21 @@ the PowerShell code action (psgate) and the document worker (docgate). Moved fro
 change."""
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
+
+def interpreter() -> str:
+    """The Python to start a contained worker with. In a virtual environment on Windows (uv's tool install, the
+    installer's default) sys.executable is a launcher that starts the real Python as a second process, which the
+    one-process job refuses ("uv trampoline failed to spawn Python child process", os error 1816; live #138,
+    2026-12-04). The base interpreter runs the worker itself; workers get their library folders explicitly and run
+    with -I -S, so they never needed the environment's site-packages."""
+    base = getattr(sys, "_base_executable", "") or ""
+    if base and base != sys.executable and Path(base).is_file():
+        return base
+    return sys.executable
+
 
 def posix_limits(cpu_s: float = 30, memory_mb: int = 512, threads: bool = False):
     """A preexec_fn for POSIX: CPU time, address space and no child processes. On Linux RLIMIT_NPROC counts
