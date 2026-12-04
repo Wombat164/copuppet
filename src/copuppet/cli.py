@@ -650,10 +650,49 @@ def own_console() -> bool:
         return False
 
 
-def run(argv=None, *, own=own_console, wait=input) -> int:
+WINDOW_LOG = Path.home() / ".copuppet" / "logs" / "window.log"
+
+
+def windowless_streams(log: Path | None = None):
+    """A start without a console (pythonw: the Start-menu 'copuppet' shortcut) has no stdin, stdout or stderr, so
+    the first isatty() or print to stderr crashed copuppet before it could show anything (live #138, 2026-12-04).
+    Give such a start real streams: stdin reads nothing, stdout and stderr go to a log. Returns the log's path, or
+    None when the streams were all there."""
+    if sys.stdin is not None and sys.stdout is not None and sys.stderr is not None:
+        return None
+    log = log or WINDOW_LOG
+    try:
+        log.parent.mkdir(parents=True, exist_ok=True)
+        sink = open(log, "a", encoding="utf-8", buffering=1)   # noqa: SIM115 - lives as long as the process
+    except OSError:
+        sink = open(os.devnull, "w", encoding="utf-8")          # noqa: SIM115
+    if sys.stdin is None:
+        import io
+        sys.stdin = io.StringIO("")                  # never a terminal (Windows' NUL device claims to be one)
+    if sys.stdout is None:
+        sys.stdout = sink
+    if sys.stderr is None:
+        sys.stderr = sink
+    return log
+
+
+def message_box(text: str) -> None:
+    """A Windows message box: the only way a windowless start can say that it failed. Best effort."""
+    if sys.platform != "win32":
+        return
+    try:
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None, text, "copuppet", 0x10 | 0x40000)   # MB_ICONERROR | MB_TOPMOST
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def run(argv=None, *, own=own_console, wait=input, streams=windowless_streams, notify=message_box) -> int:
     """`copuppet` and `python -m copuppet`: main(), but a window Windows opened just for copuppet stays open after an
     error until Enter, so the error can be read (live 2026-12-03: the Start-menu window closed before it could be).
-    Ctrl+C is a choice, not an error: it closes at once."""
+    Ctrl+C is a choice, not an error: it closes at once. Started without a console (the Start-menu 'copuppet'
+    shortcut runs pythonw), the output goes to a log and an error is shown in a message box."""
+    log = streams()
     try:
         rc = main(argv) or 0
     except KeyboardInterrupt:
@@ -670,6 +709,10 @@ def run(argv=None, *, own=own_console, wait=input) -> int:
         import traceback
         traceback.print_exc()
         rc = 1
+    if rc and log is not None:
+        notify(f"copuppet stopped with an error (exit code {rc}).\n\nWhat it said is in {log}.\n\n"
+               f"To watch it as it happens, open a terminal and run: {command()} app")
+        return rc
     if rc and own():
         print("\ncopuppet stopped with the error above. Press Enter to close this window.", file=sys.stderr,
               flush=True)
