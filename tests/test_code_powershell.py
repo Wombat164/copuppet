@@ -156,3 +156,74 @@ def test_a_drive_asks_the_person_with_a_summary_and_runs_only_on_yes(tmp_path, w
     assert "did not allow" in f.prompts[1]
     _, f, _ = drive(tmp_path, work, steps[1:], person=None)
     assert "run_powershell(" not in f.prompts[0]          # RT16-5: nobody can approve it, so it is not offered
+
+
+class _FakeProc:
+    """PowerShell as seen by psgate.run: what it printed, and nothing else (red team 15, #128)."""
+    def __init__(self, err: str, code: int = 1):
+        self._err, self.returncode, self._handle = err.encode(), code, 0
+
+    def communicate(self, timeout=None):
+        return b"", self._err
+
+
+def _fake_run(monkeypatch, tmp_path, err):
+    from copuppet import contained
+    monkeypatch.setattr(psgate.subprocess, "Popen", lambda *a, **k: _FakeProc(err))
+    monkeypatch.setattr(contained, "contain", lambda proc, **k: None)
+    monkeypatch.setattr(contained, "close", lambda job: None)
+    script = tmp_path / "s.ps1"
+    script.write_bytes(b"Get-Date")
+    import hashlib
+    return psgate.run(script, hashlib.sha256(b"Get-Date").hexdigest(), tmp_path)
+
+
+@pytest.mark.model("CM-45")
+def test_an_amsi_block_stops_code_actions(monkeypatch, tmp_path):
+    out = _fake_run(monkeypatch, tmp_path, "At line:1 char:1\r\nThis script contains malicious content and has been "
+                                           "blocked by your antivirus software.\r\n+ ScriptContainedMaliciousContent")
+    assert out["stop"] is True and out["ok"] is False and "AMSI" in out["reason"] and out["output"] == ""
+
+
+@pytest.mark.model("CM-45")
+def test_a_policy_refusal_stops_code_actions_and_is_never_bypassed(monkeypatch, tmp_path):
+    out = _fake_run(monkeypatch, tmp_path, r"File C:\t\s.ps1 cannot be loaded because running scripts is disabled "
+                                           "on this system. For more information, see about_Execution_Policies")
+    assert out["stop"] is True and "never bypasses" in out["reason"]
+
+
+@pytest.mark.model("CM-45")
+def test_after_a_stop_the_drive_offers_no_more_code(monkeypatch, tmp_path, work):
+    """The stop path in the driver: a blocked run turns code actions off for the rest of the task."""
+    calls = []
+
+    def blocked(path, sha, cwd, **k):
+        calls.append(sha)
+        return {"ok": False, "output": "", "stop": True, "reason": "Windows' antivirus (AMSI) blocked the script"}
+
+    monkeypatch.setattr(psgate, "run", blocked)
+    monkeypatch.setattr(psgate, "check", lambda code, facts, policy, groups: ([], {"commands": ["Get-Date"]}))
+    monkeypatch.setattr(psgate, "facts", lambda path: {})
+    steps = [("run_powershell", {"code": "Get-Date"}), ("run_powershell", {"code": "Get-Location"}),
+             ("finish", {"answer": "x"})]
+    _, f, _ = drive(tmp_path, work, steps, person=lambda q: True)
+    assert len(calls) == 1                                       # the second script never ran
+    assert "AMSI" in f.prompts[1] and "code actions are off for the rest of this task" in f.prompts[2]
+
+
+@pytest.mark.model("CM-48")
+def test_the_same_powershell_script_runs_once_per_task(monkeypatch, tmp_path, work):
+    """Red team 15 (#128): the duplicate guard keys on the script hash for PowerShell too, and the ledger records
+    each script before it runs."""
+    calls = []
+    monkeypatch.setattr(psgate, "run", lambda path, sha, cwd, **k: calls.append(sha) or
+                        {"ok": True, "output": "done", "reason": "", "stop": False})
+    monkeypatch.setattr(psgate, "check", lambda code, facts, policy, groups: ([], {"commands": ["Get-Date"]}))
+    monkeypatch.setattr(psgate, "facts", lambda path: {})
+    steps = [("run_powershell", {"code": "Get-Date"}), ("run_powershell", {"code": "Get-Date"}),
+             ("finish", {"answer": "x"})]
+    _, f, led = drive(tmp_path, work, steps, person=lambda q: True)
+    assert len(calls) == 1
+    assert "already ran in step" in f.prompts[2]
+    scripts = [e["data"] for e in led.read() if e["kind"] == "script"]
+    assert len(scripts) == 2 and scripts[0]["sha"] == scripts[1]["sha"]      # both recorded, one ran
