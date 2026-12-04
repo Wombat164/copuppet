@@ -104,8 +104,8 @@ because they carry the containment, the approvals and the default experience.
 Done when:
 - the conformance gate is green;
 - CM-83 and CM-84 are enforced for every format that ships;
-- H-11 (Copilot's content JSON passes the schema) is measured in live runs;
-- one live drive per format is recorded as evidence.
+- H-11 (Copilot's content JSON passes the schema) is measured in live runs (measured 2026-12-04, docs/evidence/h11-2026-12-04.md; open as #204);
+- one live drive per format is recorded as evidence (docx, xlsx, pptx and pdf on 2026-12-04, same file).
 
 ## 0.1.9: contracts and seams
 The seam map in docs/model.md (v5) lists each seam's contract and open gaps. 0.1.9 closes the gaps that are not

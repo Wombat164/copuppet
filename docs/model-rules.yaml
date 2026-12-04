@@ -628,6 +628,9 @@ rules:
     statement: Copilot emits valid content JSON for a 3-page docx, a 200-cell xlsx and a 10-slide pptx within the part mechanism at uncalibrated limits (at least 80% pass the schema first try).
     experiment: 5 relay or live runs per format.
     issue: 151
+    evidence:
+      date: 2026-12-04
+      result: Measured live, 5 drives per format (docs/evidence/h11-2026-12-04.md). Every content JSON that reached the schema passed first try (12 of 12), but per run docx 5/5, pptx 4/5, xlsx 3/5 wrote a file; two runs stopped on a non-strict action envelope and one finished without writing. Stays open until #204.
   - id: H-12
     kind: hypothesis
     status: open

@@ -1105,7 +1105,8 @@ repository.
 - **CM-86** (enforced): App documents: attachments are uploaded with a size cap into copuppet's own folder under a random name; a dropped file never navigates the window; the card shows what will be sent; downloads are single-use tickets for files this session produced, served as attachments with nosniff after a hash re-check.
 - **CM-87** (enforced): Doctor reports, read only and with stable ids, whether each format works in the contained worker, the reviewed versions, the mark-of-the-web support and Office; a missing extra is a supported state with a next step.
 - **H-10** (open): line marking with passage ids lowers how often Copilot follows instructions inside a document.
-- **H-11** (open): Copilot's content JSON passes the format schemas at least 80% of the time at uncalibrated limits.
+- **H-11** (open): Copilot's content JSON passes the format schemas at least 80% of the time at uncalibrated limits. Measured live on 2026-12-04: the schema held 12 of 12, but 3 of 15 runs stopped earlier (a non-strict
+  action envelope twice, no write once); #204.
 
 ## Installer, wizard and doctor (2026-12-01, Windows)
 Goal: a fresh person on a possibly managed Windows PC gets from nothing to a working copuppet with the front end they
