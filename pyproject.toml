@@ -21,7 +21,7 @@ docs = ["pypdf>=7.2,<8", "python-docx>=1.2,<2", "python-pptx>=1.0.2,<2", "openpy
 dev = ["pytest>=8.0", "ruff>=0.6", "openai>=1.40"]
 
 [project.scripts]
-copuppet = "copuppet.cli:main"
+copuppet = "copuppet.cli:run"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/copuppet"]

@@ -22,6 +22,8 @@ Documents, a window first, and calibration that spares Copilot's daily allowance
   against shipped hashes, and lock it down (this PC only, sign-in on, no code execution, tools or web search, one
   Copilot turn per message). Start it with 'copuppet (Open WebUI)' or `copuppet openwebui`. A file you attach there
   goes to copuppet, which shows you its exact text on a page of its own before any of it goes to Copilot.
+- A Start-menu window stays open after an error until you press Enter, so the error can be read; a terminal you
+  opened yourself, a clean exit and Ctrl+C close as before.
 - Hardening from red team 19 (#170): a produced file's read-back must be complete and equal to its content;
   copuppet's guidance travels outside the data Copilot reads; folder labels follow the real path.
 
