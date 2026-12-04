@@ -637,5 +637,48 @@ def drive_or_serve(a) -> int:
     return 0 if res.status == "finished" else 1
 
 
+def own_console() -> bool:
+    """True when this process is alone in its console window: Windows opened the window for it (a Start-menu
+    shortcut or a double-click), so the window closes the moment copuppet ends. False in a terminal someone opened."""
+    if sys.platform != "win32":
+        return False
+    try:
+        import ctypes
+        ids = (ctypes.c_uint32 * 4)()
+        return ctypes.windll.kernel32.GetConsoleProcessList(ids, 4) == 1
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def run(argv=None, *, own=own_console, wait=input) -> int:
+    """`copuppet` and `python -m copuppet`: main(), but a window Windows opened just for copuppet stays open after an
+    error until Enter, so the error can be read (live 2026-12-03: the Start-menu window closed before it could be).
+    Ctrl+C is a choice, not an error: it closes at once."""
+    try:
+        rc = main(argv) or 0
+    except KeyboardInterrupt:
+        return 130
+    except SystemExit as e:
+        if e.code in (None, 0):
+            return 0
+        if isinstance(e.code, int):
+            rc = e.code
+        else:
+            print(e.code, file=sys.stderr)
+            rc = 1
+    except Exception:  # noqa: BLE001
+        import traceback
+        traceback.print_exc()
+        rc = 1
+    if rc and own():
+        print("\ncopuppet stopped with the error above. Press Enter to close this window.", file=sys.stderr,
+              flush=True)
+        try:
+            wait()
+        except (EOFError, KeyboardInterrupt):
+            pass
+    return rc
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run())

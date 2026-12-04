@@ -24,6 +24,8 @@ Documents, a window first, and calibration that spares Copilot's daily allowance
   goes to copuppet, which shows you its exact text on a page of its own before any of it goes to Copilot.
 - Setup waits while you sign in to Copilot (#138, live): Copilot shows a prompt box before you are signed in,
   so setup stopped before you could finish; it now waits up to ten minutes for the model choice to appear.
+- A Start-menu window stays open after an error until you press Enter, so the error can be read; a terminal you
+  opened yourself, a clean exit and Ctrl+C close as before.
 - Hardening from red team 19 (#170): a produced file's read-back must be complete and equal to its content;
   copuppet's guidance travels outside the data Copilot reads; folder labels follow the real path.
 
