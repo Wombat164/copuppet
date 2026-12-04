@@ -83,16 +83,17 @@ The work goes in this order. Each step's rules land with it (docs/model.md, Skil
    - #153 update notifications and `copuppet update`;
    - #154 a usage meter;
    - #155 undo;
-   - #138 the live installer check.
-7. **Office automation** (S10, CM-85): built; a Word run at the PC is still to be recorded.
+   - #138 the live installer check: under way in Windows Sandbox (2026-12-04); the first run found setup not
+     waiting for sign-in, fixed in #198.
+7. **Office automation** (S10, CM-85): built; Word to PDF recorded live on 2026-12-03 (#196).
 
 **Golden path** (operator, 2026-12-03): onboarding ends in a GUI. The wizard recommends copuppet's app, offers
 Open WebUI second and the terminal as the advanced choice.
 - #178: the deployment state and a start-up check, so a bare `python -m copuppet` opens the chosen GUI (built).
 - S6: documents in the app.
-- #180: the wizard installs and locks down Open WebUI when it is chosen (CM-96).
+- #180: the wizard installs and locks down Open WebUI when it is chosen (CM-96; built, live 2026-12-03, #195).
 - #182: documents in Open WebUI go through a copuppet tool. copuppet's worker and card do the checking, and Open
-  WebUI's own extraction is off (CM-97).
+  WebUI's own extraction is off (CM-97; enforced, live 2026-12-03).
 - #178 and S6 carry the default experience and are not deferrable. #180 and #182 may move to 0.1.9 if 0.1.8 runs
   long.
 
