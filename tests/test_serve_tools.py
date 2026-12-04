@@ -154,3 +154,37 @@ def test_streaming_emits_a_complete_tool_call_and_finish_reason(tmp_path):
     calls = [d["tool_calls"] for d in deltas if d.get("tool_calls")]
     assert len(calls) == 1 and calls[0][0]["index"] == 0 and calls[0][0]["function"]["name"] == "read"
     assert any(e["choices"] and e["choices"][0].get("finish_reason") == "tool_calls" for e in events)
+
+
+def _two_calls(prompt):
+    nonce = re.findall(r'"nonce": "([0-9a-f]+)"', prompt)[-1]
+    return "```json\n" + json.dumps({"nonce": nonce, "tool_calls": [
+        {"name": "read", "arguments": {"filePath": "a.md"}},
+        {"name": "read", "arguments": {"filePath": "b.md"}}]}) + "\n```"
+
+
+@pytest.mark.model("CM-42")
+def test_parallel_calls_get_our_ids_and_their_results_go_back_keyed_by_id_in_order(tmp_path):
+    """Red team 15 (#128): two calls in one reply; copuppet assigns the ids, and both results return in the order
+    the client sent them, each under its own id, in the same chat."""
+    svc, fb = make(tmp_path, [lambda p, n: _two_calls(p), lambda p, n: "a and b read"])
+    calls, _ = svc.complete(body(("user", "read a and b")))
+    ids = [c["id"] for c in calls]
+    assert len(ids) == 2 and len(set(ids)) == 2 and all(i.startswith("call_") for i in ids)
+    echo = completion(calls, {"prompt_tokens": 0, "completion_tokens": 0}, {})["choices"][0]["message"]
+    assert [json.loads(t["function"]["arguments"])["filePath"] for t in echo["tool_calls"]] == ["a.md", "b.md"]
+    results = [{"role": "tool", "tool_call_id": ids[0], "content": "AAA"},
+               {"role": "tool", "tool_call_id": ids[1], "content": "BBB"}]
+    text, _ = svc.complete(body(("user", "read a and b"), echo, *results))
+    tail = fb.sent[-1][1]
+    assert text == "a and b read" and fb.chats == 1                   # same chat: both ids were ours
+    first, second = tail.index(f"[result of tool call {ids[0]}]\nAAA"), tail.index(f"[result of tool call {ids[1]}]\nBBB")
+    assert first < second
+
+
+@pytest.mark.model("CM-42")
+def test_serve_says_at_start_that_the_gate_proves_form_not_intent():
+    from copuppet import serve
+    import inspect
+    src = inspect.getsource(serve.main)
+    assert "checks the FORM of every call" in src and "not whether" in src and "it is wise" in src

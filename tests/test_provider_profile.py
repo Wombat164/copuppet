@@ -250,3 +250,34 @@ def test_openai_python_talks_to_serve_and_retries_only_what_may_be_retried(serve
     r = client.chat.completions.create(model=MODEL_ID, messages=[{"role": "user", "content": "queued"}])
     assert r.choices[0].message.content.startswith("answer")
     assert len(calls) == 2 and time.time() - t0 >= 0.9   # the 429 was retried once, after Retry-After
+
+
+@pytest.mark.model("CM-63")
+def test_the_real_queue_holds_one_running_and_two_waiting_and_refuses_the_fourth(tmp_path):
+    """Red team 15 (#128): the queue as built (BoundedSemaphore(waiters + 1)), not a swapped semaphore."""
+    svc, fb = make(tmp_path)
+    release, started = threading.Event(), threading.Event()
+    ran = []
+
+    def slow(msgs, system, on_send, specs=(), gone=None):
+        started.set()
+        release.wait(10)
+        ran.append(1)
+        return "ok", {"prompt_tokens": 1, "completion_tokens": 1}
+
+    svc._complete = slow
+    results = []
+    threads = [threading.Thread(target=lambda: results.append(svc.complete(body(("user", "x")))))
+               for _ in range(3)]
+    for t in threads:
+        t.start()
+    assert started.wait(5)
+    time.sleep(0.2)                                   # the other two are now holding their queue places
+    with pytest.raises(ServeError) as e:
+        svc.complete(body(("user", "x")))
+    assert e.value.status == 429 and e.value.code == "copuppet_busy" and ran == []
+    release.set()
+    for t in threads:
+        t.join(10)
+    assert len(results) == 3 and len(ran) == 3        # the three in the queue all ran
+    assert svc.complete(body(("user", "x")))[0] == "ok"   # and the places are free again
