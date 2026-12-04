@@ -13,8 +13,9 @@ $exe = @{ word = 'WINWORD'; excel = 'EXCEL'; powerpoint = 'POWERPNT' }[$App]
 $ext = @{ word = 'docx'; excel = 'xlsx'; powerpoint = 'pptx' }[$App]
 $progid = @{ word = 'Word.Application'; excel = 'Excel.Application'; powerpoint = 'PowerPoint.Application' }[$App]
 if ($To -eq 'recalculated' -and $App -ne 'excel') { throw 'only Excel workbooks are recalculated' }
-$in = Join-Path $Folder "in.$ext"
-$out = if ($To -eq 'pdf') { Join-Path $Folder 'out.pdf' } else { Join-Path $Folder 'out.xlsx' }
+# plain strings: Join-Path returns a PowerShell-wrapped string, and Word's save waits forever on one (#151, live)
+[string]$in = Join-Path $Folder "in.$ext"
+[string]$out = if ($To -eq 'pdf') { Join-Path $Folder 'out.pdf' } else { Join-Path $Folder 'out.xlsx' }
 
 $before = @(Get-Process -Name $exe -ErrorAction SilentlyContinue | ForEach-Object { $_.Id })
 if ($App -eq 'powerpoint' -and $before.Count -gt 0) {
@@ -37,7 +38,7 @@ try {
     $office.DisplayAlerts = 0                          # wdAlertsNone
     # FileName, ConfirmConversions, ReadOnly, AddToRecentFiles
     $doc = $office.Documents.Open($in, $false, $true, $false)
-    $doc.ExportAsFixedFormat($out, 17)              # wdExportFormatPDF
+    $doc.ExportAsFixedFormat($out, [int]17)              # wdExportFormatPDF
   }
   elseif ($App -eq 'excel') {
     $office.Visible = $false
