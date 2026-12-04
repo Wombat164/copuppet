@@ -123,3 +123,39 @@ def test_setup_gives_up_at_the_deadline(monkeypatch):
     assert st.wait_for_model(page, 60, lambda s: None, sleep=lambda s: t.__setitem__(0, t[0] + s),
                              now=lambda: t[0]) == ""
     assert t[0] >= 60
+
+
+def test_a_setup_question_points_from_edge_to_the_setup_window():
+    """Live #138: Edge was in front and looked finished while setup waited for an answer in its own window."""
+    from copuppet import setup as st
+    seen = []
+    ask = st.attended("page", lambda q: seen.append(("asked", q)) or True,
+                      show=lambda page, text: seen.append(("banner", text)),
+                      clear=lambda page: seen.append(("cleared",)),
+                      front=lambda: seen.append(("front",)))
+    assert ask("Is the highlighted button the temporary-chat switch?") is True
+    kinds = [s[0] for s in seen]
+    assert kinds == ["banner", "front", "asked", "cleared"]          # shown and raised before asking, cleared after
+    text = seen[0][1]
+    assert "temporary-chat switch" in text and "setup window" in text and "Do not type in Copilot yet" in text
+
+
+def test_the_banner_is_cleared_even_when_the_answer_fails():
+    from copuppet import setup as st
+    cleared = []
+
+    def boom(q):
+        raise KeyboardInterrupt
+
+    ask = st.attended("page", boom, show=lambda p, t: None, clear=lambda p: cleared.append(1), front=lambda: None)
+    try:
+        ask("q")
+    except KeyboardInterrupt:
+        pass
+    assert cleared == [1]
+
+
+def test_the_banner_is_text_never_html():
+    from copuppet import setup as st
+    assert "textContent" in st.BANNER_JS and "innerHTML" not in st.BANNER_JS
+    assert "pointer-events:none" in st.BANNER_JS                     # never catches the person's clicks

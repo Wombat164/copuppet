@@ -25,6 +25,8 @@ Documents, a window first, and calibration that spares Copilot's daily allowance
 - README badges (tests, PyPI, OpenSSF Scorecard, licence) and the repo-kit Scorecard workflow, weekly and on main.
 - A brand (docs/brand): a terminal prompt on a marionette's strings, in the README, as the app's icon and as
   the GitHub social preview.
+- During setup, Edge says when a question waits in the setup window (#138, live), and that window comes to the
+  front or flashes in the taskbar; when you must click in Edge, Edge comes to the front instead.
 - Setup waits while you sign in to Copilot (#138, live): Copilot shows a prompt box before you are signed in,
   so setup stopped before you could finish; it now waits up to ten minutes for the model choice to appear.
 - A Start-menu window stays open after an error until you press Enter, so the error can be read; a terminal you
