@@ -49,11 +49,29 @@ def app_page(browser, tmp_path):
     page.goto(f"http://127.0.0.1:{app.port}/#c={app.code}")
     page.wait_for_function("() => !!window.fetch && document.readyState === 'complete'")
     page.wait_for_timeout(300)                           # the page redeems its code and opens its stream
+    ready(page, app)
     yield app, page, work
     ctx.close()
     app.close()
     srv.shutdown()
     srv.server_close()
+
+
+def ready(page, app, timeout=15000):
+    """#208: twice in 100 CI runs the nav never appeared and a click waited 30 s with no clue why. The page blanks
+    itself on a connection error (CM-55), so when the nav is missing, say what the page shows instead and what the
+    app's side says."""
+    try:
+        page.wait_for_selector("nav button[data-screen=task]", state="visible", timeout=timeout)
+        page.wait_for_function("() => typeof token === 'string' && token.length > 0", timeout=timeout)
+    except Exception as e:  # noqa: BLE001
+        try:
+            body = page.inner_text("body")[:300]
+        except Exception:  # noqa: BLE001
+            body = "(page unreadable)"
+        raise AssertionError(f"the app page is not ready ({type(e).__name__}); it shows: {body!r}; "
+                             f"app: closing={app.closing.is_set()} stream_open={app.stream_open} "
+                             f"code_used={not app.code}") from None
 
 
 def start_task(page, work, *, screen="task"):
