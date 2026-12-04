@@ -1,4 +1,9 @@
-# copuppet
+<h1>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Wombat164/copuppet/main/docs/brand/lockup-dark.svg">
+  <img alt="copuppet" src="https://raw.githubusercontent.com/Wombat164/copuppet/main/docs/brand/lockup-light.svg" width="360">
+</picture>
+</h1>
 
 Drive Microsoft Copilot from a deterministic Python harness, the way a normal user does: through its own
 window, in the user's own signed-in session. No API, no Microsoft Graph, no admin rights, no licence setup.
@@ -110,8 +115,10 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 ```
 
 It installs everything in your user account (no admin, nothing runs at startup), asks before each download, and
-then starts the wizard: it checks what is needed, sets up your Copilot page once, and lets you choose how to use
-copuppet (in the terminal, in its own small window, or in Chatbox). Run it again, or `copuppet install`, to repair;
+then starts the wizard: it checks what is needed, sets up your Copilot page once (sign in when the Edge window
+asks; setup waits for you), and lets you choose how to use copuppet: its own small window (recommended), Open
+WebUI, Chatbox, or the terminal. A Start-menu window that stops with an error stays open until you press Enter, so
+you can read why. Run it again, or `copuppet install`, to repair;
 `copuppet doctor` checks everything and changes nothing. If your organisation blocks scripts, the same works with
 Python: `py -m pip install --user "copuppet[edge,mcp,docs]"`, then `py -m copuppet install`. To remove it again:
 `powershell -ExecutionPolicy Bypass -File .\install.ps1 -Uninstall` (your settings stay in `~\.copuppet`).
@@ -254,7 +261,9 @@ any library reads it (size, zip bombs, macros, external links).
 PC only, with sign-in on, sign-up off, and no code execution, tools or web search; its titles are made locally, so
 each message is one Copilot turn. Start it with 'copuppet (Open WebUI)' in the Start menu or `copuppet openwebui`.
 A file you attach in Open WebUI goes to copuppet, which opens a page showing you the exact text; nothing goes to
-Copilot before you allow it there.
+Copilot before you allow it there, and the page closes itself after you choose. A declined file sends nothing, not
+even its name. Open WebUI's automations, calendar and memories are off. The window that starts it is copuppet
+serve: keep it open while you use Open WebUI; Ctrl+C there ends Open WebUI too.
 
 ## Using copuppet as an MCP server
 
