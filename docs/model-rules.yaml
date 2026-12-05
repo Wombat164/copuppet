@@ -422,8 +422,8 @@ rules:
     status: partial
     seam: core
     statement: The Windows installer is user scope and idempotent - install.ps1 (ASCII, pinned uv checked by SHA-256, no remote script execution, no policy change, no autostart) hands over to copuppet install, which runs the same checks as copuppet doctor (read only, --json with stable ids, exit 0/1/2), applies a fix only after the person's yes, records what it created and uninstalls only that, under its own folders; install.ps1 -Uninstall removes its own folders without following links and only its own PATH entry, and every next step names the command that works on this PC.
-    gap: The released 0.1.6 ran end to end on a clean user in Windows Sandbox (install, wizard, rerun, doctor, uninstall; findings fixed in #141); the guided setup with a sign-in, the app and Chatbox's import of the link are still to be seen live.
-    issue: 138
+    gap: The released 0.1.6 ran end to end on a clean user in Windows Sandbox (install, wizard, rerun, doctor, uninstall; findings fixed in #141), and the 0.1.8 candidate with the guided setup, a Copilot sign-in and the app from the Start menu on a second PC (#138, findings fixed in #198, #202, #203, #206); Chatbox's import of the link is still to be seen live.
+    issue: 105
   - id: CM-72
     kind: rule
     status: enforced
