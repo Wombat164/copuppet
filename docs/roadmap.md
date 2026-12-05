@@ -122,8 +122,8 @@ knowledge moved to 0.1.12 on 2026-12-04 (operator), except #119, which triage in
   dependency order, keystone first. Each question has cited context, what it unblocks, several options and a
   recommended path. Only the person records an answer. See docs/model.md, Work loops.
 - **Evidence gaps:**
-  - #128 evidence gaps (skip-proof gate, AMSI stop, real queue, CM-42 and CM-48 clauses);
-  - #164 the relay flake;
+  - #204 document drives: strict-json envelope failures and runs that stop before writing (H-11);
+  - #208 the app page test that flakes in CI (2 in 100 runs), kept open until CI runs clean;
   - #79 hidden memory checks in provider mode;
   - #6 replay fixtures from real runs;
   - #8 and #9 calibration.
