@@ -15,7 +15,7 @@
 
 [CmdletBinding()]
 param(
-    [string]$Version = "0.1.7.2",
+    [string]$Version = "0.1.8",
     [switch]$AllowDowngrade,
     [switch]$Yes,
     [switch]$SelfTest,

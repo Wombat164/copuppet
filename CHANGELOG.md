@@ -1,9 +1,11 @@
 # Changelog
 
-## 0.1.8 (unreleased)
+## 0.1.8 (2026-12-05)
 
-Documents, a window first, and calibration that spares Copilot's daily allowance. Not released yet: the rest of
-0.1.8 follows (docs/roadmap.md).
+Documents, a window first, and calibration that spares Copilot's daily allowance.
+
+Upgrading: `py -m pip install --user -U copuppet` (or `python -m pip ...`), or run the new `install.ps1`. A first
+start after the update offers only the setup steps that are new; from now on `copuppet update` does this for you.
 
 - Documents (#151): copuppet reads and makes PDF, Word, Excel and PowerPoint files with no Office needed, in a
   contained process. You see the exact text before any of it goes to Copilot, and all of a produced file's text,
@@ -26,7 +28,7 @@ Documents, a window first, and calibration that spares Copilot's daily allowance
 - A brand (docs/brand): a terminal prompt on a marionette's strings, in the README, as the app's icon and as
   the GitHub social preview.
 - The Start-menu 'copuppet' shortcut opens the app again (#138, live): started without a console it crashed
-  before showing anything; now its output goes to ~.copuppetogswindow.log and an error shows a message box.
+  before showing anything; now its output goes to `~\.copuppet\logs\window.log` and an error shows a message box.
 - Documents and Python code actions work when copuppet is installed with install.ps1 (#138, live): the
   contained worker starts the real Python, not uv's launcher, which the one-process job refused.
 - During setup, Edge says when a question waits in the setup window (#138, live), and that window comes to the

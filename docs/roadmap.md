@@ -48,7 +48,7 @@ Calibration finishes again on Microsoft 365 Copilot (#157), and setup asks which
 ## 0.1.7.2 (released 2026-12-02)
 Calibration runs until done, stops at a daily chat limit and never counts a run measured under one (#167).
 
-## 0.1.8: documents, provenance, updates (in progress)
+## 0.1.8: documents, provenance, updates (released 2026-12-05)
 What a fresh user expects of a modern assistant. The ideas come from prior art (opencode, Claude Code, GitHub, Fluent
 2, Microsoft's markitdown), red-teamed twice: red team 18 on 2026-12-01, red team 19 and prior art 2 on 2026-12-03.
 The work goes in this order. Each step's rules land with it (docs/model.md, Skills and documents; seam map v5).
@@ -83,8 +83,9 @@ The work goes in this order. Each step's rules land with it (docs/model.md, Skil
    - #153 update notifications and `copuppet update`;
    - #154 a usage meter;
    - #155 undo;
-   - #138 the live installer check: under way in Windows Sandbox (2026-12-04); the first run found setup not
-     waiting for sign-in, fixed in #198.
+   - #138 the live installer check: Windows Sandbox runs on 2026-12-04 found setup not waiting for sign-in
+     (#198), setup questions hidden behind Edge (#202), documents failing under uv's launcher (#203) and the
+     Start-menu app not starting (#206); the candidate passed on a second PC on 2026-12-05.
 7. **Office automation** (S10, CM-85): built; Word to PDF recorded live on 2026-12-03 (#196).
 
 **Golden path** (operator, 2026-12-03): onboarding ends in a GUI. The wizard recommends copuppet's app, offers
