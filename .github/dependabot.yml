@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: MIT
+# Weekly updates, as pull requests that CI checks: the pinned workflow actions and the hash-locked Python
+# requirements (requirements-ci.txt for the tests, requirements-release.txt for the release build).
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: pip
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      python:
+        patterns: ["*"]
