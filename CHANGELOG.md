@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Supply chain (#212): CI installs hash-locked requirements, CodeQL scans every pull request, Dependabot proposes
+  weekly updates, every job has a timeout, and SECURITY.md says how to report a weakness privately.
+
 ## 0.1.8 (2026-12-05)
 
 Documents, a window first, and calibration that spares Copilot's daily allowance.

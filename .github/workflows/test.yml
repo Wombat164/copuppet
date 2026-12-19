@@ -1,4 +1,7 @@
 # copuppet - offline test suite (fake, relay and replay backends; no Edge, no Copilot) on pull requests and main.
+# Dependencies are installed from requirements-ci.txt, hash-locked for every platform and Python in the matrix
+# (regenerate: uv pip compile pyproject.toml --extra dev --extra mcp --extra edge --extra docs --universal
+#  --python-version 3.10 --generate-hashes --no-header -o requirements-ci.txt).
 name: test
 on:
   pull_request:
@@ -8,7 +11,23 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with: { python-version: '3.13' }
+      - run: python -m pip install -q --require-hashes -r requirements-ci.txt
+      - run: python -m ruff check --select E9,F63,F7,F82 src tests tools   # syntax errors and undefined names
+
   pytest:
     strategy:
       fail-fast: false
@@ -16,9 +35,13 @@ jobs:
         os: [ubuntu-latest, windows-latest]
         python: ['3.10', '3.13']
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with: { python-version: '${{ matrix.python }}' }
-      - run: python -m pip install -e ".[dev,mcp,edge,docs]"
+      - run: python -m pip install -q --require-hashes -r requirements-ci.txt
+      - run: python -m pip install -q --no-deps -e .
       - run: python -m pytest -q
