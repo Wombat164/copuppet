@@ -1,0 +1,21 @@
+# docs/ai.toml: the runtime AI inventory of copuppet. tools/bom.py check keeps it complete; tools/bom.py aibom turns it
+# into the AIBOM attached to each release.
+#
+# What the product uses: one hosted AI service, Microsoft Copilot's web chat, which copuppet drives through its own
+# page as a normal signed-in user (no API, no key). copuppet ships and runs no model of its own and no dataset.
+# The two files the scanner flags (install.py, serve.py) do not call an AI API: serve.py is a SERVER on 127.0.0.1
+# that speaks the OpenAI chat shape so a local front end (opencode, Chatbox, Open WebUI) can talk to Copilot through
+# copuppet; install.py writes that front end's configuration. They are listed because they are where text is handed
+# to the Copilot driver.
+
+# Test code that only exercises the local endpoint shape.
+exclude = ["tests/**"]
+reviewed = 2026-12-19
+
+[[service]]
+id = "S-01"
+name = "Microsoft Copilot (web chat)"
+provider = "Microsoft"
+endpoints = ["https://copilot.microsoft.com/"]   # default; the user can set their own Copilot address
+data_sent = "Whatever the user has copuppet put in the chat: their prompts, text it reads from the work folder or an attached document, tool output (with the opencode and Open WebUI front ends, that front end's whole conversation), and the short test prompts of calibration. Secrets are redacted before it leaves and a per-run byte budget caps it; for documents the user sees the exact text first. copuppet runs only when the user starts it and sends nothing on its own."
+where = ["src/copuppet/install.py", "src/copuppet/serve.py"]
