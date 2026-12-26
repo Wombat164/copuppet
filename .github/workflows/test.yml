@@ -1,7 +1,7 @@
 # copuppet - offline test suite (fake, relay and replay backends; no Edge, no Copilot) on pull requests and main.
 # Dependencies are installed from requirements-ci.txt, hash-locked for every platform and Python in the matrix
 # (regenerate: uv pip compile pyproject.toml --extra dev --extra mcp --extra edge --extra docs --universal
-#  --python-version 3.10 --generate-hashes --no-header -o requirements-ci.txt).
+#  --python-version 3.11 --generate-hashes --no-header -o requirements-ci.txt).
 # A pull request runs each operating system once on the newest Python, plus the oldest Python on Linux; main and the
 # weekly schedule run the full matrix, so nothing is skipped for good. Tests run in parallel (pytest-xdist).
 name: test
@@ -42,9 +42,9 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
         python: >-
-          ${{ github.event_name == 'pull_request' && fromJSON('["3.13"]') || fromJSON('["3.10", "3.13"]') }}
+          ${{ github.event_name == 'pull_request' && fromJSON('["3.13"]') || fromJSON('["3.11", "3.13"]') }}
         include: >-
-          ${{ github.event_name == 'pull_request' && fromJSON('[{"os": "ubuntu-latest", "python": "3.10"}]') || fromJSON('[]') }}
+          ${{ github.event_name == 'pull_request' && fromJSON('[{"os": "ubuntu-latest", "python": "3.11"}]') || fromJSON('[]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:

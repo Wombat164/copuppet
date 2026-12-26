@@ -175,7 +175,7 @@ Decisions and the trust boundary: docs/model.md, Coding profile.
   session. Research first.
 
 ## Release rule
-Every release passes the full test suite (Windows and Linux, Python 3.10 and 3.13), including the replay
+Every release passes the full test suite (Windows and Linux, Python 3.11 and 3.13), including the replay
 fixtures. The steps: a PR with the version and changelog, CI green, merge, tag; then the owner publishes the GitHub
 Release (`gh release create vX.Y.Z`), and the release workflow publishes to PyPI through Trusted Publishing
 (RELEASING.md). A release is always asked for first; it is never folded into another change.

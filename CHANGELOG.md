@@ -9,6 +9,9 @@
   plus the oldest on Linux, and the full matrix runs on main and weekly.
 - Supply chain (#212): CI installs hash-locked requirements, CodeQL scans every pull request, Dependabot proposes
   weekly updates, every job has a timeout, and SECURITY.md says how to report a weakness privately.
+- Python 3.11 or newer is now required. Python 3.10 no longer gets security fixes, and Pillow, which the `docs`
+  extra brings in, publishes its own only for 3.11 and newer. An `install.ps1` install brings its own Python and is not
+  affected. With pip on Python 3.10, install a newer Python first, then copuppet again.
 
 ## 0.1.8 (2026-12-05)
 

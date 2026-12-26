@@ -23,6 +23,6 @@
    (runtime AI: Microsoft Copilot's web chat, from `docs/ai.toml`). They are kept out of `dist/`, which PyPI publishes
    whole. Keep `docs/ai.toml` true when a feature changes what is sent to Copilot: `python tools/bom.py check` runs in
    CI and fails on an AI use or cryptography the inventories do not cover. The locked installs are regenerated, never
-   edited by hand: `uv pip compile pyproject.toml --universal --python-version 3.10 --generate-hashes --no-header
+   edited by hand: `uv pip compile pyproject.toml --universal --python-version 3.11 --generate-hashes --no-header
    -o requirements-runtime.txt`, the same with `--extra dev --extra mcp --extra edge --extra docs` for
    `requirements-ci.txt`, and for `requirements-release.txt` an input listing `build` and `cyclonedx-bom==9.0.2`.
