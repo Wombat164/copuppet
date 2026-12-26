@@ -2,11 +2,15 @@
 # Dependencies are installed from requirements-ci.txt, hash-locked for every platform and Python in the matrix
 # (regenerate: uv pip compile pyproject.toml --extra dev --extra mcp --extra edge --extra docs --universal
 #  --python-version 3.11 --generate-hashes --no-header -o requirements-ci.txt).
+# A pull request runs each operating system once on the newest Python, plus the oldest Python on Linux; main and the
+# weekly schedule run the full matrix, so nothing is skipped for good. Tests run in parallel (pytest-xdist).
 name: test
 on:
   pull_request:
   push:
     branches: [main]
+  schedule:
+    - cron: '23 4 * * 1'
 
 permissions:
   contents: read
@@ -24,24 +28,34 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
-        with: { python-version: '3.13' }
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: requirements-ci.txt
       - run: python -m pip install -q --require-hashes -r requirements-ci.txt
       - run: python -m ruff check --select E9,F63,F7,F82 src tests tools   # syntax errors and undefined names
+      - run: python tools/bom.py check   # the crypto and runtime-AI inventories (docs/ai.toml) are complete
 
   pytest:
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        python: ['3.11', '3.13']
+        python: >-
+          ${{ github.event_name == 'pull_request' && fromJSON('["3.13"]') || fromJSON('["3.11", "3.13"]') }}
+        include: >-
+          ${{ github.event_name == 'pull_request' && fromJSON('[{"os": "ubuntu-latest", "python": "3.11"}]') || fromJSON('[]') }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
-        with: { python-version: '${{ matrix.python }}' }
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+          cache-dependency-path: requirements-ci.txt
       - run: python -m pip install -q --require-hashes -r requirements-ci.txt
       - run: python -m pip install -q --no-deps -e .
-      - run: python -m pytest -q
+      - run: python -m pytest -q -n auto --dist loadgroup --durations=25

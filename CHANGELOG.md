@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Bills of materials (#215): every release now carries an SBOM, a CBOM and an AIBOM (CycloneDX 1.6) attached to the
+  GitHub Release. The AIBOM states the one AI service copuppet uses, Microsoft Copilot's web chat, and what text goes
+  to it (`docs/ai.toml`); `tools/bom.py check` keeps that list complete in CI.
+- Faster CI (#215): tests run in parallel, a pull request runs the Windows and Linux jobs once on the newest Python
+  plus the oldest on Linux, and the full matrix runs on main and weekly.
 - Supply chain (#212): CI installs hash-locked requirements, CodeQL scans every pull request, Dependabot proposes
   weekly updates, every job has a timeout, and SECURITY.md says how to report a weakness privately.
 - Python 3.11 or newer is now required. Python 3.10 no longer gets security fixes, and Pillow, which the `docs`

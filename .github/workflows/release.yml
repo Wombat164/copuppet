@@ -1,6 +1,9 @@
-# copuppet - PyPI release via Trusted Publishing (OIDC, no stored tokens).
-# Runs on a published GitHub Release. Requires a configured PyPI Trusted Publisher for this repo
-# (PyPI project settings) so the OIDC handshake can mint a short-lived upload token.
+# copuppet - release: build once, the three bills of materials (SBOM, CBOM, AIBOM), PyPI through Trusted Publishing
+# (OIDC, no stored tokens), and the BOMs attached to the GitHub Release.
+# Runs on a published GitHub Release. PyPI needs a configured Trusted Publisher for this repo (PyPI project settings)
+# so the OIDC handshake can mint a short-lived upload token.
+# Three jobs, each with only the permission it needs: `build` installs tools and holds no token; `pypi` and `boms`
+# install nothing. The BOMs stay out of dist/ because PyPI publishes everything in it.
 name: release
 on:
   release:
@@ -10,23 +13,82 @@ permissions:
   contents: read
 
 jobs:
-  pypi:
-    name: build + publish to PyPI
-    # GATED: runs only once a PyPI Trusted Publisher is configured for this repo AND the repo variable
-    # PYPI_ENABLE=true is set (Settings > Secrets and variables > Actions > Variables). Until then it is
-    # SKIPPED, so cutting a GitHub Release stays green. See RELEASING.md.
-    if: ${{ vars.PYPI_ENABLE == 'true' }}
+  build:
+    name: build + bills of materials
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment: pypi
-    permissions:
-      id-token: write        # OIDC -> PyPI Trusted Publishing (no API token)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
-        with: { python-version: '3.13' }
-      - run: python -m pip install -q --require-hashes -r requirements-release.txt   # build, hash-locked
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: requirements-release.txt
+      - run: python -m pip install -q --require-hashes -r requirements-release.txt   # build + SBOM generator, hash-locked
       - run: python -m build
+      - name: SBOM, CBOM, AIBOM
+        run: |
+          set -euo pipefail
+          VERSION=$(python -c "import tomllib;print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")
+          export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          mkdir boms
+          # The SBOM lists what a user installs: the built wheel and its locked runtime dependency, in a clean venv.
+          python -m venv --without-pip "$RUNNER_TEMP/sbom-env"
+          SBOM_PY="$RUNNER_TEMP/sbom-env/bin/python"
+          python -m pip --python "$SBOM_PY" install -q --require-hashes -r requirements-runtime.txt
+          python -m pip --python "$SBOM_PY" install -q --no-deps dist/*.whl
+          cyclonedx-py environment "$SBOM_PY" --pyproject pyproject.toml --mc-type application --spec-version 1.6 \
+            --output-reproducible --output-format JSON --output-file "boms/copuppet-$VERSION.sbom.cdx.json"
+          python tools/bom.py cbom  --name copuppet --version "$VERSION" --out "boms/copuppet-$VERSION.cbom.cdx.json"
+          python tools/bom.py aibom --name copuppet --version "$VERSION" --out "boms/copuppet-$VERSION.aibom.cdx.json"
+          python tools/bom.py verify boms
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: boms
+          path: boms/
+          if-no-files-found: error
+
+  pypi:
+    name: publish to PyPI
+    needs: build
+    # GATED: runs only once a PyPI Trusted Publisher is configured for this repo AND the repo variable
+    # PYPI_ENABLE=true is set (Settings > Secrets and variables > Actions > Variables). Until then it is
+    # SKIPPED, so cutting a GitHub Release stays green. See RELEASING.md.
+    if: ${{ vars.PYPI_ENABLE == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: pypi
+    permissions:
+      id-token: write        # OIDC -> PyPI Trusted Publishing (no API token)
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: dist
+          path: dist/
       - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # v1.14.3
+
+  attach-boms:
+    name: attach bills of materials to the release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write        # upload release assets; nothing is installed in this job
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: boms
+          path: boms/
+      - name: Upload to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+          REPO: ${{ github.repository }}
+        run: gh release upload "$TAG" boms/* --repo "$REPO" --clobber
