@@ -153,9 +153,9 @@ def diagnose(*, online: bool = True) -> Report:
     from .skin import HOME, SkinError, read_config, resolve
     rep = Report()
     v = sys.version_info
-    rep.add(Check("python", "Python", "copuppet runs on Python 3.10 or newer.",
-                  OK if v >= (3, 10) else FAIL, f"{v.major}.{v.minor}.{v.micro} at {sys.executable}",
-                  "" if v >= (3, 10) else "install Python 3.10+ (install.ps1 does this with uv)"))
+    rep.add(Check("python", "Python", "copuppet runs on Python 3.11 or newer.",
+                  OK if v >= (3, 11) else FAIL, f"{v.major}.{v.minor}.{v.micro} at {sys.executable}",
+                  "" if v >= (3, 11) else "install Python 3.11+ (install.ps1 does this with uv)"))
     c = rep.add(Check("copuppet", "copuppet version", "Newer releases carry fixes; copuppet never updates itself "
                       "without you.", detail=__version__))
     if online:

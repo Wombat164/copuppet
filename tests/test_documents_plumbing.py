@@ -32,7 +32,7 @@ def test_reading_the_next_part_of_a_document_is_progress_not_a_loop():
 
 
 def test_the_docs_extra_names_the_reviewed_libraries_and_not_markitdown():
-    text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")       # no tomllib on Python 3.10
+    text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
     docs = re.search(r"^docs = \[(.*?)\]", text, re.S | re.M).group(1)
     names = set(re.findall(r'"([A-Za-z0-9_.-]+)[<>=]', docs))
     assert names == {"pypdf", "python-docx", "python-pptx", "openpyxl", "defusedxml", "lxml", "typst"}

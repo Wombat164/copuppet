@@ -174,7 +174,7 @@ your script --> driver (deterministic) --> backend --> Copilot's own UI
 Everything installs in your own user account: no admin rights, no system-wide installer, no service.
 
 - Windows 10 or 11, a normal user account
-- Python 3.10 or newer, from the python.org per-user installer or `winget install Python.Python.3.13 --scope user`
+- Python 3.11 or newer, from the python.org per-user installer or `winget install Python.Python.3.13 --scope user`
 - For `edge`: `pip install --user "copuppet[edge]"`. It drives the Microsoft Edge that Windows already has, so no
   browser download (`playwright install`) is needed.
 - For `winapp`: the Copilot app and `pip install --user "copuppet[winapp]"`
